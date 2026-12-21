@@ -3031,3 +3031,44 @@ html.has-ad-banner .toast{bottom:calc(104px + 62px + var(--safe-b))}
 .ca-ig-note{margin:9px 0 0; font-size:10.5px; color:#9a917e; line-height:1.5}
 .ca-ig-btns{display:flex; margin-top:12px}
 .ca-ig-btns .btn{flex:1 1 0; min-height:42px}
+
+
+/* ==== cloud-save.css (웹 전용: ☁️ Google 클라우드 저장 섹션 · 모달) ==== */
+/* ==== cloud-save.css (웹 전용: ☁️ Google 클라우드 저장 섹션 · 로그인/비교/삭제 모달) ==== */
+.set-cloud{margin-top:9px; padding:9px 10px; border-radius:11px; border:1px solid var(--line); background:#101522}
+.ca-cloud-badge{display:flex; align-items:center; justify-content:center; gap:6px; flex-wrap:wrap; margin-top:6px; padding:8px 10px; border-radius:9px; font-size:11.5px; line-height:1.4}
+.ca-cloud-badge b{font-size:12px; font-weight:800}
+.ca-cloud-badge.guest{border:1px solid #4a4560; background:linear-gradient(180deg,#1a1826,#12131c); color:#d6cde4}
+.ca-cloud-badge.guest b{color:#ece3f8}
+.ca-cloud-badge.linked{border:1px solid rgba(120,180,255,.5); background:linear-gradient(180deg, rgba(80,140,255,.16), rgba(80,140,255,.04)); color:#cfe0ff}
+.ca-cloud-badge.linked b{color:#e2eeff}
+.ca-cloud-email{color:#ffe6a8; word-break:break-all}
+.ca-cloud-warn{font-style:normal; font-size:9.5px; font-weight:800; color:#ffcf8a; border:1px solid rgba(255,170,90,.55); border-radius:6px; padding:1px 5px; background:rgba(255,150,70,.12)}
+.ca-cloud-desc{margin-top:6px; font-size:10.5px; line-height:1.5; color:#c9b98e; font-weight:600}
+.ca-cloud-row{display:flex; gap:6px; margin-top:6px}
+.ca-cloud-row .btn{flex:1 1 0; min-height:40px; font-size:11px; padding:4px 6px}
+.ca-cloud-login-btn{width:100%; min-height:44px; margin-top:7px; font-size:12px; font-weight:800; white-space:normal; line-height:1.3}
+.ca-cloud-privacy{margin-top:7px; padding-top:6px; border-top:1px dashed rgba(255,255,255,.08); font-size:9.5px; line-height:1.5; color:#8f8676}
+
+/* ---- 로그인 · 비교 · 삭제 모달 ---- */
+.cloud-modal h2{font-family:'Galmuri11','Pretendard',sans-serif; font-size:15px; color:#ffe6a8; margin:0 0 4px; line-height:1.35}
+.cloud-modal .m-sub{font-size:11px; color:var(--muted); line-height:1.55; margin:0 0 9px}
+.ca-cloud-google-host{display:flex; justify-content:center; min-height:46px; margin:11px 0 8px}
+.ca-cloud-google-btn{display:flex; align-items:center; justify-content:center; min-height:44px; max-width:100%}
+.ca-cloud-loading{font-size:11px; color:#c9b98e; font-weight:700}
+.ca-cloud-error{padding:9px 10px; border-radius:9px; border:1px solid rgba(255,110,110,.5); background:rgba(255,80,80,.1); color:#ffc9c9; font-size:11px; line-height:1.5; text-align:center}
+.ca-cloud-note{margin:8px 0; padding:9px 10px; border-radius:9px; border:1px solid rgba(255,224,142,.4); background:linear-gradient(180deg, rgba(255,224,142,.1), rgba(255,224,142,.02)); font-size:10.5px; line-height:1.55; color:#ffe9a8}
+.ca-cloud-note b{color:#fff0c2}
+.ca-cloud-compare{display:grid; gap:7px; margin:9px 0}
+.ca-cloud-card{padding:10px 11px; border-radius:10px; border:1px solid #3a3348; background:linear-gradient(180deg,#171522,#11131c)}
+.ca-cloud-card.cloud{border-color:#7a6328; background:linear-gradient(180deg,#231e14,#14120d)}
+.ca-cloud-card.local{border-color:#3b4f6e; background:linear-gradient(180deg,#141a26,#0e121a)}
+.ca-cloud-card b{display:block; font-size:11.5px; color:#ffe6a8; margin-bottom:4px}
+.ca-cloud-card.local b{color:#cfe0ff}
+.ca-cloud-prog{font-size:12px; color:#e9dfca; font-weight:700; line-height:1.4}
+.ca-cloud-prog strong{color:#ffe08e; font-size:13px}
+.ca-cloud-card.local .ca-cloud-prog strong{color:#dcebff}
+.ca-cloud-card small{display:block; margin-top:4px; font-size:10px; color:#9a917e; line-height:1.45}
+.cloud-modal .m-actions{margin-top:10px}
+.cloud-modal .m-actions.m-stack{display:flex; flex-direction:column; gap:6px}
+.cloud-modal .m-actions.m-stack .btn{width:100%; min-height:44px; font-size:11.5px; white-space:normal; line-height:1.3}

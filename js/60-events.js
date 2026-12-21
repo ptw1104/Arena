@@ -111,6 +111,54 @@ function handleAct(act, node){
       showLoreModal();
       break;
 
+    case 'cloudLogin':            /* ☁️ Google 클라우드 저장 — 로그인 모달 (웹 전용 · 52-cloud.js) */
+      if (typeof caCloudLoginClick === 'function') caCloudLoginClick();
+      break;
+
+    case 'cloudCancel':           /* ☁️ 하위 모달 취소 → 설정 모달 복귀 */
+      if (typeof caCloudCancelClick === 'function') caCloudCancelClick();
+      break;
+
+    case 'cloudSaveNow':
+      if (typeof caCloudSaveNowClick === 'function') caCloudSaveNowClick();
+      break;
+
+    case 'cloudLoadAsk':
+      if (typeof caCloudLoadAskClick === 'function') caCloudLoadAskClick();
+      break;
+
+    case 'cloudLoadConfirm':
+      if (typeof caCloudLoadConfirmClick === 'function') caCloudLoadConfirmClick();
+      break;
+
+    case 'cloudLogout':
+      if (typeof caCloudLogoutClick === 'function') caCloudLogoutClick();
+      break;
+
+    case 'cloudDeleteAsk':
+      if (typeof caCloudDeleteAskClick === 'function') caCloudDeleteAskClick();
+      break;
+
+    case 'cloudDeleteConfirm':
+      if (typeof caCloudDeleteConfirmClick === 'function') caCloudDeleteConfirmClick();
+      break;
+
+    case 'cloudPickLoad':
+      if (typeof caCloudComparePick === 'function') caCloudComparePick('load');
+      break;
+
+    case 'cloudPickOverwrite':
+      if (typeof caCloudComparePick === 'function') caCloudComparePick('overwrite');
+      break;
+
+    case 'cloudCompareCancel':
+      if (typeof caCloudCompareCancel === 'function') caCloudCompareCancel();
+      break;
+
+    case 'cloudResumeCompare':
+      if (typeof caCloudResumeCompare === 'function') caCloudResumeCompare();
+      break;
+
     case 'attendance':
       showAttendanceModal();
       break;
@@ -1974,11 +2022,12 @@ function privacyModalHtml(){
   var h = '<div class="privacy-modal">';
   h += '<h2>📄 개인정보처리방침</h2>';
   h += '<div class="m-sub">최종 수정: ' + PRIVACY_UPDATED + ' · 크림슨 아레나: 무한 윤회</div>';
-  h += '<div class="privacy-item"><b>1. 게임 진행 데이터</b><p>게임 진행 데이터(스테이지, 보유 용병, 골드·보석 등)는 <em>서버로 전송되지 않으며</em>, 사용자 기기의 브라우저 저장소(<code>localStorage</code>)에만 저장됩니다. Pickle 앱 안에서 실행하는 경우에도 동일합니다.</p></div>';
-  h += '<div class="privacy-item"><b>2. 세이브 백업</b><p>브라우저 방문 기록·캐시를 지우면 로컬 저장 데이터가 사라질 수 있습니다. ⚙️ 설정 → 📦 세이브 코드 백업에서 코드를 내보내 보관해 주세요.</p></div>';
-  h += '<div class="privacy-item"><b>3. 외부 광고 서비스</b><p>외부 웹 버전(https://ptw1104.github.io/Arena/)은 추후 Google AdSense, Kakao AdFit 등 제3자 광고 서비스가 쿠키나 기기 식별자를 사용할 수 있습니다. 광고가 적용되면 이 방침을 갱신합니다.</p></div>';
-  h += '<div class="privacy-item"><b>4. 건의 · 버그 제보</b><p>제보는 Google Forms(Google LLC)를 통해 접수되며, 보내 주신 유형·진행 상황·자세한 내용만 수집합니다. 이메일 주소는 수집하지 않습니다. 자세한 내용에 이름·연락처 등 개인정보를 적지 않도록 주의해 주세요. 제보 내용은 게임 개선 목적으로만 사용합니다.</p></div>';
-  h += '<div class="privacy-item"><b>5. 문의</b><p>게임에 대한 문의·건의는 ⚙️ 설정 → 💬 건의 · 버그 제보로 보내 주세요.</p></div>';
+  h += '<div class="privacy-item"><b>1. 게임 진행 데이터</b><p>게임 진행 데이터(스테이지, 보유 용병, 골드·보석 등)는 기본적으로 사용자 기기의 브라우저 저장소(<code>localStorage</code>)에만 저장되며, 이용자가 ⚙️ 설정 → ☁️ Google 클라우드 저장에서 Google 로그인을 직접 선택하지 않는 한 <em>서버로 전송되지 않으며</em> 서버에 보관되지 않습니다. Pickle 앱 안에서 실행하는 경우에도 동일합니다.</p></div>';
+  h += '<div class="privacy-item"><b>2. Google 클라우드 저장 (선택)</b><p>Google로 로그인해 클라우드 저장을 이용하는 경우에만 Google 계정 식별자(고유 ID·이메일 주소)와 게임 세이브 데이터(CA1: 세이브 코드)가 Cloudflare Workers·KV에 저장되며, 다른 목적으로는 이용하지 않습니다. ⚙️ 설정 → ☁️ Google 클라우드 저장의 <b>로그아웃</b>으로 연동을 해제하거나 <b>🗑️ 클라우드 데이터 삭제</b>로 언제든 지울 수 있습니다. 로그인하지 않으면 아무 데이터도 전송되지 않습니다.</p></div>';
+  h += '<div class="privacy-item"><b>3. 세이브 백업</b><p>브라우저 방문 기록·캐시를 지우면 로컬 저장 데이터가 사라질 수 있습니다. ⚙️ 설정 → 📦 세이브 코드 백업에서 코드를 내보내 보관해 주세요.</p></div>';
+  h += '<div class="privacy-item"><b>4. 외부 광고 서비스</b><p>외부 웹 버전(https://crimson-arena-rpg.pages.dev/)은 추후 Google AdSense, Kakao AdFit 등 제3자 광고 서비스가 쿠키나 기기 식별자를 사용할 수 있습니다. 광고가 적용되면 이 방침을 갱신합니다.</p></div>';
+  h += '<div class="privacy-item"><b>5. 건의 · 버그 제보</b><p>제보는 Google Forms(Google LLC)를 통해 접수되며, 보내 주신 유형·진행 상황·자세한 내용만 수집합니다. 이메일 주소는 수집하지 않습니다. 자세한 내용에 이름·연락처 등 개인정보를 적지 않도록 주의해 주세요. 제보 내용은 게임 개선 목적으로만 사용합니다.</p></div>';
+  h += '<div class="privacy-item"><b>6. 문의</b><p>게임에 대한 문의·건의는 ⚙️ 설정 → 💬 건의 · 버그 제보로 보내 주세요.</p></div>';
   h += '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">확인</button></div>';
   h += '</div>';
   return h;
@@ -2012,6 +2061,8 @@ function settingsModalHtml(){
   h += '</div>';
   h += '<button class="btn set-save" type="button" data-act="save">💾 수동 저장</button>';
   h += saveSectionHtml();
+  /* ☁️ Google 클라우드 저장 (웹 전용 · 52-cloud.js) */
+  if (typeof caCloudSectionHtml === 'function') h += caCloudSectionHtml();
   /* 📲 앱처럼 홈 화면에 추가 (웹 전용 PWA · 49-pwa.js) */
   if (typeof caPwaInstallSectionHtml === 'function') h += caPwaInstallSectionHtml();
   /* v1.5 운영 — 📜 공지 · 업데이트 노트 (새 버전이면 NEW) · 💬 건의 · 버그 제보(Google Form 새 탭) */

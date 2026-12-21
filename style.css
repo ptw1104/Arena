@@ -3105,9 +3105,10 @@ textarea, input, .save-code-box { -webkit-user-select: text; user-select: text; 
 
 /* ============================================================
    PC·와이드 마감 (2026-12-21 밤 태완님 피드백)
-   · 뽑기 모달 푸터(자동 중지 세그먼트 + 그래픽 버튼 3개) 520px 중앙 정렬 — 1040px 모달에서 금테 가로 늘어짐 방지
+   · 뽑기 모달 푸터 — 자동 중지 세그먼트 + 2버튼 행은 440px, 단독 버튼(확인 · ⏸ 자동 중지)은 260px 중앙 정렬
+     → 그래픽 버튼 이미지(btn_s 계열)가 PC에서 엿가락처럼 길쭉해지지 않고 모바일 비율과 동일하게 유지
+   · 뽑기 모달 하단 검은 블러(g-foot 그라데이션) PC에서 완전 제거 — 바닥 깨끗하게
    · [전체 스킵] PC: 컴팩트 알약(132~220px) · 반투명 다크(rgba .72) + 4px 유리 블러 + 금테 — @media min-width:900px 안이라 iOS 폰 웹뷰 미적용 · absolute 오버레이 → CLS 0 유지
-   · 뽑기 모달 하단 검은 블러(짙은 페이드) 완화
    · 토스트/알림 팝업 컴팩트 중앙 정렬 (가로 퍼짐 방지)
    ============================================================ */
 .toast, .pull-toast, .toast.on{
@@ -3118,13 +3119,21 @@ textarea, input, .save-code-box { -webkit-user-select: text; user-select: text; 
 .toast.on{ transform: translate(-50%, 0); }
 @media (min-width: 900px){
   .gacha-screen .auto-seg,
-  .gacha-screen .frow,
+  .gacha-screen .frow{
+    width: 100%; max-width: 440px; margin-left: auto; margin-right: auto;
+  }
   .gacha-screen #pullConfirmBtn.fbtn.tv.big,
+  .gacha-screen .frow .fbtn:only-child,
+  .gacha-screen .frow:has(> .fbtn[hidden]) > .fbtn:not([hidden]),
+  .gacha-screen .frow #pullAutoBtn.on{
+    max-width: 260px; margin-left: auto; margin-right: auto;
+  }
+  .gacha-screen .frow #pullAutoBtn.on{ flex: 0 1 260px; }
   .gacha-screen #pullSkipBtn{
     width: 100%; max-width: 520px; margin-left: auto; margin-right: auto;
   }
   .gacha-screen .g-foot{
-    background: linear-gradient(180deg, rgba(7,8,14,0) 0%, rgba(7,8,14,.38) 48%, rgba(7,8,14,.7) 100%);
+    background: none !important; box-shadow: none !important;
   }
   .gacha-screen #pullSkipBtn{
     position: absolute; left: auto; right: 26px; top: 70px; bottom: auto;

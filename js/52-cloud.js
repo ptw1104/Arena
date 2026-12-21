@@ -11,6 +11,10 @@
        Case C  클라우드 있음 + 게스트도 진행도 있음 → 비교 선택 모달(클라우드 불러오기 / 현재 기기로 덮어쓰기)
    · 로그인 후 saveGame() 이 실제 저장할 때마다 디바운스(25초)로 조용히 백그라운드 동기화하고,
      화면을 숨기거나 페이지를 떠날 때(visibilitychange · pagehide) keepalive 로 밀어 올린다.
+   · 장기 세션: Google ID 토큰(1시간)은 로그인 확인용이고, Worker 가 발급하는 30일 슬라이딩 sessionToken 을
+     cg:cloudAuth 에 저장해 1시간이 지나도 자동 업로드·재접속 자동 최신 확인이 만료 없이 이어진다.
+     (sessionToken 이 없는 기존 로그인 상태면 부팅 시 GSI 원탭/자동 재발급을 한 번 시도하고,
+      안 되면 설정에 '재연결 필요' 안내를 띄운다)
    · Worker: https://crimson-arena-sync.bret1104.workers.dev (work/crimson-arena-web-build/cloudflare-worker/) */
 
 var CA_CLOUD_CFG = {
@@ -25,7 +29,7 @@ var CA_CLOUD_CFG = {
   FRESH_MAX_GOLD: 5000
 };
 
-var _cloudAuth = null;            /* { v, credential, exp, email, sub, name, linkedAt, lastSyncAt } */
+var _cloudAuth = null;            /* { v, credential, exp, sessionToken, sessionExp, email, sub, name, linkedAt, lastSyncAt } */
 var _cloudLastCode = '';          /* 클라우드와 마지막으로 맞춘 CA1: 세이브 코드 (메모리 전용) */
 var _cloudDirty = false;          /* 로컬 저장이 클라우드보다 새로운 상태인지 */
 var _cloudTimer = null;
@@ -94,8 +98,52 @@ function caCloudPersistAuth(){
     else localStorage.removeItem(CA_CLOUD_CFG.AUTH_KEY);
   } catch (e) {}
 }
-function caCloudAuthValid(){
+/* Worker 장기 세션 토큰(30일 슬라이딩)이 아직 유효한가 — Google ID 토큰 1시간 만료와 무관 */
+function caCloudSessionValid(){
+  return !!(_cloudAuth && _cloudAuth.sessionToken && (Number(_cloudAuth.sessionExp) || 0) > Date.now() + 30000);
+}
+/* Google ID 토큰(1시간)이 아직 유효한가 */
+function caCloudCredValid(){
   return !!(_cloudAuth && _cloudAuth.credential && (Number(_cloudAuth.exp) || 0) * 1000 > Date.now() + 30000);
+}
+function caCloudAuthValid(){
+  return caCloudSessionValid() || caCloudCredValid();
+}
+/* 요청에 쓸 토큰 — 장기 세션 토큰 우선, 없거나 만료면 Google ID 토큰 */
+function caCloudAuthToken(){
+  if (caCloudSessionValid()) return _cloudAuth.sessionToken;
+  if (caCloudCredValid()) return _cloudAuth.credential;
+  return '';
+}
+/* 요청 본문에 실을 인증 정보 — sessionToken 우선이지만 credential 도 함께 보내 만료 시 재발급을 돕는다 */
+function caCloudAuthBody(extra){
+  var b = extra ? Object.assign({}, extra) : {};
+  if (_cloudAuth){
+    if (_cloudAuth.credential) b.credential = _cloudAuth.credential;
+    if (_cloudAuth.sessionToken) b.sessionToken = _cloudAuth.sessionToken;
+  }
+  return b;
+}
+/* Worker 응답의 sessionToken · sessionExp 를 _cloudAuth 에 반영(슬라이딩 연장) */
+function caCloudStoreSession(data){
+  if (!data || !_cloudAuth) return;
+  var changed = false;
+  if (typeof data.sessionToken === 'string' && data.sessionToken && data.sessionToken !== _cloudAuth.sessionToken){
+    _cloudAuth.sessionToken = data.sessionToken; changed = true;
+  }
+  if (Number(data.sessionExp) > 0 && Number(data.sessionExp) !== Number(_cloudAuth.sessionExp)){
+    _cloudAuth.sessionExp = Number(data.sessionExp); changed = true;
+  }
+  if (changed) caCloudPersistAuth();
+}
+/* 401 — 장기 세션과 Google 토큰이 모두 만료됨: 재연결 필요 상태로 표시 */
+function caCloudAuthExpiredReset(){
+  if (!_cloudAuth) return;
+  _cloudAuth.credential = '';
+  _cloudAuth.sessionToken = '';
+  _cloudAuth.sessionExp = 0;
+  caCloudPersistAuth();
+  caCloudRefreshSettings();
 }
 
 /* ---------- 로컬(게스트) 진행도 ---------- */
@@ -188,10 +236,14 @@ function caCloudCodeSig(code){
 /* ---------- Worker API ---------- */
 function caCloudApi(path, method, body){
   var headers = {};
-  if (_cloudAuth && _cloudAuth.credential) headers['Authorization'] = 'Bearer ' + _cloudAuth.credential;
-  if (body) headers['Content-Type'] = 'application/json';
+  var token = caCloudAuthToken();
+  if (token) headers['Authorization'] = 'Bearer ' + token;
+  /* GET 이 아니면 본문에 credential · sessionToken 을 자동으로 함께 싣는다 */
+  var payload = body || null;
+  if (_cloudAuth && method !== 'GET') payload = caCloudAuthBody(payload);
+  if (payload) headers['Content-Type'] = 'application/json';
   var init = { method: method, headers: headers };
-  if (body) init.body = JSON.stringify(body);
+  if (payload) init.body = JSON.stringify(payload);
   var ctrl = null, timer = null;
   if (typeof AbortController === 'function'){
     ctrl = new AbortController();
@@ -209,6 +261,7 @@ function caCloudApi(path, method, body){
         err.status = res.status;
         throw err;
       }
+      caCloudStoreSession(data);   /* 응답의 sessionToken · sessionExp(슬라이딩 연장) 반영 */
       return data;
     });
   }, function(){
@@ -375,7 +428,7 @@ function caCloudUploadNow(reason){
     e2.code = 'no_code'; return Promise.reject(e2);
   }
   var seq = _cloudSeq;
-  return caCloudApi('/api/sync/save', 'POST', { credential: _cloudAuth.credential, saveCode: code }).then(function(res){
+  return caCloudApi('/api/sync/save', 'POST', { saveCode: code }).then(function(res){
     _cloudLastCode = code;
     _cloudAuth.lastSyncSig = caCloudCodeSig(code);
     if (_cloudSeq === seq) _cloudDirty = false;
@@ -467,6 +520,12 @@ function caCloudComparePick(which){
 }
 function caCloudCompareCancel(){
   _cloudPendingChoice = null;
+  if (_cloudAuth && _cloudAuth.sessionToken){
+    try {
+      var tok = _cloudAuth.sessionToken;
+      caCloudApi('/api/sync/logout', 'POST', { sessionToken: tok }).catch(function(){});
+    } catch (e) {}
+  }
   _cloudAuth = null; caCloudPersistAuth();
   _cloudDirty = false;
   _cloudLastCode = '';
@@ -486,9 +545,11 @@ function caCloudAcceptCredential(credential){
   _cloudBusy = true; _cloudHold = true;
   _cloudPendingChoice = null;
   _cloudAuth = { v: 1, credential: credential, exp: Number(payload.exp) || 0, email: payload.email || '', sub: payload.sub,
-                 name: payload.name || '', linkedAt: Date.now(), lastSyncAt: 0 };
+                 name: payload.name || '', linkedAt: Date.now(), lastSyncAt: 0,
+                 sessionToken: (prevLinkedSub && _cloudAuth && _cloudAuth.sub === payload.sub) ? (_cloudAuth.sessionToken || '') : '',
+                 sessionExp: (prevLinkedSub && _cloudAuth && _cloudAuth.sub === payload.sub) ? (Number(_cloudAuth.sessionExp) || 0) : 0 };
   caCloudPersistAuth();
-  return caCloudApi('/api/sync/load', 'POST', { credential: credential }).then(function(res){
+  return caCloudApi('/api/sync/load', 'POST', {}).then(function(res){
     var local = caCloudLocalInfo();
     if (!res.exists){
       /* Case A — 클라우드 세이브 없음: 현재 게스트 데이터를 그대로 클라우드에 자동 업로드(승계) */
@@ -536,6 +597,7 @@ function caCloudAcceptCredential(credential){
   }).catch(function(err){
     _cloudAuth = null; caCloudPersistAuth();
     _cloudPendingChoice = null;
+    try { sessionStorage.removeItem('cg:cloudReauthTried'); } catch (e) {}
     toast('☁️ 클라우드 연결 실패: ' + ((err && err.message) || '잠시 후 다시 시도해 주세요'));
     caCloudAfterAuthFlow();
     return { ok: false, code: (err && err.code) || 'error', msg: err && err.message };
@@ -555,7 +617,7 @@ function caCloudSaveNowClick(){
     toast('☁️ 클라우드에 저장했습니다 (최고 Stage ' + caCloudFmtNum(res.maxStage) + ' · 윤회 ' + res.rebirths + '회)');
   }, function(err){
     toast('☁️ 클라우드 저장 실패: ' + ((err && err.message) || '잠시 후 다시 시도해 주세요'));
-    if (err && err.status === 401 && _cloudAuth){ _cloudAuth.credential = ''; caCloudPersistAuth(); }
+    if (err && err.status === 401) caCloudAuthExpiredReset();
   }).then(function(){
     _cloudHold = false; _cloudBusy = false;
     caCloudRefreshSettings();
@@ -576,7 +638,7 @@ function caCloudLoadAskClick(){
   if (!caCloudAuthValid()){ toast('Google 로그인 세션이 만료되었습니다. 다시 연결해 주세요'); caCloudRefreshSettings(); return; }
   if (_cloudBusy) return;
   _cloudBusy = true; _cloudHold = true;
-  caCloudApi('/api/sync/load', 'POST', { credential: _cloudAuth.credential }).then(function(res){
+  caCloudApi('/api/sync/load', 'POST', {}).then(function(res){
     if (!res.exists){
       toast('☁️ 클라우드에 저장된 세이브가 없습니다');
       _cloudBusy = false; _cloudHold = false;
@@ -597,7 +659,7 @@ function caCloudLoadAskClick(){
     _cloudBusy = false; _cloudHold = false;
   }, function(err){
     toast('☁️ 클라우드 확인 실패: ' + ((err && err.message) || '잠시 후 다시 시도해 주세요'));
-    if (err && err.status === 401 && _cloudAuth){ _cloudAuth.credential = ''; caCloudPersistAuth(); }
+    if (err && err.status === 401) caCloudAuthExpiredReset();
     _cloudBusy = false; _cloudHold = false;
     caCloudRefreshSettings();
   });
@@ -606,7 +668,7 @@ function caCloudLoadConfirmClick(){
   if (!caCloudAuthValid()){ toast('Google 로그인 세션이 만료되었습니다. 다시 연결해 주세요'); return; }
   if (_cloudBusy) return;
   _cloudBusy = true; _cloudHold = true;
-  caCloudApi('/api/sync/load', 'POST', { credential: _cloudAuth.credential }).then(function(res){
+  caCloudApi('/api/sync/load', 'POST', {}).then(function(res){
     if (!res.exists){
       toast('☁️ 클라우드에 저장된 세이브가 없습니다');
     } else {
@@ -616,17 +678,25 @@ function caCloudLoadConfirmClick(){
     }
   }, function(err){
     toast('☁️ 클라우드 불러오기 실패: ' + ((err && err.message) || '잠시 후 다시 시도해 주세요'));
-    if (err && err.status === 401 && _cloudAuth){ _cloudAuth.credential = ''; caCloudPersistAuth(); }
+    if (err && err.status === 401) caCloudAuthExpiredReset();
   }).then(function(){
     _cloudHold = false; _cloudBusy = false;
     caCloudAfterAuthFlow();
   });
 }
 function caCloudLogoutClick(){
+  /* 서버의 장기 세션 토큰도 함께 폐기 (실패해도 로컬 로그아웃은 그대로 진행) */
+  if (_cloudAuth && _cloudAuth.sessionToken){
+    try {
+      var tok = _cloudAuth.sessionToken;
+      caCloudApi('/api/sync/logout', 'POST', { sessionToken: tok }).catch(function(){});
+    } catch (e) {}
+  }
   _cloudAuth = null; caCloudPersistAuth();
   _cloudLastCode = ''; _cloudDirty = false; _cloudPendingChoice = null;
   if (_cloudTimer){ try { clearTimeout(_cloudTimer); } catch (e) {} _cloudTimer = null; }
   try { if (typeof window !== 'undefined' && window.google && google.accounts && google.accounts.id && google.accounts.id.disableAutoSelect) google.accounts.id.disableAutoSelect(); } catch (e) {}
+  try { sessionStorage.removeItem('cg:cloudReauthTried'); } catch (e) {}
   toast('Google 계정 연결을 해제했습니다 · 클라우드 세이브는 그대로 보관됩니다');
   caCloudRefreshSettings();
 }
@@ -648,15 +718,16 @@ function caCloudDeleteConfirmClick(){
   if (!caCloudAuthValid() || !_cloudAuth){ toast('Google 로그인 세션이 만료되었습니다. 다시 연결해 주세요'); return; }
   if (_cloudBusy) return;
   _cloudBusy = true; _cloudHold = true;
-  caCloudApi('/api/sync/account', 'DELETE', null).then(function(){
+  caCloudApi('/api/sync/account', 'DELETE', {}).then(function(){
     _cloudAuth = null; caCloudPersistAuth();
     _cloudLastCode = ''; _cloudDirty = false; _cloudPendingChoice = null;
     if (_cloudTimer){ try { clearTimeout(_cloudTimer); } catch (e) {} _cloudTimer = null; }
+    try { sessionStorage.removeItem('cg:cloudReauthTried'); } catch (e) {}
     try { if (typeof window !== 'undefined' && window.google && google.accounts && google.accounts.id && google.accounts.id.disableAutoSelect) google.accounts.id.disableAutoSelect(); } catch (e) {}
     toast('☁️ 클라우드 데이터를 삭제하고 Google 연동을 해제했습니다');
   }, function(err){
     toast('☁️ 클라우드 데이터 삭제 실패: ' + ((err && err.message) || '잠시 후 다시 시도해 주세요'));
-    if (err && err.status === 401 && _cloudAuth){ _cloudAuth.credential = ''; caCloudPersistAuth(); }
+    if (err && err.status === 401) caCloudAuthExpiredReset();
   }).then(function(){
     _cloudHold = false; _cloudBusy = false;
     caCloudAfterAuthFlow();
@@ -686,8 +757,7 @@ function caCloudCheckRemoteLatest(opts){
   _cloudCheckPending = true;
   /* 번들 코드를 만들며 exportSaveCode→saveGame('export') 가 lastSavedAt 를 새로 찍으므로, 저장돼 있던 시각은 미리 잡아둔다 */
   var localSavedAtBefore = (typeof S !== 'undefined' && S) ? (Number(S.prevSavedAt) || Number(S.lastSavedAt) || 0) : 0;
-  var credential = _cloudAuth.credential;
-  return caCloudApi('/api/sync/load', 'POST', { credential: credential }).then(function(res){
+  return caCloudApi('/api/sync/load', 'POST', {}).then(function(res){
     var out = { ok: true, action: 'none', exists: !!(res && res.exists) };
     if (!res || !res.exists || !res.save || typeof res.save.saveCode !== 'string') return out;
     var cloud = res.save;
@@ -745,10 +815,8 @@ function caCloudCheckRemoteLatest(opts){
     out.action = (cloudNewer ? 'none' : 'local_newer');
     return out;
   }).catch(function(err){
-    if (err && err.status === 401 && _cloudAuth){
-      _cloudAuth.credential = ''; caCloudPersistAuth(); caCloudRefreshSettings();
-    }
-    return { ok: false, code: 'error', msg: err && err.message };
+    if (err && err.status === 401) caCloudAuthExpiredReset();
+    return { ok: false, code: (err && err.code) || 'error', msg: err && err.message };
   }).then(function(out){
     _cloudCheckPending = false;
     if (_cloudMissedSave){ _cloudMissedSave = false; try { caCloudOnLocalSave('post-check'); } catch (e) {} }
@@ -756,10 +824,54 @@ function caCloudCheckRemoteLatest(opts){
   });
 }
 
+/* 장기 세션 토큰이 없는 기존 로그인(또는 둘 다 만료) — GSI 원탭/자동 재발급을 한 번 시도한다.
+   Google 세션이 살아 있으면 credential 이 콜백으로 와서 같은 계정 세션을 새로 발급받고, 아니면 조용히 끝난다(설정에 재연결 안내). */
+function caCloudSilentReauth(){
+  if (typeof document === 'undefined') return;
+  try { if (sessionStorage.getItem('cg:cloudReauthTried') === '1') return; sessionStorage.setItem('cg:cloudReauthTried', '1'); } catch (e) {}
+  caCloudEnsureGsi().then(function(){
+    if (!(typeof window !== 'undefined' && window.google && google.accounts && google.accounts.id)) return;
+    google.accounts.id.initialize({
+      client_id: CA_CLOUD_CFG.CLIENT_ID,
+      callback: function(resp){
+        if (!resp || !resp.credential) return;
+        caCloudReauthCredential(resp.credential);
+      },
+      ux_mode: 'popup',
+      auto_select: true,
+      cancel_on_tap_outside: true,
+      context: 'signin',
+      itp_support: true
+    });
+    try { google.accounts.id.prompt(); } catch (e) {}
+  }).catch(function(){});
+}
+function caCloudReauthCredential(credential){
+  var payload = caCloudB64UrlJson(String(credential || '').split('.')[1] || '');
+  if (!payload || !payload.sub || !payload.exp) return;
+  if (!_cloudAuth || _cloudAuth.sub !== payload.sub){
+    /* 다른 계정이면 평소 로그인 흐름(Case A/B/C)으로 */
+    try { caCloudAcceptCredential(credential); } catch (e) {}
+    return;
+  }
+  _cloudAuth.credential = credential;
+  _cloudAuth.exp = Number(payload.exp) || 0;
+  if (payload.email) _cloudAuth.email = payload.email;
+  caCloudPersistAuth();
+  _cloudBootCheckArmed = true;
+  _cloudCheckAt = 0;   /* 재인증 직후 최초 확인은 쿨다운 없이 즉시 */
+  try { caCloudCheckRemoteLatest({ reason: 'reauth', armed: true, force: true }); } catch (e) { _cloudCheckPending = false; }
+}
+
 /* 부팅 시 로그인 상태면 즉시 업로드를 잠그고 원격 확인을 예약한다 (boot() 이후에 실행) */
 function caCloudArmBootCheck(){
   if (_cloudBootCheckArmed) return;
-  if (!caCloudAuthValid()) return;
+  if (!_cloudAuth) return;
+  if (!caCloudAuthValid()){
+    /* 1시간 지난 기존 로그인(세션 토큰 없음) 또는 30일 세션까지 만료 → GSI 원탭/자동 재발급 1회 시도 */
+    caCloudSilentReauth();
+    return;
+  }
   _cloudBootCheckArmed = true;
   _cloudCheckPending = true;
   var kicked = false;
@@ -806,10 +918,7 @@ function caCloudAutoFlush(){
     if (res && res.saved) caCloudRefreshSettings();
     return res;
   }, function(err){
-    if (err && err.status === 401 && _cloudAuth){
-      _cloudAuth.credential = ''; caCloudPersistAuth();
-      caCloudRefreshSettings();
-    }
+    if (err && err.status === 401) caCloudAuthExpiredReset();
     return null;
   });
 }
@@ -818,11 +927,13 @@ function caCloudFlushOnHide(){
   if (!_cloudDirty || _cloudHold || _cloudPendingChoice || _cloudBusy || !caCloudAuthValid()) return;
   var code = caCloudCurrentCode();
   if (!code || code === _cloudLastCode || code.length > CA_CLOUD_CFG.FLUSH_MAX_BYTES) return;
+  var token = caCloudAuthToken();
+  if (!token) return;
   try {
     fetch(CA_CLOUD_CFG.WORKER_URL + '/api/sync/save', {
       method: 'POST', keepalive: true,
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + _cloudAuth.credential },
-      body: JSON.stringify({ credential: _cloudAuth.credential, saveCode: code })
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+      body: JSON.stringify(caCloudAuthBody({ saveCode: code }))
     });
     _cloudLastCode = code; _cloudDirty = false;
     _cloudAuth.lastSyncAt = Date.now(); _cloudAuth.lastSyncSig = caCloudCodeSig(code); caCloudPersistAuth();
@@ -872,7 +983,7 @@ if (typeof document !== 'undefined' && document.addEventListener){
 }
 if (typeof window !== 'undefined' && window.addEventListener){
   window.addEventListener('pagehide', caCloudFlushOnHide);
-  window.addEventListener('online', function(){ try { caCloudAutoFlush(); } catch (e) {} });
+  window.addEventListener('online', function(){ try { caCloudAutoFlush(); caCloudCheckRemoteLatest({ reason: 'online' }); } catch (e) {} });
 }
 try { caCloudArmBootCheck(); } catch (e) {}
 if (typeof window !== 'undefined'){
@@ -884,6 +995,10 @@ if (typeof window !== 'undefined'){
         email: _cloudAuth ? (_cloudAuth.email || '') : '',
         sub: _cloudAuth ? (_cloudAuth.sub || '') : '',
         valid: caCloudAuthValid(),
+        sessionValid: caCloudSessionValid(),
+        hasSession: !!(_cloudAuth && _cloudAuth.sessionToken),
+        sessionExp: _cloudAuth ? (Number(_cloudAuth.sessionExp) || 0) : 0,
+        credValid: caCloudCredValid(),
         dirty: _cloudDirty,
         pending: !!_cloudPendingChoice,
         lastSyncAt: _cloudAuth ? (_cloudAuth.lastSyncAt || 0) : 0,

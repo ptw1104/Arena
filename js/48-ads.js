@@ -7,11 +7,12 @@
    · 설정은 아래 AD_CONFIG 한 곳만 고치면 된다. (AdSense/AdFit <ins> 코드 · AdMob 연동은 README.md 참고) */
 
 /* ═══════════════════════ AD_CONFIG (광고 설정 포인트) ═══════════════════════
-   rewarded.enabled : 보상형 광고 3종(버튼 3곳 + 보상 지급)의 마스터 스위치.
-     false (기본값) : 버튼 3곳을 모두 숨기고 CA_AD_BRIDGE.showRewarded() 도
+   rewarded.enabled : 보상형 보상 3종(버튼 3곳 + 보상 지급)의 마스터 스위치.
+     true (기본값)  : 베타 무료 보상 3종 사용. 실제 광고 네트워크(AdMob·Unity Ads 등) 연동 전까지는
+                      mockSeconds 초 동안 '베타 무료 보상 대기' 모달을 보여준다(가짜 광고 UI 아님).
+     false          : 버튼 3곳을 모두 숨기고 CA_AD_BRIDGE.showRewarded() 도
                       { rewarded:false, reason:'disabled' } 로 차단한다.
-                      (모의 3초 광고로 공짜 보상이 나가지 않게 하기 위함)
-     true           : 실제 광고 네트워크(AdMob·Unity Ads 등)를 연동한 뒤 켠다.
+   rewarded.mockSeconds : 베타 무료 보상 대기 시간(초). 실제 광고 길이와 비슷한 15초.
    banner.enabled  : false 면 하단 배너를 완전히 숨긴다(게임 화면 전체 사용).
    banner.provider :
      'placeholder' : 다크 판타지 톤 자리표시 (기본값 · 실제 광고 아님)
@@ -38,18 +39,22 @@ var AD_CONFIG = {
     height: 50
   },
   rewarded: {
-    enabled: false,                     /* 보상형 광고 3종 ON/OFF. 기본 OFF — 실제 광고 네트워크 연동 전에는
-                                           모의(3초) 광고로 공짜 보상을 주지 않도록 버튼·지급을 모두 막는다.
-                                           실제 AdMob/Unity Ads 연동 후 true 로 켜면 즉시 살아난다. */
-    mockSeconds: 3,                     /* 웹 기본 모의 광고 카운트다운(초) */
+    enabled: true,                      /* 베타 무료 보상 3종 ON/OFF (기본 ON). false 면 버튼 숨김 + 지급 차단 */
+    mockSeconds: 15,                    /* 베타 무료 보상 대기 카운트다운(초) — 실제 광고 길이에 적응하도록 15초 */
     dungeonDailyLimit: 5,               /* 던전 즉시 입장 — 하루 최대 */
     bonusPullDailyLimit: 3              /* 보너스 고급 모집 — 하루 최대 */
   }
 };
 
-/* 보상형 광고 사용 가능 여부 (기본 false) */
+/* 보상형 보상 사용 가능 여부 (기본 true) */
 function caAdsRewardedEnabled(){
   return !!(typeof AD_CONFIG !== 'undefined' && AD_CONFIG && AD_CONFIG.rewarded && AD_CONFIG.rewarded.enabled);
+}
+/* 베타 무료 보상 대기 시간(초) — 버튼·모달 문구가 이 값을 따라간다 */
+function caAdsWaitSecs(){
+  var s = (typeof AD_CONFIG !== 'undefined' && AD_CONFIG && AD_CONFIG.rewarded) ? AD_CONFIG.rewarded.mockSeconds : 15;
+  s = Math.round(Number(s) || 15);
+  return s < 1 ? 1 : s;
 }
 
 /* ═══════════════════════ 보상형 광고 브릿지 ═══════════════════════
@@ -62,7 +67,7 @@ function caAdsRewardedEnabled(){
        });
      };
    placement: 'dungeon_instant' | 'offline_double' | 'bonus_pull'
-   웹 기본값은 3초 카운트다운 모의 보상형 광고 모달이 뜬다(스킵 시 미지급). */
+   웹 기본값은 15초 카운트다운 '베타 무료 보상 대기' 모달이 뜬다(건너뛰기·닫기 시 미지급). */
 window.CA_AD_BRIDGE = window.CA_AD_BRIDGE || {
   showRewarded: function(placement){
     if (!caAdsRewardedEnabled()) return Promise.resolve({ rewarded: false, reason: 'disabled' });
@@ -118,9 +123,9 @@ function caAdsShowRewarded(placement){
   return Promise.resolve(ret || { rewarded: false });
 }
 
-/* ═══════════════════════ 웹 기본 모의 보상형 광고 모달 ═══════════════════════
-   3초 카운트다운 → [보상 받기] 활성화 → 누르면 rewarded:true
-   [건너뛰기] → rewarded:false (보상 없음) */
+/* ═══════════════════════ 베타 무료 보상 대기 모달 (웹 기본값 · 실제 광고 UI 아님) ═══════════════════════
+   15초 카운트다운 → [보상 받기] 활성화 → 누르면 rewarded:true
+   [건너뛰기]·닫기 → rewarded:false (보상 없음 · 횟수 미차감) */
 var CA_AD_PLACEMENT_LABEL = {
   dungeon_instant: '던전 즉시 입장',
   offline_double: '오프라인 보상 2배',
@@ -133,23 +138,24 @@ var _caAdMockBusy = false;
 
 function caAdsMockEnsure(){
   if (_caAdMockEls) return _caAdMockEls;
+  var defSecs = caAdsWaitSecs();
   var ov = document.createElement('div');
   ov.id = 'caAdOverlay';
   ov.className = 'ca-ad-overlay';
   ov.hidden = true;
   ov.innerHTML =
-      '<div class="ca-ad-box" role="dialog" aria-modal="true" aria-label="보상형 광고 미리보기">'
-    + '  <div class="ca-ad-tag"><span>AD</span> 광고 미리보기</div>'
+      '<div class="ca-ad-box" role="dialog" aria-modal="true" aria-label="베타 무료 보상 대기">'
+    + '  <div class="ca-ad-tag"><span>BETA</span> 베타 무료 보상</div>'
     + '  <div class="ca-ad-crest"><img src="assets/gui/moon_eye_icon.webp" alt="" draggable="false"></div>'
-    + '  <h3 class="ca-ad-title" id="caAdTitle">광고를 시청하면 보상이 지급됩니다</h3>'
-    + '  <p class="ca-ad-desc" id="caAdDesc">웹 미리보기용 모의 광고입니다. 네이티브 앱에서는 이 자리에 AdMob 보상형 광고가 표시됩니다.</p>'
-    + '  <div class="ca-ad-count"><b id="caAdCount">3</b><small>초</small></div>'
+    + '  <h3 class="ca-ad-title" id="caAdTitle">베타 무료 보상 대기 중…</h3>'
+    + '  <p class="ca-ad-desc" id="caAdDesc">실제 광고 연동 전까지 ' + defSecs + '초 대기 후 보상을 받을 수 있습니다.</p>'
+    + '  <div class="ca-ad-count"><b id="caAdCount">' + defSecs + '</b><small>초</small></div>'
     + '  <div class="ca-ad-bar" aria-hidden="true"><i id="caAdBar"></i></div>'
     + '  <div class="ca-ad-btns">'
     + '    <button class="btn" id="caAdSkipBtn" type="button">건너뛰기<small>보상 없음</small></button>'
     + '    <button class="btn gold" id="caAdClaimBtn" type="button" disabled>보상 받기</button>'
     + '  </div>'
-    + '  <div class="ca-ad-note" id="caAdNote">끝까지 시청해야 보상이 지급됩니다.</div>'
+    + '  <div class="ca-ad-note" id="caAdNote">' + defSecs + '초 대기를 마쳐야 보상이 열립니다.</div>'
     + '</div>';
   document.body.appendChild(ov);
   var els = {
@@ -163,6 +169,8 @@ function caAdsMockEnsure(){
     note: ov.querySelector('#caAdNote')
   };
   els.skip.addEventListener('click', function(){ caAdsMockFinish(false, true); });
+  /* 바깥(배경)을 눌러도 닫기 = 건너뛰기(보상 없음) */
+  ov.addEventListener('click', function(e){ if (e.target === ov) caAdsMockFinish(false, true); });
   els.claim.addEventListener('click', function(){
     if (els.claim.disabled) return;
     caAdsMockFinish(true, false);
@@ -176,16 +184,17 @@ function caAdsMockRewarded(placement){
     _caAdMockBusy = true;
     _caAdMockResolve = resolve;
     var els = caAdsMockEnsure();
-    var secs = Math.max(1, Math.round(AD_CONFIG.rewarded.mockSeconds || 3));
+    var secs = caAdsWaitSecs();
     var label = CA_AD_PLACEMENT_LABEL[placement] || '보상';
-    els.title.textContent = '🎬 ' + label + ' — 광고를 시청하세요';
-    els.desc.textContent = '웹 미리보기용 모의 광고입니다. 실제 앱에서는 이 자리에 AdMob 보상형 광고가 표시됩니다.';
+    els.title.textContent = '⏳ ' + label + ' — 베타 무료 보상 대기 중…';
+    els.desc.textContent = '실제 광고 연동 전까지 ' + secs + '초 대기 후 보상을 받을 수 있습니다.';
     els.claim.disabled = true;
     els.claim.textContent = '보상 받기';
     els.skip.disabled = false;
+    els.skip.innerHTML = '건너뛰기<small>보상 없음</small>';
     els.count.textContent = String(secs);
     if (els.bar.style) els.bar.style.width = '0%';
-    els.note.textContent = secs + '초 동안 시청하면 보상이 열립니다 · 건너뛰면 보상 없음';
+    els.note.textContent = secs + '초 동안 기다리면 보상이 열립니다 · 건너뛰면 보상 없음';
     els.ov.hidden = false;
     var t0 = Date.now(), total = secs * 1000;
     function tick(){
@@ -228,12 +237,13 @@ function adDungeonBtnHtml(kind, st){
   var lim = AD_CONFIG.rewarded.dungeonDailyLimit;
   var left = caAdsRemaining('dungeon');
   var nm = kind === 'gem' ? '보석 광산' : '황금 유적';
+  var sec = caAdsWaitSecs();
   var label = left > 0
-    ? ('🎬 광고 보고 즉시 입장<small>' + nm + ' · 오늘 ' + (lim - left) + ' / ' + lim + '회 사용</small>')
-    : ('🎬 광고 보고 즉시 입장 — 오늘 ' + lim + '회 모두 사용<small>자정에 다시 충전됩니다</small>');
+    ? ('⏳ 즉시 입장 (' + sec + '초)<small>' + nm + ' · 오늘 ' + (lim - left) + ' / ' + lim + '회 사용</small>')
+    : ('⏳ 즉시 입장 (' + sec + '초) — 오늘 ' + lim + '회 모두 사용<small>자정에 다시 충전됩니다</small>');
   return '<div class="ad-dg-row" id="adDgRow-' + kind + '">'
     + '<button id="adDgBtn-' + kind + '" class="btn ad-btn ad-dg-btn' + (left > 0 ? '' : ' used') + '" type="button" data-act="adDungeon" data-kind="' + kind + '"'
-    + (left > 0 ? '' : ' disabled') + ' aria-label="' + nm + ' 광고 보고 즉시 입장">' + label + '</button>'
+    + (left > 0 ? '' : ' disabled') + ' aria-label="' + nm + ' ' + sec + '초 대기 후 즉시 입장">' + label + '</button>'
     + '</div>';
 }
 /* 실시간 카운트다운 패치(40-ui.js)가 쿨타임 종료/전투 중에 광고 버튼을 숨긴다 */
@@ -251,10 +261,10 @@ function handleAdDungeon(kind){
   var ready = kind === 'gem' ? gemMineReady() : dungeonReady();
   if (ready){ toast('지금 바로 입장할 수 있습니다'); return; }
   var lim = AD_CONFIG.rewarded.dungeonDailyLimit;
-  if (caAdsRemaining('dungeon') <= 0){ toast('오늘 광고 즉시 입장 횟수를 모두 사용했습니다 (' + lim + '회 · 자정 초기화)'); return; }
+  if (caAdsRemaining('dungeon') <= 0){ toast('오늘 즉시 입장 횟수를 모두 사용했습니다 (' + lim + '회 · 자정 초기화)'); return; }
   caAdsShowRewarded('dungeon_instant').then(function(res){
     if (!res || !res.rewarded){
-      if (res && res.skipped) toast('광고를 끝까지 보지 않아 보상이 지급되지 않았습니다');
+      if (res && res.skipped) toast('대기를 마치지 않아 보상이 지급되지 않았습니다');
       return;
     }
     if (caAdsRemaining('dungeon') <= 0) return;
@@ -272,7 +282,8 @@ function handleAdDungeon(kind){
 /* ═══════════════════════ ② 오프라인 방치 보상 2배 ═══════════════════════ */
 function adOfflineDoubleBtnHtml(rew){
   if (!caAdsRewardedEnabled() || !rew) return '';
-  return '<button class="btn ad-btn ad-offline" type="button" data-act="adOfflineDouble">🎬 광고 보고 2배 받기<small>+' + fmt(rew.gold * 2) + ' G</small></button>';
+  var sec = caAdsWaitSecs();
+  return '<button class="btn ad-btn ad-offline" type="button" data-act="adOfflineDouble">⏳ 2배 받기 (' + sec + '초)<small>+' + fmt(rew.gold * 2) + ' G</small></button>';
 }
 function handleAdOfflineDouble(){
   if (!caAdsRewardedEnabled()) return;
@@ -280,13 +291,13 @@ function handleAdOfflineDouble(){
   if (!rew){ closeModal(); return; }
   caAdsShowRewarded('offline_double').then(function(res){
     if (!res || !res.rewarded){
-      if (res && res.skipped) toast('광고를 끝까지 보지 않아 2배 보상이 지급되지 않았습니다');
+      if (res && res.skipped) toast(caAdsWaitSecs() + '초 대기를 마치지 않아 2배 보상이 지급되지 않았습니다');
       return;
     }
     if (typeof _pendingOffline === 'undefined' || !_pendingOffline || _pendingOffline !== rew) return;
     claimOffline(rew);                         /* 기본 방치 보상 */
-    claimOffline({gold: rew.gold});            /* 광고 2배 추가 보상 */
-    toast('+' + fmt(rew.gold * 2) + ' G 수령 (광고 2배 보상!)');
+    claimOffline({gold: rew.gold});            /* 2배 추가 보상 */
+    toast('+' + fmt(rew.gold * 2) + ' G 수령 (2배 보상!)');
     _pendingOffline = null;
     closeModal();
     if (typeof markPanelDirty === 'function') markPanelDirty();
@@ -299,13 +310,14 @@ function adBonusPullBtnHtml(){
   if (!caAdsRewardedEnabled()) return '';
   var lim = AD_CONFIG.rewarded.bonusPullDailyLimit;
   var left = caAdsRemaining('pull');
+  var sec = caAdsWaitSecs();
   var label = left > 0
-    ? ('🎬 광고 보고 무료 1회<small>고급 모집 1회 · 오늘 ' + (lim - left) + ' / ' + lim + '회 사용</small>')
-    : ('🎬 광고 무료 모집 — 오늘 ' + lim + '회 모두 사용<small>자정에 다시 충전됩니다</small>');
+    ? ('⏳ 무료 1회 (' + sec + '초)<small>고급 모집 1회 · 오늘 ' + (lim - left) + ' / ' + lim + '회 사용</small>')
+    : ('⏳ 무료 1회 (' + sec + '초) — 오늘 ' + lim + '회 모두 사용<small>자정에 다시 충전됩니다</small>');
   return '<button id="adBonusPullBtn" class="btn ad-btn gc-ad' + (left > 0 ? '' : ' used') + '" type="button" data-act="adBonusPull"'
-    + (left > 0 ? '' : ' disabled') + ' aria-label="광고 보고 고급 모집 무료 1회">' + label + '</button>';
+    + (left > 0 ? '' : ' disabled') + ' aria-label="' + sec + '초 대기 후 고급 모집 무료 1회">' + label + '</button>';
 }
-/* 광고 보상 고급 모집 1회 — 보석 비용 0 · 고급 확률(RATE_GEM) · 천장 카운트 포함 */
+/* 베타 무료 보상 고급 모집 1회 — 보석 비용 0 · 고급 확률(RATE_GEM) · 천장 카운트 포함 */
 function adBonusPremiumPull(){
   if (!S || !S.heroes || !S.heroes.owned) return {ok:false, msg:'지금은 모집할 수 없습니다'};
   var pityHit = nextPullIsPity();
@@ -318,10 +330,10 @@ function adBonusPremiumPull(){
 function handleAdBonusPull(){
   if (!caAdsRewardedEnabled()) return;
   var lim = AD_CONFIG.rewarded.bonusPullDailyLimit;
-  if (caAdsRemaining('pull') <= 0){ toast('오늘 광고 무료 모집 횟수를 모두 사용했습니다 (' + lim + '회 · 자정 초기화)'); return; }
+  if (caAdsRemaining('pull') <= 0){ toast('오늘 무료 모집 횟수를 모두 사용했습니다 (' + lim + '회 · 자정 초기화)'); return; }
   caAdsShowRewarded('bonus_pull').then(function(res){
     if (!res || !res.rewarded){
-      if (res && res.skipped) toast('광고를 끝까지 보지 않아 보상이 지급되지 않았습니다');
+      if (res && res.skipped) toast('대기를 마치지 않아 보상이 지급되지 않았습니다');
       return;
     }
     if (caAdsRemaining('pull') <= 0) return;

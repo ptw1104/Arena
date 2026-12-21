@@ -2719,8 +2719,8 @@ h1,h2,h3,p{margin:0}
 /* =========================== 광고 슬롯 (48-ads.js) ===========================
    · 하단 고정 슬림 배너 320×50 (#adBottomBanner) — 게임 화면·탭바·강화 버튼을
      절대 가리지 않도록 패널과 토스트에 배너 높이(62px)만큼 안전 여백을 확보한다.
-   · 보상형 광고 버튼 3종 (던전 즉시 입장 · 오프라인 2배 · 보너스 고급 모집)
-   · 모의 보상형 광고 모달 (#caAdOverlay)
+   · 베타 무료 보상 버튼 3종 (던전 즉시 입장 · 오프라인 2배 · 보너스 고급 모집)
+   · 베타 무료 보상 대기 모달 (#caAdOverlay · 15초 카운트다운)
    · 전면(Interstitial) 강제 광고 스타일 없음 */
 
 /* ---- 하단 고정 슬림 배너 320×50 ---- */
@@ -2760,22 +2760,22 @@ html.has-ad-banner .toast{bottom:calc(104px + 62px + var(--safe-b))}
 .ad-btn small{display:block; font-family:'JetBrains Mono',monospace; font-size:9px; font-weight:700; opacity:.9; line-height:1.15; margin-top:1px; white-space:nowrap}
 .ad-btn.used, .ad-btn:disabled{opacity:.55}
 
-/* 던전 카드 — 쿨타임 중 '🎬 광고 보고 즉시 입장' (카드 아래 전체 폭 한 줄) */
+/* 던전 카드 — 쿨타임 중 '⏳ 즉시 입장 (15초)' (카드 아래 전체 폭 한 줄) */
 .camp-slim.dg-card{flex-wrap:wrap; row-gap:4px}
 .ad-dg-row{flex:1 0 100%; margin-top:0}
 .ad-dg-row[hidden]{display:none !important}
 .ad-dg-btn{width:100%; min-height:38px; padding:4px 8px; font-size:11.5px; line-height:1.2; flex-direction:row; flex-wrap:wrap; gap:1px 6px; white-space:normal; flex:0 0 auto}
 .ad-dg-btn small{margin-top:0}
 
-/* 파티 탭 용병 모집 — '🎬 광고 보고 무료 1회' */
+/* 파티 탭 용병 모집 — '⏳ 무료 1회 (15초)' */
 .gc-ad{width:100%; margin-top:6px; min-height:42px; padding:4px 8px; font-size:12px; line-height:1.2; flex-direction:column; gap:0; white-space:normal}
 
-/* 오프라인 보상 모달 — '🎬 광고 보고 2배 받기' + '수령하기' 세로 스택 */
+/* 오프라인 보상 모달 — '⏳ 2배 받기 (15초)' + '수령하기' 세로 스택 */
 .m-actions.m-stack{flex-direction:column; gap:6px}
 .m-actions.m-stack .btn{flex:0 0 auto; width:100%}
 .ad-offline{min-height:50px; font-size:14.5px; flex-direction:column; gap:0}
 
-/* ---- 모의 보상형 광고 모달 (웹 기본값 · 3초 카운트다운) ---- */
+/* ---- 베타 무료 보상 대기 모달 (웹 기본값 · 15초 카운트다운) ---- */
 .ca-ad-overlay{
   position:fixed; inset:0; z-index:240; display:flex; align-items:center; justify-content:center;
   padding:20px; background:rgba(3,4,8,.9); animation:fadeIn .18s ease-out;

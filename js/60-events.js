@@ -903,7 +903,7 @@ function showPullResult(res, keepAuto){
   }
   var baseTitle = cur === 'gold' ? '일반 모집' : (cur === 'free' ? '무료 모집' : '고급 모집');
   var costTxt;
-  if (cur === 'ad') costTxt = '<span>광고 보상 무료</span>';
+  if (cur === 'ad') costTxt = '<span>베타 무료 보상</span>';
   else if (cur === 'free') costTxt = '<span>무료</span>';
   else if (cur === 'ticket') costTxt = '<img src="assets/gui/ic_ticket_s.webp" alt="">' + fmt(res.cost || 1) + ' 모집권';
   else if (cur === 'gold') costTxt = '<img src="assets/gui/ic_coin_s.webp" alt="">' + fmt(res.cost || 0) + ' G';
@@ -967,7 +967,7 @@ function repeatPullFromState(){
   if (st.currency === 'gold') return pullHeroes('gold', st.count);
   if (st.currency === 'ticket') return pullWithTicket();
   if (st.currency === 'free') return doFreePull();
-  if (st.currency === 'ad') return {ok:false, msg:'광고 보상 모집은 파티 탭의 광고 버튼에서 다시 이용할 수 있습니다'};
+  if (st.currency === 'ad') return {ok:false, msg:'베타 무료 모집은 파티 탭의 무료 1회 버튼에서 다시 이용할 수 있습니다'};
   return {ok:false, msg:'다시 뽑을 수 없습니다'};
 }
 function pullAgain(){
@@ -1137,7 +1137,7 @@ function showOfflineModal(rew){
     + '<div class="m-big">+' + fmt(rew.gold) + ' G<small>Stage ' + S.stage + ' 방치 보상</small></div>'
     + '<div class="m-note">최대 ' + Math.round(offlineCapMs() / 3600000) + '시간까지 쌓입니다.</div>'
     + '<div class="m-actions m-stack">'
-    + (typeof adOfflineDoubleBtnHtml === 'function' ? adOfflineDoubleBtnHtml(rew) : '')   /* 🎬 광고 보고 2배 받기 (rewarded.enabled=false 면 빈 문자열) */
+    + (typeof adOfflineDoubleBtnHtml === 'function' ? adOfflineDoubleBtnHtml(rew) : '')   /* ⏳ 2배 받기 (15초) — rewarded.enabled=false 면 빈 문자열 */
     + '<button class="btn gold" type="button" data-act="claimOffline">수령하기</button></div>';
   openModal(h, 'offline');
 }

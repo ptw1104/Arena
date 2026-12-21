@@ -15,6 +15,12 @@ Netlify, S3 등)에 폴더째 올리면 그대로 동작합니다. iPhone 사파
 ```
 crimson-arena-web-dist/
 ├─ index.html               # 게임 진입 페이지 (PWA 메타 · manifest · style.css · js/*.js 로드)
+├─ guide.html               # 📖 공략 가이드 (초보자·윤회·제2 순환·100회 천장·영혼 파편)
+├─ heroes.html              # ⚔️ 영웅 도감 (25명 데이터 + 3축 시너지 15종 + 추천 조합)
+├─ updates.html             # 📜 공지사항 · 패치노트 v1.1~v1.5 · 시즌2 로드맵 · 건의·버그 제보
+├─ privacy.html             # 📄 개인정보처리방침 (localStorage 원칙 · Google AdSense 쿠키 안내)
+├─ site.css                 # 위 정적 페이지 4종 공용 다크 판타지 테마 (게임 style.css와 분리)
+├─ robots.txt · sitemap.xml # 검색엔진용 (사이트맵 5개 URL: index + 콘텐츠 4종)
 ├─ style.css                # 게임 스타일 + 광고 슬롯 스타일 (ads.css 포함)
 ├─ manifest.webmanifest     # PWA 매니페스트 (이름 · standalone · 테마 #0c0b10 · 아이콘)
 ├─ js/
@@ -30,6 +36,14 @@ crimson-arena-web-dist/
 │  └─ fonts/Cinzel-sub.ttf
 └─ README.md
 ```
+
+- **정적 콘텐츠 페이지 4종**은 AdSense 심사용 ‘콘텐츠 부족(Low value content)’ 대응 자료입니다.
+  소스는 `work/crimson-arena-web-build/pages/`(＋생성기 `gen_pages.py`, 게임 데이터 `page_data.json`),
+  빌드 시 `build_web.py`가 루트로 복사합니다. 각 페이지 상·하단에 공용 내비게이션
+  (`🎮 게임 플레이` · `📖 공략 가이드` · `⚔️ 영웅 도감` · `📜 패치노트` · `📄 개인정보처리방침`)이 있고,
+  게임 `⚙️ 설정` 모달 하단에서도 네 페이지로 새 탭 이동할 수 있습니다.
+  - `index.html` `<head>`: description · canonical · OpenGraph · Twitter · JSON-LD(VideoGame)
+  - `index.html` `<noscript>`: 게임 요약 + 콘텐츠 페이지 4종 링크
 
 - **저장**: 순수 브라우저 `localStorage` (`cg:*` 키)만 사용합니다. 피클 `miniAppStorage` 는
   전혀 필요 없고, 슬롯 1·2·3 / 세이브 코드 내보내기·불러오기 / BGM·효과음 설정(`cg:audio`)이

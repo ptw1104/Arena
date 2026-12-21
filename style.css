@@ -2802,3 +2802,24 @@ html.has-ad-banner .toast{bottom:calc(104px + 62px + var(--safe-b))}
 .ca-ad-btns .btn{flex:1 1 0; min-height:46px; flex-direction:column; gap:0; font-size:13px}
 .ca-ad-btns .btn small{display:block; font-size:8.5px; opacity:.8; font-weight:700}
 .ca-ad-note{margin-top:8px; font-size:10.5px; color:#9a917e; line-height:1.45}
+
+/* ==== 웹 전용 정적 콘텐츠 페이지 링크 (⚙️ 설정 모달 하단 보조 링크) ==== */
+.set-weblinks{display:flex; flex-wrap:wrap; justify-content:center; gap:6px; margin:8px 0 2px}
+.set-weblink{
+  display:inline-flex; align-items:center; gap:4px; font-size:11.5px; font-weight:800; color:var(--muted);
+  background:var(--panel2); border:1px solid var(--line); border-radius:999px; padding:5px 10px;
+  text-decoration:none; line-height:1.3; white-space:nowrap;
+}
+.set-weblink:hover, .set-weblink:focus-visible{color:#ffe1a1; border-color:var(--gold-d)}
+
+/* ==== index.html <noscript> 요약 (JS 꺼진 크롤러·심사 봇용) ==== */
+.noscript-box{
+  max-width:560px; margin:24px auto; padding:18px 18px 16px; border:1px solid var(--line2); border-radius:14px;
+  background:var(--panel); color:var(--ink); line-height:1.7; text-align:left;
+}
+.noscript-box h1{font-size:22px; margin:0 0 8px; color:#fff3dc}
+.noscript-box h2{font-size:15px; margin:12px 0 6px; color:var(--gold)}
+.noscript-box p{margin:0 0 8px; font-size:14px}
+.noscript-box ul{margin:0; padding-left:20px}
+.noscript-box li{margin:4px 0; font-size:14px}
+.noscript-box a{color:var(--gold); text-decoration:underline}

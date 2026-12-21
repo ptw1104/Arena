@@ -2000,6 +2000,13 @@ function settingsModalHtml(){
   h += '</div>';
   h += '<button class="btn set-title" type="button" data-act="titleOpen">🏠 타이틀 화면으로</button>';
   h += '<button class="btn set-privacy" type="button" data-act="privacy">📄 개인정보처리방침</button>';
+  /* 🌐 웹 전용 보조 링크 — 공략 가이드 · 영웅 도감 · 업데이트 노트 · 방침 전문 (새 탭) */
+  h += '<div class="set-weblinks" aria-label="가이드 페이지 바로가기">'
+    + '<a class="set-weblink" href="guide.html" target="_blank" rel="noopener">📖 공략 가이드</a>'
+    + '<a class="set-weblink" href="heroes.html" target="_blank" rel="noopener">⚔️ 영웅 도감</a>'
+    + '<a class="set-weblink" href="updates.html" target="_blank" rel="noopener">📜 업데이트 노트</a>'
+    + '<a class="set-weblink" href="privacy.html" target="_blank" rel="noopener">📄 방침 전문</a>'
+    + '</div>';
   /* 하단 초기화/삭제 위험 영역 없음 — 슬롯 삭제는 각 슬롯 카드 아래 개별 🗑️ 삭제 버튼으로 */
   h += '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">닫기</button></div>';
   h += '</div>';

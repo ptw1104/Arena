@@ -447,11 +447,20 @@ RELICS.forEach(function(r){ RELIC_BY_ID[r.id] = r; });
      보스 40초 광폭화(×2.5)와 함께 시간초과/전멸의 긴장감이 살아남 (sim_balance.py OK · sim_wipe.py 검증).
    ⚔ 일반 잡몹 HP -30% · 적 공격력 성장률 미세 상향(2026-12-21, 유저 피드백 "방치게임은 터치를 안 하니 너무 루즈해서 몹 피통도 너무 많고 / 이젠 또 너무 안죽긴함"):
    일반 몹(kind==='normal') HP 만 NORMAL_HP_MUL ×0.70 (정예·중간보스·대보스 HP 는 100% 동일),
-   골드 보상은 그대로 두고 공격력 성장률만 atkG 1.36→1.41 (0~3윤회 Stage 1~15 억까 전멸 없이 중반 긴장감 유지, sim_balance.py · sim_wipe.py 검증). */
+   골드 보상은 그대로 두고 공격력 성장률만 atkG 1.36→1.41 (0~3윤회 Stage 1~15 억까 전멸 없이 중반 긴장감 유지, sim_balance.py · sim_wipe.py 검증).
+   🪙 일반 스테이지 기본 골드 수급 상향(2026-12-21, 유저 피드백 "애초에 스테이지에서 나오는 골드가 너무 작은거 아냐 초반에?"):
+   ENEMY.gold 16→28(+75%) · goldG 1.30→1.33 — Stage 20 기준 기존 대비 약 2.7배 · Stage 30 약 3.4배.
+   Stage 30+ 는 lateGoldG 0.94 감쇠(기준 곡선 16·1.30 아래로는 안 내려감) → Stage 40 약 2.3배 · Stage 50 약 1.6배 · Stage 60 약 1.05배 · Stage 65+ 기존과 동일.
+   황금 유적(dungeonGold)·윤회 시작 골드(fastStartGold)·오프라인 보상(goldPerSecAt)도 enemyStats().gold 를 쓰므로 함께 보강된다. */
 var ENEMY = {
   hp:44, hpG:1.59, bossHp:5.0,
   atk:2.4, atkG:1.41, bossAtk:2.4,
-  gold:16, goldG:1.30, bossGold:6.5,
+  gold:28, goldG:1.33, bossGold:6.5,
+  /* 골드 후반 감쇠 — gold(28)·goldG(1.33) 상향분이 Stage 60+ 초후반에 복리로 폭주하지 않도록
+     Stage lateGoldFrom(30)+ 부터 매 스테이지 lateGoldG(0.94) 를 곱해 끌어내린다.
+     단, 상향 전 기준 곡선(goldFloor 16 · goldFloorG 1.30) 아래로는 내려가지 않는다
+     (Stage 65 부근부터는 기존 골드와 동일 — 초후반 경제·밸런스 불변, sim_balance.py 검증). */
+  lateGoldFrom: 30, lateGoldG: 0.94, goldFloor: 16, goldFloorG: 1.30,
   interval:1.6, bossInterval:1.45,
   bossTime:60, midTime:45,
   /* Stage 30 이후 후반 성장 가속 — 골드 수급 상향(×2.8) · 원소 연계/등급 연타 · 고유 스킬 진화 딜 증가를 상쇄하는 추가 성장 계수.

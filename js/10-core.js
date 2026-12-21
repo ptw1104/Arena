@@ -542,10 +542,18 @@ function enemyStats(stage){
     boss: info.boss, kind: info.kind, band: info.chapter, info: info,
     hp: ENEMY.hp * Math.pow(ENEMY.hpG, s - 1) * km.hp * hpMul * lateHp,
     atk: ENEMY.atk * Math.pow(ENEMY.atkG, s - 1) * kindAtk * lateAtk,
-    gold: ENEMY.gold * Math.pow(ENEMY.goldG, s - 1) * km.gold,
+    gold: baseEnemyGold(s) * km.gold,
     interval: ENEMY.interval * km.interval,
     time: info.kind === 'boss' ? ENEMY.bossTime : (info.kind === 'mid' ? ENEMY.midTime : 0)
   };
+}
+/* 일반 몹 기본 골드(종류 배율 제외) — 초반~중반 상향분(ENEMY.gold 28 · goldG 1.33)을
+   Stage lateGoldFrom(30)+ 부터 lateGoldG(0.93) 로 감쇠하되, 상향 전 기준 곡선(goldFloor 16 · goldFloorG 1.30)
+   아래로는 내려가지 않는다(Stage 55 부근부터 기존과 동일). 윤회 시작 골드(fastStartGold)도 같은 곡선을 쓴다. */
+function baseEnemyGold(s){
+  var boosted = ENEMY.gold * Math.pow(ENEMY.goldG, s - 1) * Math.pow(ENEMY.lateGoldG || 1, Math.max(0, s - (ENEMY.lateGoldFrom || 30)));
+  var floorG = (ENEMY.goldFloor || 0) * Math.pow(ENEMY.goldFloorG || 1, s - 1);
+  return Math.max(boosted, floorG);
 }
 /* 다음 보스(중간보스 포함) 스테이지 */
 function nextBossStage(stage){
@@ -1172,14 +1180,14 @@ function takeRebirthGuideTip(){
 /* 시작 스테이지 — 쾌속 스타트(1회) Stage 3 · 특성 단련(12회) +5 → Stage 8 */
 function fastStartStage(){ return 1 + (hasUnlock('fast') ? 2 : 0) + (hasUnlock('talent2') ? 5 : 0); }
 /* 윤회 시작 골드 — 직전 최고 스테이지(maxStage)의 일반 몹 골드 × 0.5 × (1 + 0.25 × (윤회 횟수 - 1)).
-   Stage 30 1회 윤회 ≈ 16,100 G (파티 Lv 20 안팎 즉시 육성) · Stage 45 2회 윤회 ≈ 103만 G
+   Stage 30 1회 윤회 ≈ 54,700 G (파티 Lv 20 안팎 즉시 육성) · Stage 45 2회 윤회 ≈ 195만 G (Stage 30+ 골드 감쇠 반영)
    공식의 적 골드는 종류 배율을 뺀 일반 몹 기준이라 보스/중간보스 스테이지에서 윤회해도 값이 출렁이지 않는다.
    0윤회 첫 플레이(쾌속 스타트 해금 전)는 기존과 동일하게 0. */
 function fastStartGold(){
   var rb = Math.max(0, Math.floor(S.rebirths || 0));
   if (rb === 0 || !hasUnlock('fast')) return 0;
   var ms = Math.max(REBIRTH_MIN, Math.floor(S.maxStage || 0));
-  var stageGold = ENEMY.gold * Math.pow(ENEMY.goldG, ms - 1);
+  var stageGold = baseEnemyGold(ms);
   return Math.ceil(stageGold * 0.5 * (1 + 0.25 * (rb - 1)));
 }
 

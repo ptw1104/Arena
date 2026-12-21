@@ -316,6 +316,21 @@ function handleAct(act, node){
       setSfxVolumeAction(id);
       break;
 
+    case 'volMute': {                 /* % 배지 탭 — 음소거 ↔ 복원 (마지막 0 초과 음량 기억) */
+      var vk = kind === 'sfx' ? 'sfx' : 'bgm';
+      var cur = Math.round((vk === 'bgm' ? bgmVolNow() : sfxVolNow()) * 100);
+      if (vk === 'bgm'){
+        if (cur <= 0){ setBgmVolumeAction(_bgmVolRestore, false); }
+        else { _bgmVolRestore = cur; setBgmVolumeAction(0, false); }
+      } else {
+        if (cur <= 0){ setSfxVolumeAction(_sfxVolRestore, false); }
+        else { _sfxVolRestore = cur; setSfxVolumeAction(0, false); }
+      }
+      refreshSettingsModal();
+      markPanelDirty();
+      break;
+    }
+
     case 'setPcScale':
       setPcScalePref(id);
       refreshSettingsModal();
@@ -388,7 +403,8 @@ function handleAct(act, node){
 
     case 'pull': {
       var cnt = parseInt(id, 10) || 1;
-      var res = pullHeroes(kind, cnt);
+      /* 고급 10회(보석 버튼)도 모집권을 먼저 쓰고 부족분만 27보석/장으로 차감하는 혼합 결제 */
+      var res = (kind === 'gem' && cnt === 10) ? pullAutoCost10() : pullHeroes(kind, cnt);
       if (!res.ok){ toast(res.msg); break; }
       showPullResult(res);
       markPanelDirty();
@@ -749,9 +765,18 @@ var _pullFlipDone = true;
 var _pullState = null;        /* 마지막 뽑기 방식 {currency, count} — 다시 뽑기 · 자동 연속의 기반 */
 var _pullAuto = false;
 var _pullAutoTimer = null;
-/* 자동 연속 뽑기 중지 조건 — none: 제한 없이 · mythic: 신화 멈춤 · legend: 전설+ 멈춤(기본) */
+/* 자동 연속 뽑기 중지 조건 — none: 제한 없이 · mythic: 신화 멈춤 · legend: 전설+ 멈춤(기본)
+   2026-12-22 — 마지막으로 고른 중지 조건을 cg:pull_stop 에 기억해 다시 열거나 재시작해도 유지 */
 var PULL_AUTO_CONDS = ['none', 'mythic', 'legend'];
-var _pullAutoCond = 'legend';
+var PULL_STOP_KEY = 'cg:pull_stop';
+function pullStopPref(){
+  try {
+    var v = localStorage.getItem(PULL_STOP_KEY);
+    if (v && PULL_AUTO_CONDS.indexOf(v) >= 0) return v;
+  } catch (e) {}
+  return 'legend';
+}
+var _pullAutoCond = pullStopPref();
 
 function cancelPullFlipTimers(){
   _pullFlipSeq++;
@@ -807,6 +832,7 @@ function pullAutoCondValue(){ return _pullAutoCond; }
 function setPullAutoCond(cond){
   if (PULL_AUTO_CONDS.indexOf(cond) < 0) return false;
   _pullAutoCond = cond;
+  if (typeof writeRawStorage === 'function') writeRawStorage(PULL_STOP_KEY, cond);   /* 마지막 선택 기억 */
   syncPullAutoUi();
   return true;
 }
@@ -964,6 +990,7 @@ function pullCurrencyPillHtml(cur){
   return '<img src="assets/gui/ic_gem_s.webp" alt=""><b>' + fmt(S.gems) + '</b>';
 }
 function pullOddsHtml(cur){
+  if (cur === 'mixed') cur = 'gem';   /* 혼합 결제(모집권+보석)도 고급 확률·천장 동일 */
   var high = (cur === 'gem' || cur === 'ticket' || cur === 'ad');
   var rates = high ? RATE_GEM : RATE_GOLD;
   var h = '<div class="odds" id="pullOdds">'
@@ -977,6 +1004,7 @@ function pullOddsHtml(cur){
   return h;
 }
 function pullPityHtml(cur){
+  if (cur === 'mixed') cur = 'gem';
   if (cur !== 'gem' && cur !== 'ticket' && cur !== 'ad'){
     /* 일반(골드) 모집은 천장 미적용 — 게이지 대신 같은 높이의 고정 안내 줄로 대체해 모달 높이 흔들림 0 */
     return '<div class="pity pity-off" id="pullPity"><div class="pity-top"><span class="pt-l"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-clock"/></svg>일반 모집 · <b>천장 미적용</b></span>'
@@ -1028,12 +1056,13 @@ function showPullResult(res, keepAuto){
     var hj = results[j] ? HERO_BY_ID[results[j].id] : null;
     if (hj){ counts[hj.grade]++; if (hj.grade > best) best = hj.grade; }
   }
-  var baseTitle = cur === 'gold' ? '일반 모집' : (cur === 'free' ? '무료 모집' : '고급 모집');
+  var baseTitle = cur === 'gold' ? '일반 모집' : (cur === 'free' ? '무료 모집' : (cur === 'mixed' ? '고급 모집 (혼합 결제)' : '고급 모집'));
   var costTxt;
   if (cur === 'ad') costTxt = '<span>광고 보상 고급 10회</span>';
   else if (cur === 'free') costTxt = '<span>무료</span>';
   else if (cur === 'ticket') costTxt = '<img src="assets/gui/ic_ticket_s.webp" alt="">' + fmt(res.cost || 1) + ' 모집권';
   else if (cur === 'gold') costTxt = '<img src="assets/gui/ic_coin_s.webp" alt="">' + fmt(res.cost || 0) + ' G';
+  else if (cur === 'mixed') costTxt = '<img src="assets/gui/ic_ticket_s.webp" alt="">' + fmt(res.ticketsUsed || 0) + ' 모집권 + <img src="assets/gui/ic_gem_s.webp" alt="">' + fmt(res.gemsUsed || 0) + ' 보석 소모';
   else costTxt = '<img src="assets/gui/ic_gem_s.webp" alt="">' + fmt(res.cost || 0) + ' 보석';
   var rows = pullRows(n);
   var cardsHtml = '';
@@ -1088,10 +1117,11 @@ function showPullResult(res, keepAuto){
   startPullFlip(results);
   syncPullAutoUi();
 }
-/* 현재 뽑기 방식 그대로 한 번 더 (preferTicket=true: 자동 연속 — 10회 모집은 모집권 10장 우선, 부족하면 270보석) */
+/* 현재 뽑기 방식 그대로 한 번 더 (고급 10회는 모집권 우선 · 부족분 보석 27/장 혼합 결제) */
 function repeatPullFromState(preferTicket){
   var st = _pullState;
   if (!st) return {ok:false, msg:'다시 뽑을 수 없습니다'};
+  if (st.count === 10 && (st.currency === 'gem' || st.currency === 'ticket' || st.currency === 'mixed')) return pullAutoCost10();
   if (preferTicket && st.count === 10) return pullAutoCost10();
   if (st.currency === 'gem') return pullHeroes('gem', st.count);
   if (st.currency === 'gold') return pullHeroes('gold', st.count);
@@ -1543,8 +1573,10 @@ function bindEvents(){
   document.addEventListener('input', onDocVolInput);
   document.addEventListener('change', onDocVolChange);
   applyPcScale();
+  iosFullHeightFix();
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function'){
-    window.addEventListener('resize', function(){ applyPcScale(); });
+    window.addEventListener('resize', function(){ applyPcScale(); iosFullHeightFix(); });
+    window.addEventListener('orientationchange', function(){ setTimeout(function(){ applyPcScale(); iosFullHeightFix(); }, 120); });
   }
   /* 모바일 자동재생 정책 — 첫 사용자 터치/클릭에 BGM · SFX 재생 시작 */
   var unlockBgm = function(){ if (typeof bgmStartOnGesture === 'function') bgmStartOnGesture(); };
@@ -1562,7 +1594,14 @@ function bindEvents(){
   }
 }
 
-/* ---- 배경음악(BGM) 토글 · 첫 터치 재생 · 복귀 시 재언락 ---- */
+/* ---- 배경음악(BGM) — Web Audio GainNode 경로(iOS volume 고정 문제 해결) · 첫 터치 재생 · 복귀 시 재언락 ----
+   iOS Safari/PWA 는 HTMLAudioElement.volume 이 읽기 전용(항상 1.0)이라 슬라이더가 먹지 않는다.
+   → 같은 오디오 파일을 fetch → decodeAudioData 1회 → AudioBufferSourceNode(loop) → GainNode → destination.
+   GainNode.gain 을 실시간으로 바꿔 0~100% 가 iOS 에서도 그대로 작동한다. (AudioContext 는 SFX 와 하나만 공유)
+   Web Audio 가 없거나 디코딩 실패 시에만 기존 <audio> 요소(volume) 로 폴백. */
+var BGM_VOL = 0.36;            /* 내부 기준 게인 — 기본 슬라이더 60% × 0.36 = 0.216 (예전 35% 체감과 비슷) · 100% → 0.36 */
+var _bgmCtx = null, _bgmGain = null, _bgmNode = null, _bgmBuf = null;
+var _bgmBufLoading = false, _bgmBufFailed = false, _bgmNodeWant = false, _bgmFallback = false;
 var _bgmUnlocked = false;
 var _bgmNeedRetry = false;    /* 숨김/차단 뒤 다시 재생이 필요한 상태 */
 var _bgmBlocked = false;      /* Autoplay blocked 판정 */
@@ -1570,6 +1609,18 @@ var _bgmRetryArmed = false;   /* 1회성 언락 리스너 등록 여부 */
 var _bgmRetryFn = null;
 function bgmEl(){ return document.getElementById('bgmAudio'); }
 function bgmOn(){ return !S || S.bgm !== false; }
+function bgmGainVal(){
+  var v = (typeof bgmVolNow === 'function') ? bgmVolNow() : 0.6;
+  return Math.max(0, Math.min(1.5, BGM_VOL * v));
+}
+/* 슬라이더 변경 즉시 반영 — GainNode.gain 실시간 + (폴백) <audio>.volume */
+function bgmApplyGain(){
+  var g = bgmGainVal();
+  if (_bgmGain && _bgmGain.gain){ try { _bgmGain.gain.value = g; } catch (e) {} }
+  var a = bgmEl();
+  if (a){ try { a.volume = Math.max(0, Math.min(1, (typeof bgmVolNow === 'function') ? bgmVolNow() : 0.6)); } catch (e) {} }
+  return g;
+}
 function bgmSyncBtn(){
   var btn = document.getElementById('bgmBtn');
   if (!btn) return;
@@ -1582,31 +1633,119 @@ function bgmSyncBtn(){
     btn.textContent = bgmOn() ? 'ON' : 'OFF';
   }
 }
-function bgmPlay(){
-  var a = bgmEl();
-  if (!a || !bgmOn()) return false;
+function _bgmCtxGet(){
+  if (typeof window === 'undefined' || !(window.AudioContext || window.webkitAudioContext)) return null;
+  if (_bgmCtx) return _bgmCtx;
   try {
-    if (typeof a.play === 'function'){
-      a.volume = Math.max(0, Math.min(1, (typeof bgmVolNow === 'function') ? bgmVolNow() : 0.35));
-      var pr = a.play();
-      if (pr && typeof pr.then === 'function'){
-        pr.then(function(){
-          _bgmBlocked = false; _bgmNeedRetry = false; bgmDisarmRetry();
-        }, function(){
-          /* Autoplay blocked — 한 번만 터치하면 바로 이어지도록 1회성 언락 리스너를 무장 */
-          _bgmBlocked = true; _bgmNeedRetry = true; bgmArmRetry();
-        });
-      } else {
-        _bgmBlocked = false; _bgmNeedRetry = false; bgmDisarmRetry();
-      }
-      return true;
+    _bgmCtx = (typeof sfxCtxGet === 'function') ? sfxCtxGet() : null;
+    if (!_bgmCtx){ var AC = window.AudioContext || window.webkitAudioContext; _bgmCtx = new AC(); }
+    if (_bgmCtx && typeof _bgmCtx.createGain === 'function'){
+      _bgmGain = _bgmCtx.createGain();
+      _bgmGain.gain.value = bgmGainVal();
+      _bgmGain.connect(_bgmCtx.destination);
     }
-  } catch (e) {
-    _bgmBlocked = true; _bgmNeedRetry = true; bgmArmRetry();
-  }
+  } catch (e) { _bgmCtx = null; _bgmGain = null; }
+  return _bgmCtx;
+}
+function _bgmBufFallback(){
+  _bgmBufFailed = true;
+  _bgmFallback = true;
+  if (_bgmNodeWant && bgmOn()) bgmPlayHtml();
+}
+function _bgmLoadBuf(){
+  if (_bgmBuf || _bgmBufLoading || _bgmBufFailed) return !!_bgmBuf;
+  var ctx = _bgmCtxGet();
+  if (!ctx || typeof ctx.decodeAudioData !== 'function' || typeof fetch !== 'function'){ _bgmBufFallback(); return false; }
+  _bgmBufLoading = true;
+  try {
+    fetch('assets/bgm.mp3').then(function(res){
+      if (!res || res.ok === false) throw new Error('bgm fetch');
+      return res.arrayBuffer();
+    }).then(function(ab){
+      return new Promise(function(resolve, reject){
+        var done = false;
+        var ok = function(b){ if (done) return; done = true; resolve(b); };
+        var bad = function(){ if (done) return; done = true; reject(new Error('decode')); };
+        try {
+          var r = ctx.decodeAudioData(ab, ok, bad);
+          if (r && typeof r.then === 'function') r.then(ok, bad);
+        } catch (e) { bad(); }
+      });
+    }).then(function(buf){
+      _bgmBuf = buf || null; _bgmBufLoading = false;
+      if (_bgmBuf && _bgmNodeWant && bgmOn() && _bgmUnlocked) bgmStartNode();
+    }, function(){
+      _bgmBufLoading = false;
+      _bgmBufFallback();
+    });
+  } catch (e) { _bgmBufLoading = false; _bgmBufFallback(); }
   return false;
 }
+function bgmStopNode(){
+  if (_bgmNode){
+    try { _bgmNode.onended = null; } catch (e) {}
+    try { _bgmNode.stop(0); } catch (e) {}
+    try { _bgmNode.disconnect(); } catch (e) {}
+    _bgmNode = null;
+  }
+}
+function bgmStartNode(){
+  var ctx = _bgmCtxGet();
+  if (!ctx || !_bgmBuf) return false;
+  if (_bgmNode) return true;
+  try {
+    var src = ctx.createBufferSource();
+    src.buffer = _bgmBuf;
+    src.loop = true;
+    if (_bgmGain) src.connect(_bgmGain); else src.connect(ctx.destination);
+    src.start(0);
+    _bgmNode = src;
+    _bgmBufFailed = false;
+    return true;
+  } catch (e) { return false; }
+}
+function bgmPlayHtml(){
+  var a = bgmEl();
+  if (!a || typeof a.play !== 'function') return false;
+  try {
+    a.volume = Math.max(0, Math.min(1, (typeof bgmVolNow === 'function') ? bgmVolNow() : 0.6));
+    var pr = a.play();
+    if (pr && typeof pr.then === 'function'){
+      pr.then(function(){ _bgmBlocked = false; _bgmNeedRetry = false; bgmDisarmRetry(); },
+              function(){ _bgmBlocked = true; _bgmNeedRetry = true; bgmArmRetry(); });
+    } else { _bgmBlocked = false; _bgmNeedRetry = false; bgmDisarmRetry(); }
+    return true;
+  } catch (e) { _bgmBlocked = true; _bgmNeedRetry = true; bgmArmRetry(); }
+  return false;
+}
+function bgmPlay(){
+  if (!bgmOn()) return false;
+  _bgmNodeWant = true;
+  /* 1) Web Audio GainNode 경로 (iOS 포함 현대 브라우저) */
+  if (!_bgmFallback){
+    var ctx = _bgmCtxGet();
+    if (ctx){
+      if (ctx.state !== 'running' && typeof ctx.resume === 'function'){
+        try {
+          var rp = ctx.resume();
+          if (rp && typeof rp.then === 'function'){
+            rp.then(function(){
+              if (_bgmNodeWant && bgmOn() && _bgmUnlocked){ _bgmBlocked = false; _bgmNeedRetry = false; bgmDisarmRetry(); bgmStartNode(); }
+            }, function(){ _bgmBlocked = true; _bgmNeedRetry = true; bgmArmRetry(); });
+          }
+        } catch (e) {}
+      }
+      if (_bgmBuf){ if (bgmStartNode()) return true; }
+      else { _bgmLoadBuf(); return true; }         /* 디코딩 끝나면 자동 시작 */
+      if (!_bgmBufFailed) return true;
+    }
+  }
+  /* 2) HTMLAudio 폴백 */
+  return bgmPlayHtml();
+}
 function bgmPause(){
+  _bgmNodeWant = false;
+  bgmStopNode();
   var a = bgmEl();
   if (a && typeof a.pause === 'function'){ try { a.pause(); } catch (e) {} }
 }
@@ -1674,6 +1813,7 @@ function bgmToggle(){
 }
 
 /* ---- 🔊 BGM · SFX 음량(0~100%) 슬라이더 · ⚙️ 설정 게임 탭 ---- */
+var _bgmVolRestore = 60, _sfxVolRestore = 60;   /* 음소거됐다가 배지 탭으로 복원할 때 되돌릴 마지막 음량 */
 function onDocVolInput(e){
   var t = e && e.target;
   if (!t || !t.getAttribute) return;
@@ -1690,23 +1830,25 @@ function onDocVolChange(e){
 }
 function setBgmVolumeAction(pct, live){
   var v = Math.round(Math.max(0, Math.min(100, Number(pct) || 0)));
+  if (v > 0) _bgmVolRestore = v;
   setBgmVolPct(v);
-  var a = (typeof bgmEl === 'function') ? bgmEl() : null;
-  if (a){ try { a.volume = Math.max(0, Math.min(1, v / 100)); } catch (e) {} }
+  bgmApplyGain();                         /* GainNode.gain 실시간 반영 (iOS 포함) */
   if (v > 0 && S){
     _bgmUnlocked = true;
     if (!bgmOn()){ S.bgm = true; }
     if (typeof bgmPlay === 'function') bgmPlay();
-  } else if (a && typeof bgmPause === 'function'){
+  } else if (typeof bgmPause === 'function'){
     bgmPause();
   }
   var lbl = document.getElementById('bgmVolVal'); if (lbl) lbl.textContent = v + '%';
   var row = document.getElementById('bgmVolRow'); if (row && row.classList) row.classList.toggle('off', v <= 0);
+  var badge = document.getElementById('bgmVolBadge'); if (badge){ badge.textContent = v <= 0 ? '🔇' : (v + '%'); }
   if (!live) toast('배경음 음량 ' + v + '%');
   return v;
 }
 function setSfxVolumeAction(pct, live){
   var v = Math.round(Math.max(0, Math.min(100, Number(pct) || 0)));
+  if (v > 0) _sfxVolRestore = v;
   setSfxVolPct(v);
   if (typeof sfxApplyVolume === 'function') sfxApplyVolume();
   if (v > 0 && live && typeof sfxPlay === 'function'){
@@ -1715,28 +1857,32 @@ function setSfxVolumeAction(pct, live){
   }
   var lbl = document.getElementById('sfxVolVal'); if (lbl) lbl.textContent = v + '%';
   var row = document.getElementById('sfxVolRow'); if (row && row.classList) row.classList.toggle('off', v <= 0);
+  var badge = document.getElementById('sfxVolBadge'); if (badge){ badge.textContent = v <= 0 ? '🔇' : (v + '%'); }
   if (!live) toast('효과음 음량 ' + v + '%');
   return v;
 }
 
-/* ---- 🖥 PC 화면 배율 (auto: FHD 100% · QHD ~125% · 4K 150% · 최대 1.5배) ----
-   scale = clamp(1, min(1.5, (vw - 48) / 1280, (vh - 110) / 910))  (태완님 확정 식, 2026-12-21)
-   · 설정 → 게임 탭 '화면 배율'에서 자동 / 100% / 125% / 150% 선택 (localStorage 'ca_pc_scale')
-   · 수동 배율도 화면에 맞는 최대치(min(선택값, 자동 상한))로 클램프해 FHD 등에서 잘림·스크롤이 생기지 않는다 */
+/* ---- 🖥 PC 화면 배율 (2026-12-22 재조정 — 상한 1.5 → 2.2 · 높이 기준 910 → 840)
+   scale = clamp(1, min(2.2, (vw - 48) / 1280, (vh - 110) / 840))
+   · FHD 1920×1080 → 1.155(≈116%) · QHD 2560×1440 → 1.583(≈158%) · 4K 3840×2160 → 2.2(220%)
+   · #app 뿐 아니라 #modalBg · #toast 등 바깥 오버레이도 같은 --wide-zoom 으로 확대(style.css) — 모든 팝업이 동일 비율
+   · 설정 → 게임 탭 '화면 배율'에서 자동 / 100% / 125% / 150% / 175% / 200% 선택 (localStorage 'ca_pc_scale')
+   · 수동 배율도 화면에 맞는 최대치(min(선택값, 자동 상한))로 클램프해 잘림·스크롤이 생기지 않는다 */
 var PC_SCALE_KEY = 'ca_pc_scale';
-var PC_SCALE_OPTIONS = [['auto', '자동'], ['100', '100%'], ['125', '125%'], ['150', '150%']];
+var PC_SCALE_MAX = 2.2;
+var PC_SCALE_OPTIONS = [['auto', '자동'], ['100', '100%'], ['125', '125%'], ['150', '150%'], ['175', '175%'], ['200', '200%']];
 function pcScalePref(){
   try {
     var raw = localStorage.getItem(PC_SCALE_KEY);
-    if (raw === '100' || raw === '125' || raw === '150') return raw;
+    for (var i = 0; i < PC_SCALE_OPTIONS.length; i++){ if (raw === PC_SCALE_OPTIONS[i][0] && raw !== 'auto') return raw; }
   } catch (e) {}
   return 'auto';
 }
 function pcScaleFitAuto(){
   if (typeof window === 'undefined') return 1;
   var vw = window.innerWidth || 1280, vh = window.innerHeight || 840;
-  var fit = Math.min(1.5, (vw - 48) / 1280, (vh - 110) / 910);
-  return Math.max(1, Math.round(Math.min(1.5, fit) * 1000) / 1000);
+  var fit = Math.min(PC_SCALE_MAX, (vw - 48) / 1280, (vh - 110) / 840);
+  return Math.max(1, Math.round(Math.min(PC_SCALE_MAX, fit) * 1000) / 1000);
 }
 function pcScaleEffective(){
   var auto = pcScaleFitAuto();
@@ -1749,16 +1895,44 @@ function applyPcScale(){
   if (typeof document === 'undefined' || !document.documentElement) return 1;
   var root = document.documentElement;
   var s = pcScaleEffective();
-  try { root.style.setProperty('--wide-zoom', String(s)); } catch (e) {}
+  try {
+    root.style.setProperty('--wide-zoom', String(s));
+    root.style.setProperty('--wide-zoom-inv', String(Math.round((1 / s) * 10000) / 10000));
+  } catch (e) {}
   return s;
 }
 function setPcScalePref(v){
-  var val = (v === '100' || v === '125' || v === '150') ? String(v) : 'auto';
+  var ok = false;
+  for (var i = 0; i < PC_SCALE_OPTIONS.length; i++){ if (PC_SCALE_OPTIONS[i][0] === String(v)) ok = true; }
+  var val = ok ? String(v) : 'auto';
   if (typeof writeRawStorage === 'function') writeRawStorage(PC_SCALE_KEY, val);
   /* 저장은 writeRawStorage 한 곳을 통해서만 (localStorage 직접 쓰기 금지) */
   var s = applyPcScale();
   toast('화면 배율 ' + (val === 'auto' ? '자동' : val + '%') + ' (' + Math.round(s * 100) + '%)');
   return s;
+}
+
+/* ---- 🍎 iOS 홈 화면 앱(standalone PWA) 전체 높이 보정 ----
+   iOS standalone WebView는 레이아웃 뷰포트(innerHeight)가 화면 맨 아래 홈인디게이터 띠만큼 짧게 잡히고 위에 붙는다.
+   → 타이틀·카드깡(가챠) 배경과 테두리 프레임이 하단에서 끊기고 그 아래 검은 띠가 보임.
+   standalone 일 때만 --vv-full = max(innerHeight, screen.height) 를 심어 타이틀·뽑기 화면이 화면 맨 끝까지 덮게 한다.
+   (일반 브라우저·PC·데스크톱은 아무것도 하지 않는다) */
+function isIosStandalone(){
+  try {
+    if (typeof navigator !== 'undefined' && navigator.standalone === true) return true;
+    if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+  } catch (e) {}
+  return false;
+}
+function iosFullHeightFix(){
+  if (typeof document === 'undefined' || !document.documentElement) return 0;
+  var root = document.documentElement;
+  if (!isIosStandalone()){ try { root.style.removeProperty('--vv-full'); } catch (e) {} return 0; }
+  var ih = (typeof window !== 'undefined' && window.innerHeight) || 0;
+  var sh = (typeof window !== 'undefined' && window.screen && window.screen.height) || 0;
+  var full = Math.max(ih, sh);
+  if (full > 0){ try { root.style.setProperty('--vv-full', full + 'px'); } catch (e) {} }
+  return full;
 }
 
 /* ---- 클라우드 자동 동기화 직후 오프라인 보상 확인 ----
@@ -1852,9 +2026,9 @@ function titleOpen(){
   return !!(el && !el.hidden);
 }
 function titleSlotText(){
-  var slot = (typeof activeSlot === 'number') ? activeSlot : 1;
-  if (!S || !S.loaded) return '슬롯 ' + slot + ' · 새 회차';
-  return '슬롯 ' + slot + ' · Stage ' + fmt(S.stage) + ' · 윤회 ' + (S.rebirths || 0) + '회';
+  /* 1슬롯 통합(2026-12-22) — '슬롯 N · ' 접두사 제거 */
+  if (!S || !S.loaded) return '새 회차';
+  return 'Stage ' + fmt(S.stage) + ' · 윤회 ' + (S.rebirths || 0) + '회';
 }
 function titleStartLabel(){
   if (!S || !S.loaded) return '전투 입장';
@@ -2305,14 +2479,17 @@ function settingsToggleRow(act, id, icon, title, desc, on, label){
     + '<button class="toggle set-toggle ' + (on ? 'on' : '') + '" id="' + id + '" type="button" data-act="' + act + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + title + ' 전환">' + (label || (on ? 'ON' : 'OFF')) + '</button>'
     + '</div>';
 }
-/* 🔊 음량 슬라이더 행 (0~100% · 드래그 즉시 반영 · 0%면 자동 OFF) */
+/* 🔊 음량 슬라이더 행 — [아이콘·이름 | 슬라이더 | % 배지(탭 시 음소거↔복원)] 1행 통합 (2026-12-22)
+   기존 별도 ON/OFF 토글 행 제거 · 0% 면 자동 OFF(배지 🔇) */
 function settingsVolumeRow(kind, icon, title, desc, pct){
-  var isBgm = kind === 'bgm';
-  return '<div class="set-row vol-row' + (pct <= 0 ? ' off' : '') + '" id="' + kind + 'VolRow">'
+  var off = pct <= 0;
+  return '<div class="set-row vol-row' + (off ? ' off' : '') + '" id="' + kind + 'VolRow">'
     + '<span class="set-ico" aria-hidden="true">' + icon + '</span>'
-    + '<span class="set-txt"><b>' + title + ' <em class="vol-val" id="' + kind + 'VolVal">' + pct + '%</em></b><span>' + desc + '</span>'
+    + '<span class="set-txt vol-txt"><b>' + title + '</b><span>' + desc + '</span></span>'
     + '<input class="vol-slider" id="' + kind + 'VolSlider" type="range" min="0" max="100" step="5" value="' + pct + '" data-vol="' + kind + '" aria-label="' + title + ' (0~100%)">'
-    + '</span></div>';
+    + '<button class="vol-badge" id="' + kind + 'VolBadge" type="button" data-act="volMute" data-kind="' + kind + '" aria-label="' + title + (off ? ' 켜기' : ' 음소거') + '" title="탭하면 음소거 ↔ 복원">' + (off ? '🔇' : (pct + '%')) + '</button>'
+    + '<em class="vol-val" id="' + kind + 'VolVal" hidden>' + pct + '%</em>'
+    + '</div>';
 }
 /* 🖥 PC 전용 화면 배율 선택 행 (모바일에서는 CSS 로 숨김 .set-scale-row) */
 function settingsPcScaleRow(){
@@ -2320,7 +2497,7 @@ function settingsPcScaleRow(){
   var eff = Math.round(pcScaleEffective() * 100);
   var h = '<div class="set-scale-row" id="pcScaleRow">'
     + '<span class="ssr-ico" aria-hidden="true">🖥️</span>'
-    + '<span class="ssr-txt"><b>화면 배율 <span class="ssr-cur" id="pcScaleCur">' + eff + '%</span></b><span>PC 전용 · 자동(FHD 100% · QHD ~125% · 4K 150%) · 화면에 맞는 최대치로 적용</span></span>'
+    + '<span class="ssr-txt"><b>화면 배율 <span class="ssr-cur" id="pcScaleCur">' + eff + '%</span></b><span>PC 전용 · 자동(화면에 맞춤: FHD ~116% · QHD ~158% · 4K 220%) · 화면 밖으로 잘리지 않는 최대치</span></span>'
     + '<span class="set-scale-btns" role="group" aria-label="화면 배율">';
   for (var i = 0; i < PC_SCALE_OPTIONS.length; i++){
     var o = PC_SCALE_OPTIONS[i], on = pref === o[0];
@@ -2345,18 +2522,15 @@ function settingsModalHtml(){
   h += '<div class="m-sub">게임 · 데이터 · 정보 탭에서 설정을 관리합니다.</div>';
   h += settingsSubTabsHtml();
 
-  /* ── 탭 1. 게임 — 음악/효과음/이펙트 · 수동 저장 · 세계관/도움말 · 타이틀 화면으로 ── */
+  /* ── 탭 1. 게임 — 음량 슬라이더(배경음·효과음) · 이펙트 · 숫자 단위 · 화면 배율 · 세계관/도움말 · 타이틀 화면으로 ── */
   h += '<div class="set-pane" id="setPane-game"' + (settingsTab === 'game' ? '' : ' hidden') + ' role="tabpanel" aria-label="게임 설정">';
   h += '<div class="set-list">';
-  h += settingsToggleRow('bgmToggle', 'bgmBtn', '🎵', '배경음악 (BGM)', '전장의 배경 음악을 켜고 끕니다.', bgm, bgm ? 'ON' : 'OFF');
-  h += settingsToggleRow('sfxToggle', 'sfxBtn', '🔊', '효과음 (SFX)', '타격 · 궁극기 · 뽑기 · 돌파 효과음', sfx);
   h += settingsToggleRow('fxToggle', 'settingsFxBtn', '✨', '스킬 이펙트', '화려한 스킬 연출과 화면 흔들림', fx);
-  h += settingsVolumeRow('bgm', '🎚️', '배경음 음량', '은은하게 깔리는 배경 음악 (0% = 자동 OFF)', Math.round((typeof bgmVolNow === 'function' ? bgmVolNow() : 0.35) * 100));
-  h += settingsVolumeRow('sfx', '🔉', '효과음 음량', '타격 · 뽑기 · 궁극기 효과음', Math.round((typeof sfxVolNow === 'function' ? sfxVolNow() : 0.75) * 100));
+  h += settingsVolumeRow('bgm', '🎵', '배경음악', '배지 탭 = 음소거 ↔ 복원 (기본 60%)', Math.round((typeof bgmVolNow === 'function' ? bgmVolNow() : 0.6) * 100));
+  h += settingsVolumeRow('sfx', '🔊', '효과음', '타격 · 뽑기 · 궁극기 효과음 (기본 60%)', Math.round((typeof sfxVolNow === 'function' ? sfxVolNow() : 0.6) * 100));
   h += '</div>';
   h += settingsNumberUnitRow();
   h += settingsPcScaleRow();
-  h += '<button class="btn set-save" type="button" data-act="save">💾 수동 저장</button>';
   /* 📜 세계관 · ❓ 초보자 도움말 바로가기 */
   h += '<div class="set-shortcuts">'
     + '<button class="btn set-shortcut" type="button" data-act="lore" aria-label="세계관 보기">📜 세계관</button>'

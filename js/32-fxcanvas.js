@@ -219,7 +219,7 @@ function fxcCssSize(){
   if (c){
     var w = c.clientWidth, h = c.clientHeight;
     if (!(w > 0 && h > 0) && typeof c.getBoundingClientRect === 'function'){
-      try { var r = c.getBoundingClientRect(); w = r.width; h = r.height; } catch(e){}
+      try { var r = c.getBoundingClientRect(); var zz = (typeof pcScaleEffective === 'function') ? pcScaleEffective() : 1; if (!(zz > 0)) zz = 1; w = r.width / zz; h = r.height / zz; } catch(e){}
     }
     if (w > 0 && h > 0) return { w: w, h: h };
   }
@@ -299,9 +299,16 @@ function fxcPosForRole(role){
     try {
       var cr = c.getBoundingClientRect(), r = el.getBoundingClientRect();
       if (cr && r && cr.width > 0 && r.width > 0){
-        if (role === 'enemy') return { x: r.left + r.width / 2 - cr.left, y: r.top + r.height * 0.52 - cr.top };
+        /* 🖥 PC 배율 — CSS zoom 이 걸린 #app 안에서는 getBoundingClientRect 가 화면 기준(확대된) 픽셀로 돌아온다.
+           캔버스 내부 좌표계는 layout px(clientWidth 기준 · FXC.w)이므로 두 좌표계의 차이를 scale 로 나눠 맞춘다.
+           scale = 화면 rect 폭 ÷ layout 폭 — 이렇게 해야 배율 1.15~2.2 어느 값에서도 이펙트·투사체·피격이 정확히 유닛 위에 그려진다. */
+        var lw = c.clientWidth || cr.width;
+        var sc = (lw > 0) ? (cr.width / lw) : 1;
+        if (!(sc > 0.01) || !isFinite(sc)) sc = 1;
+        var dx = (r.left + r.width / 2 - cr.left) / sc;
+        if (role === 'enemy') return { x: dx, y: (r.top + r.height * 0.52 - cr.top) / sc };
         /* 아군은 유닛 본체(.unit-art) 발밑 중앙 — 시전 링·참격이 실제 발 위치에 그려진다 */
-        return { x: r.left + r.width / 2 - cr.left, y: r.bottom - cr.top - r.height * 0.05 };
+        return { x: dx, y: (r.bottom - cr.top - r.height * 0.05) / sc };
       }
     } catch(e){}
   }

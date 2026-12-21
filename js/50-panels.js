@@ -749,6 +749,12 @@ function renderRecruit(){
   var guideTen = tenPullGuideReady();
   var gc = pullCostGold(), gc10 = pullCostGold10();
   var freeReady = freePullReady();
+  /* 🎟 고급 10회 최적 결제 (모집권 10장 → 모집권 1~9장 + 부족분 27보석/장 → 보석 270) */
+  var t10 = (typeof highPull10Plan === 'function') ? highPull10Plan() : {mode:'gem', tickets:0, gems:270, can:(S.gems >= 270), txt:'270 보석'};
+  var t10ready = (t10.mode !== 'gem') && t10.can;               /* 모집권 1장 이상 + (부족분 0 또는 보석 충분) */
+  var t10dot = S.tickets >= 10;
+  var adDotReady = false;
+  try { adDotReady = (typeof caAdsRewardedEnabled === 'function' && caAdsRewardedEnabled() && typeof caAdsRemaining === 'function' && caAdsRemaining('pull') > 0); } catch (e) {}
   var h = '';
   h += '<div class="sec-title first">용병 모집<span class="cnt" id="recruitOwnedCnt">' + ownedCount + ' / ' + HEROES.length + '</span></div>';
   h += '<div class="card gc-card recruit-card">';
@@ -762,19 +768,23 @@ function renderRecruit(){
   h += '<div class="recruit-sec"><div class="recruit-lbl"><b>고급 모집</b><span>보석 · 모집권</span></div>';
   h += '<div class="gc-btns two">';
   h += '<button class="btn cyan gb" type="button" data-act="pull" data-kind="gem" data-id="1" data-cost="' + GEM_PULL_COST + '" data-cost-kind="gem" aria-label="고급 모집 1회">고급 1회<small>' + GEM_PULL_COST + ' 보석</small></button>';
-  h += '<button class="btn cyan gb' + (guideTen ? ' btn-guide-pulse' : '') + '" type="button" data-act="pull" data-kind="gem" data-id="10" data-cost="270" data-cost-kind="gem" aria-label="고급 모집 10회">고급 10회<small>270 보석</small></button>';
+  h += '<button class="btn cyan gb' + (guideTen ? ' btn-guide-pulse' : '') + '" type="button" data-act="pull" data-kind="gem" data-id="10" data-cost="270" data-cost-kind="gem" aria-label="고급 모집 10회">고급 10회<small>' + t10.txt + '</small></button>';
   h += '</div>';
   h += '<div class="gc-btns two">';
-  h += '<button id="freePullBtn" class="btn ' + (freeReady ? 'cyan' : '') + ' gb" type="button" data-act="freePull" ' + (freeReady ? '' : 'disabled') + ' aria-label="무료 모집">무료<small id="freePullTxt" data-cd="freePull">' + (freeReady ? '지금 가능' : cdClock(freePullLeft())) + '</small></button>';
+  h += '<button id="freePullBtn" class="btn ' + (freeReady ? 'cyan has-dot' : '') + ' gb" type="button" data-act="freePull" ' + (freeReady ? '' : 'disabled') + ' aria-label="무료 모집"><span class="dot" aria-hidden="true"></span>무료<small id="freePullTxt" data-cd="freePull">' + (freeReady ? '지금 가능' : cdClock(freePullLeft())) + '</small></button>';
   h += '<button id="ticketPull1Btn" class="btn cyan gb" type="button" data-act="ticketPull" data-id="1" data-cost="1" data-cost-kind="ticket" aria-label="모집권 고급 모집 1회"' + (S.tickets >= 1 ? '' : ' disabled') + '>모집권 1회<small>모집권 1장 · 보유 ' + S.tickets + '장</small></button>';
   h += '</div>';
   h += '<div class="gc-btns one">';
-  h += '<button id="ticketPull10Btn" class="btn cyan gb" type="button" data-act="ticketPull" data-id="10" data-cost="10" data-cost-kind="ticket" aria-label="모집권 고급 모집 10회"' + (S.tickets >= 10 ? '' : ' disabled') + '>모집권 10회<small>모집권 10장 일괄 고급 모집 · 보유 ' + S.tickets + '장</small></button>';
+  var t10Label = (t10.mode === 'mixed')
+    ? ('모집권 ' + t10.tickets + '장 + 부족분 ' + t10.gems + '보석' + (t10.can ? ' 소모' : ' (보석 ' + t10.shorts + ' 부족)') + ' · 보유 ' + S.tickets + '장')
+    : (t10.mode === 'ticket' ? ('모집권 10장 일괄 고급 모집 · 보유 ' + S.tickets + '장')
+      : '모집권 10장 일괄 고급 모집 · 보유 ' + S.tickets + '장');
+  h += '<button id="ticketPull10Btn" class="btn cyan gb' + (t10dot ? ' has-dot' : '') + '" type="button" data-act="ticketPull" data-id="10" data-cost="10" data-cost-kind="ticket" aria-label="고급 모집 10회 (모집권 우선 · 부족분 보석 혼합 결제)"' + (t10ready ? '' : ' disabled') + '><span class="dot" aria-hidden="true"></span>모집권 10회<small>' + t10Label + '</small></button>';
   h += '</div></div>';
   /* 🎬 보상형 광고 — 보너스 고급 모집 (웹 전용 48-ads.js · 공식 미니앱에서는 함수 없음) */
   h += (typeof adBonusPullBtnHtml === 'function' ? adBonusPullBtnHtml() : '');
-  /* ⚡ 자동 연속 — 모집권 10장 우선 소모, 부족하면 보석 270개 소모하며 반복 (전설 이상 시 자동 중지) */
-  h += '<button class="btn cyan gc-auto" type="button" data-act="pullAutoStart" aria-label="자동 연속 뽑기 시작">⚡ 자동 연속<small>(모집권 우선 · 1회 270보석 · 전설 이상 시 자동 중지)</small></button>';
+  /* ⚡ 자동 연속 — 고급 10회 최적 결제(모집권 우선 · 부족분 보석 27/장) 반복 · 선택한 중지 조건까지 */
+  h += '<button class="btn cyan gc-auto" type="button" data-act="pullAutoStart" aria-label="자동 연속 뽑기 시작">⚡ 자동 연속<small>(모집권 우선 · 부족분은 27보석/장 · 선택한 중지 조건까지)</small></button>';
   /* 🎯 100회 천장 게이지 */
   h += pityGaugeHtml();
   /* 🎲 등급별 소환 확률 + 100회 천장 규정 — 모집 탭 기본 화면에 항상 표시 (뽑기 중이 아닐 때도 한눈에) */
@@ -985,11 +995,7 @@ function campMainHtml(){
     + '<span>영혼 파편 <b>' + fmt(soulTotal()) + '</b></span>'
     + '</div>'
     + '</div>';
-  /* 1번 서브탭(전투 · 던전) 끝에만 — 💾 빠른 저장 (작은 보조 버튼 · 설정 모달 수동 저장과 동일: saveGame('manual') + 토스트) */
-  h += '<div class="camp-quick-save">'
-    + '<button class="btn small quick-save-btn" type="button" data-act="save">💾 빠른 저장</button>'
-    + '<span class="quick-save-note">자동 저장 중 · 초기화는 ⚙️ 설정</span>'
-    + '</div>';
+  /* 1번 서브탭(전투 · 던전) 끝 — 수동/빠른 저장 버튼 삭제 (자동 저장 · 클라우드 자동 동기화만 사용) */
   return h;
 }
 
@@ -1096,32 +1102,21 @@ function campUnlockHtml(){
   return h;
 }
 
-/* ===== ⚙️ 설정 모달 — 💾 세이브 슬롯 · 세이브 코드 백업 섹션 ===== */
+/* ===== ⚙️ 설정 모달 — 💾 단일 세이브 · 세이브 코드 백업 섹션 (2026-12-22 1슬롯 통합) ===== */
 function saveSlotLabel(n){
   var sm = slotSummary(n);
-  if (!sm.exists) return '빈 슬롯';
+  if (!sm.exists) return '새 회차';
   return 'Stage ' + fmt(sm.stage) + ' · 윤회 ' + sm.rebirths + '회';
 }
-function saveSlotCardHtml(n){
-  var sm = slotSummary(n);
-  var active = (n === activeSlot);
-  var cls = 'slot-card' + (active ? ' active' : '') + (sm.exists ? '' : ' empty');
-  var h = '<div class="slot-cell">';
-  h += '<button class="' + cls + '" type="button" data-act="saveSlot" data-id="' + n + '" aria-pressed="' + (active ? 'true' : 'false') + '" aria-label="세이브 슬롯 ' + n + ' ' + (active ? '사용 중' : '전환') + '">';
-  h += '<span class="slot-head"><b>슬롯 ' + n + '</b>' + (active ? '<i class="slot-on">사용 중</i>' : '') + '</span>';
-  h += '<span class="slot-info">' + saveSlotLabel(n) + '</span>';
-  h += '</button>';
-  /* 데이터가 있는 슬롯 1·2·3 모두 삭제 버튼 — 카드 버튼과 형제로 두어 클릭이 겹치지 않는다 */
-  if (sm.exists){
-    h += '<button class="slot-del" type="button" data-act="deleteSlot" data-id="' + n + '" aria-label="세이브 슬롯 ' + n + ' 데이터 삭제">🗑️ 삭제</button>';
-  }
-  h += '</div>';
-  return h;
-}
 function saveSectionHtml(){
+  var sm = slotSummary(1);
   var h = '<div class="set-saves">';
-  h += '<div class="set-sec-title">💾 세이브 슬롯<small>탭해서 전환 · 현재 슬롯은 자동 저장</small></div>';
-  h += '<div class="slot-grid">' + saveSlotCardHtml(1) + saveSlotCardHtml(2) + saveSlotCardHtml(3) + '</div>';
+  h += '<div class="set-sec-title">💾 세이브<small>단일 세이브 · 자동 저장</small></div>';
+  h += '<div class="set-single-save" id="singleSaveCard">'
+    + '<span class="sss-ico" aria-hidden="true">💾</span>'
+    + '<span class="sss-txt"><b>' + (sm.exists ? ('Stage ' + fmt(sm.stage) + ' · 최고 Stage ' + fmt(sm.maxStage) + ' · 윤회 ' + sm.rebirths + '회') : '새 회차') + '</b>'
+    + '<span>진행 상황은 자동 저장됩니다 · 로그인하면 클라우드에도 자동 동기화됩니다</span></span>'
+    + '</div>';
   h += '<div class="set-sec-title">📦 세이브 코드 백업<small>다른 기기로 옮기거나 되돌릴 때</small></div>';
   h += '<div class="save-backup-row">'
     + '<button class="btn small" type="button" data-act="exportSave">📤 코드 내보내기</button>'
@@ -1143,7 +1138,7 @@ function saveSectionHtml(){
     h += '<div class="save-import-wrap">';
     h += '<textarea class="save-code-box" id="saveImportBox" rows="3" placeholder="CA1:... 세이브 코드를 여기에 붙여넣으세요" aria-label="불러올 세이브 코드">' + escHtmlText(_saveUi.importText || '') + '</textarea>';
     if (_saveUi.importMsg) h += '<div class="save-msg' + (_saveUi.importErr ? ' err' : '') + '">' + escHtmlText(_saveUi.importMsg) + '</div>';
-    h += '<div class="save-code-foot"><span>현재 슬롯에 덮어씁니다</span>'
+    h += '<div class="save-code-foot"><span>현재 세이브에 덮어씁니다</span>'
        + '<button class="btn small" type="button" data-act="importSaveCancel">취소</button>'
        + '<button class="btn small gold" type="button" data-act="importSaveGo">불러오기</button></div>';
     h += '</div>';

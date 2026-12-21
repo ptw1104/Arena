@@ -138,6 +138,8 @@ function applyBuffCrit(dur, pct){
 }
 function addDot(dps, dur, color, kind, by){
   if (!B.dots) B.dots = [];
+  /* iOS 장시간 전투 메모리 보호 — 동시 지속피해 항목 상한 24 */
+  if (B.dots.length >= 24) B.dots.shift();
   B.dots.push({dps: Math.max(1, dps), t: dur, acc: 0, color: color || '#ff8a45', kind: kind || '', by: by || ''});
 }
 function clearEnemyDebuffs(){

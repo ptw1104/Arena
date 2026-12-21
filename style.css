@@ -1537,7 +1537,7 @@ h1,h2,h3,p{margin:0}
 .title-guide-btns .btn b{font-weight:800; color:var(--ink)}
 
 /* ============ 메인 타이틀 화면 (#titleScreen) — 고퀄 키 아트 + 시네마틱 로고 ============ */
-.title-screen{position:fixed; inset:0; z-index:95; display:flex; align-items:stretch; justify-content:center; overflow:hidden; background:#04050a; touch-action:manipulation}
+.title-screen{position:fixed; top:0; left:0; right:0; height:100vh; height:100dvh; height:var(--vv-full, 100dvh); z-index:95; display:flex; align-items:stretch; justify-content:center; overflow:hidden; background:#04050a; touch-action:manipulation}
 .title-screen.show{animation:titleScreenIn .42s ease-out both}
 .title-bg{position:absolute; inset:0; background:#06050a url('assets/title_keyart.jpg') center 14px/cover no-repeat;
   transform:scale(1.02); transform-origin:50% 0; animation:titleBgDrift 24s ease-in-out infinite alternate; pointer-events:none}
@@ -1588,7 +1588,7 @@ h1,h2,h3,p{margin:0}
   100%{opacity:0; transform:translate3d(var(--dx,20px), -100vh, 0) scale(1.1)}
 }
 @keyframes titleMoonBreath{0%,100%{opacity:.55} 50%{opacity:1}}
-.title-inner{position:relative; z-index:2; width:100%; max-width:460px; margin:0 auto; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; text-align:center; padding:calc(30px + var(--safe-t)) 20px calc(30px + var(--safe-b)); min-width:0}
+.title-inner{position:relative; z-index:2; width:100%; max-width:460px; margin:0 auto; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; text-align:center; padding:calc(30px + var(--safe-t)) 20px max(18px, var(--safe-b)); min-width:0}
 /* 로고 영역 — 하단 45%에 시네마틱 금빛 로고 (기존 CRIMSON ARENA / 크림슨 아레나 / 무한 윤회 감성 유지) */
 .title-logo{display:flex; flex-direction:column; align-items:center; width:100%; min-width:0}
 .title-ornament{display:flex; align-items:center; justify-content:center; gap:8px; width:min(100%,296px)}
@@ -1633,7 +1633,7 @@ h1,h2,h3,p{margin:0}
 /* v12: left 보간(레이아웃 리플로우) 대신 transform 만 이동 (GPU 컴포지터) */
 @keyframes titleBtnSheen{0%,62%{transform:translateX(0) skewX(-20deg)} 100%{transform:translateX(420%) skewX(-20deg)}}
 /* 보조 버튼 3종 — 정제된 유리 + 메탈 질감 */
-.title-sub-btns{display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:6px}
+.title-sub-btns{display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px}
 .title-sub-btn{position:relative; min-height:46px; padding:4px 4px; font-size:11px; font-weight:700; line-height:1.25; white-space:normal; border-radius:12px;
   border-color:rgba(120,134,168,.55);
   background:linear-gradient(180deg, rgba(28,34,52,.94) 0%, rgba(16,20,32,.94) 55%, rgba(10,12,18,.94) 100%);
@@ -1651,13 +1651,6 @@ h1,h2,h3,p{margin:0}
 @keyframes titleFadeUp{0%{opacity:0; transform:translateY(10px)} 100%{opacity:1; transform:translateY(0)}}
 @keyframes titleBtnIn{0%{opacity:0; transform:translateY(8px)} 100%{opacity:1; transform:translateY(0)}}
 @keyframes titleBgDrift{0%{transform:scale(1.02) translate3d(0,0,0)} 100%{transform:scale(1.04) translate3d(-0.6%, 0.4%, 0)}}
-@media (max-width:360px){
-  .title-sub-btns{grid-template-columns:1fr 1fr}
-  .title-sub-btns .title-sub-btn:last-child{grid-column:1 / -1}
-}
-@media (max-height:640px){
-  .title-inner{justify-content:center; padding-top:calc(18px + var(--safe-t)); padding-bottom:calc(18px + var(--safe-b))}
-}
 @media (prefers-reduced-motion: reduce){
   .title-screen.show,.title-screen.show .title-inner > *,.title-screen.show .title-start,.title-bg,.title-moon-glow,.title-start::after{animation-duration:.01s !important; animation-delay:0s !important; opacity:1 !important}
   .title-embers{display:none}
@@ -2620,7 +2613,7 @@ h1,h2,h3,p{margin:0}
    ● 대신 ◆ 다이아몬드(rotate 45°) — 금장 테두리 + 루비→호박빛 그라데이션 + 크림슨/금빛 글로우.
    하단 탭(파티·원정) · 상단 출석 버튼 · 원정 서브탭(전투·던전 / 특성·성물) · 던전 카드(보석 광산·황금 유적)
    모두 같은 룬 젬 .dot 을 쓴다. */
-.tab .dot, .icon-btn.att-btn .dot, .icon-btn.settings-btn .dot, .camp-subtab .dot, .dg-card .dot, .dot.rune{
+.tab .dot, .icon-btn.att-btn .dot, .icon-btn.settings-btn .dot, .camp-subtab .dot, .dg-card .dot, .gb .dot, .ad-btn .dot, .dot.rune{
   position:absolute; width:7px; height:7px; border-radius:1px;
   background:radial-gradient(circle at 30% 28%, #fff6d5 0%, #ffd27a 24%, #ff8a4c 42%, #ff3b55 68%, #a80f2a 100%);
   border:1px solid #f4c85a;
@@ -2640,6 +2633,9 @@ h1,h2,h3,p{margin:0}
 .icon-btn.settings-btn .dot{display:none; top:-3px; right:-3px; width:8px; height:8px}
 .camp-subtab .dot{display:none; top:4px; right:5px; width:7px; height:7px}
 .dg-card .dot{display:none; top:6px; right:8px; width:7px; height:7px}
+.gb, .ad-btn{position:relative}
+.gb .dot, .ad-btn .dot{display:none; top:6px; right:7px; width:7px; height:7px}
+.gb.has-dot .dot, .ad-btn.has-dot .dot{display:block}
 .tab.has-dot .dot{display:block}
 .icon-btn.att-btn.pending .dot{display:block}
 .icon-btn.settings-btn.has-news .dot{display:block}
@@ -3163,8 +3159,15 @@ textarea, input, .save-code-box { -webkit-user-select: text; user-select: text; 
 .relic-slim .rs-btns .btn span{ font-size:8.5px; }
 
 @media (max-width: 859.98px){
-  /* --- 2) 뽑기 모달: 화면 최상단(top:0)부터, 다이나믹 아일랜드 회피 --- */
-  .gacha-screen{ padding-top: env(safe-area-inset-top, 0px); }
+  /* --- 2) 뽑기 모달: 화면 최상단(top:0)부터, 다이나믹 아일랜드 회피 ---
+     2026-12-22 — 배경·테두리 프레임은 화면 맨 끝(위~아래)까지 덮고, 프레임·내부는 상·하 safe-area 안쪽에 대칭 배치.
+     iOS 홈 화면 앱(standalone)은 --vv-full 로 하단 홈인디케이터 띠까지 덮는다. */
+  .modal-bg.gacha-open{ height: var(--vv-full, auto); }
+  .gacha-screen{ padding-top: env(safe-area-inset-top, 0px); padding-bottom: 0; }
+  /* 가챠 내부가 화면 높이를 채워 푸터가 맨 아래(홈인디케이터 위)에 자연스럽게 붙게 */
+  .gacha-screen .gacha-inner{ flex:1 1 auto; min-height:0; }
+  .gacha-screen .gacha-frame{ top: calc(6px + env(safe-area-inset-top, 0px)); bottom: calc(6px + env(safe-area-inset-bottom, 0px)); }
+  .gacha-screen .g-foot{ padding-bottom: max(16px, env(safe-area-inset-bottom, 0px)); }
   .gacha-screen .g-top{ padding-top: 6px; }
 
   /* --- 3) 천장 게이지 고정 슬롯 (푸터 안) --- */
@@ -3198,16 +3201,31 @@ textarea, input, .save-code-box { -webkit-user-select: text; user-select: text; 
   .set-scale-row .ssr-cur{ flex:0 0 auto; font-size:10px; font-weight:800; color:#ffd76a; font-family:'JetBrains Mono', monospace; }
 }
 
-/* ── 🖥 PC 화면 배율 (≥900px 전용 · 자동 최대 1.5배 · JS 가 --wide-zoom 을 계산해 설정) ── */
+/* ── 🖥 PC 화면 배율 (≥900px 전용 · 자동 최대 2.2배 · JS 가 --wide-zoom / --wide-zoom-inv 를 설정) ──
+   2026-12-22 — #app 뿐 아니라 #modalBg · #toast 등 바깥 고정 오버레이도 같은 배율로 확대해
+   설정·출석·도감·가챠·오프라인·윤회 등 모든 팝업이 게임 창과 같은 비율로 뜨게 한다. */
 @media (min-width: 900px){
   html[data-wide] #app{ zoom: var(--wide-zoom, 1); }
+  html[data-wide] #modalBg{ zoom: var(--wide-zoom, 1); }
+  html[data-wide] #toast{ zoom: var(--wide-zoom, 1); }
+  /* zoom 내부에서는 100dvh 가 확대 전 값 → 역수(--wide-zoom-inv)를 곱해 화면 높이 안으로 제한 */
+  html[data-wide] #modalBg .modal{ max-height: calc((100dvh - 24px - var(--safe-t) - var(--safe-b)) * var(--wide-zoom-inv, 1)); }
+  html[data-wide] #modalBg.gacha-open .modal{ max-height: none; }
 }
 
-/* ── ⚙️ 설정 → 게임: 🔊 음량 슬라이더 (0~100%) ── */
-.set-row.vol-row{ align-items:flex-start; flex-wrap:nowrap; }
-.set-row.vol-row .set-txt{ gap:2px; }
-.set-row.vol-row .vol-val{ font-style:normal; font-family:'JetBrains Mono', monospace; font-size:11px; font-weight:800; color:#ffd76a; margin-left:4px; }
-.set-row.vol-row.off .vol-val{ color:#8d8573; }
+/* ── ⚙️ 설정 → 게임: 🔊 음량 슬라이더 — [아이콘·이름 | 슬라이더 | % 배지(탭 음소거↔복원)] 1행 (2026-12-22) ── */
+.set-row.vol-row{ align-items:center; flex-wrap:nowrap; gap:7px; }
+.set-row.vol-row .set-ico{ width:26px; height:26px; font-size:14px; border-radius:8px; }
+.set-row.vol-row .vol-txt{ flex:0 0 auto; width:70px; min-width:60px; }
+.set-row.vol-row .vol-txt b{ font-size:12px; white-space:nowrap; }
+.set-row.vol-row .vol-txt span{ display:none; }
+.set-row.vol-row .vol-slider{ flex:1 1 auto; width:auto; min-width:0; margin:0; height:28px; }
+.vol-badge{ flex:0 0 auto; min-width:52px; height:32px; padding:0 7px; border-radius:8px; font-family:'JetBrains Mono', monospace; font-size:11.5px; font-weight:800;
+  color:#ffd76a; border:1px solid #6b5320; background:linear-gradient(180deg,#221c12,#100d09); box-shadow:inset 0 1px 0 rgba(255,230,160,.18); }
+.vol-badge:active{ transform:translateY(1px); }
+.set-row.vol-row.off .vol-badge{ color:#8d8573; border-color:#3a3a3a; }
+.set-row.vol-row.off .vol-slider::-webkit-slider-runnable-track{ background:#2a2f3d; }
+.set-row.vol-row .vol-val{ display:none !important; }
 .vol-slider{ -webkit-appearance:none; appearance:none; width:100%; height:26px; margin:5px 0 0; padding:0; background:transparent; cursor:pointer; touch-action:pan-x; }
 .vol-slider::-webkit-slider-runnable-track{ height:6px; border-radius:3px; background:linear-gradient(90deg,#8c1c2e 0%,#d8b15c 60%,#ffe08e 100%); box-shadow:inset 0 0 0 1px rgba(0,0,0,.55); }
 .vol-slider::-webkit-slider-thumb{ -webkit-appearance:none; appearance:none; width:20px; height:20px; margin-top:-7px; border-radius:50%; background:radial-gradient(circle at 50% 35%,#fff2c0 0%,#ffc24a 45%,#a3162a 100%); border:1px solid #ffe6a0; box-shadow:0 0 0 1px #2a060c, 0 2px 6px rgba(0,0,0,.55); }
@@ -3253,10 +3271,11 @@ textarea, input, .save-code-box { -webkit-user-select: text; user-select: text; 
     height:calc(100vh - 62px - var(--safe-b));
     height:calc(100dvh - 62px - var(--safe-b));
   }
-  html.has-ad-banner #panel{padding-bottom:calc(18px + var(--safe-b))}
+  /* 모집 패널 끝까지 시원하게 스크롤되도록 맨 아래 여백을 넓게 (2026-12-22 태완님 피드백) */
+  html.has-ad-banner #panel{padding-bottom:calc(40px + var(--safe-b))}
   html.has-ad-banner .toast{bottom:calc(72px + var(--safe-b))}
 }
-html.has-ad-banner #panel{padding-bottom:calc(18px + var(--safe-b))}
+html.has-ad-banner #panel{padding-bottom:calc(40px + var(--safe-b))}
 html.has-ad-banner .toast{bottom:calc(72px + var(--safe-b))}
 @media (min-width:860px){
   html[data-wide].has-ad-banner #panel{padding-bottom:84px}

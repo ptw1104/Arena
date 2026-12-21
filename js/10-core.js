@@ -21,12 +21,84 @@ function slotPrefix(slot){
   return s === 1 ? SAVE_PREFIX : (SAVE_PREFIX + 's' + s + ':');
 }
 function slotKey(slot, key){ return slotPrefix(slot) + key; }
-/* 저장된 활성 슬롯(cg:slot)을 읽는다 — 없거나 이상한 값이면 슬롯 1 (기존 본캐) */
+/* 저장된 활성 슬롯(cg:slot)을 읽는다 — 2026-12-22 '1슬롯 ㄱ' 통합으로 항상 슬롯 1(메인 세이브 cg:*) 고정. */
 function readActiveSlot(){
-  var v = null;
-  try { v = localStorage.getItem(SAVE_PREFIX + SAVE_SLOT_KEY); } catch (e) {}
-  activeSlot = (v === '2' || v === '3') ? parseInt(v, 10) : 1;
-  return activeSlot;
+  activeSlot = 1;
+  return 1;
+}
+
+/* ===== 🔁 1슬롯 통합 (2026-12-22 태완님 확정 '1슬롯 ㄱ') =====
+   · 세이브는 이제 항상 슬롯 1(cg:*) 하나만 쓴다. cg:s2:* · cg:s3:* · cg:slot 은 새로 쓰지 않는다.
+   · 첫 부팅 때 기존 3슬롯 데이터가 있으면 가장 진행도가 높은 슬롯 1개를 메인 세이브로 자동 승격한다.
+     우선순위: 최고 스테이지 → 윤회 수 → 보유 보석 → 마지막 저장 시각.
+   · 비활성 슬롯 데이터는 절대 지우지 않고 안전 백업 키 cg:legacy_slots_bak 에 통째로 보관만 해 둔다. */
+var LEGACY_SLOTS_BAK_KEY = 'cg:legacy_slots_bak';
+function _legacySlotRaw(n){
+  var p = slotPrefix(n), out = {}, cnt = 0;
+  for (var i = 0; i < SAVE_KEYS.length; i++){
+    var k = SAVE_KEYS[i], raw = null;
+    try { raw = localStorage.getItem(p + k); } catch (e) {}
+    if (raw !== null){ out[k] = raw; cnt++; }
+  }
+  return cnt ? out : null;
+}
+function legacySlotInfo(n){
+  var ks = _legacySlotRaw(n);
+  if (!ks || !ks.stats) return null;
+  var st = null, meta = null;
+  try { st = JSON.parse(ks.stats); } catch (e) { st = null; }
+  if (!st || typeof st !== 'object') return null;
+  try { if (ks.meta) meta = JSON.parse(ks.meta); } catch (e) { meta = null; }
+  var maxStage = Math.max(1, Math.floor(safeNum(st.maxStage, safeNum(st.stage, 1))));
+  var rebirths = Math.max(0, Math.floor(safeNum(st.rebirths, 0)));
+  var gems = Math.max(0, Math.floor(safeNum(st.gems, 0)));
+  var lastSavedAt = (meta && Number(meta.lastSavedAt)) || 0;
+  return { slot:n, keys:ks, maxStage:maxStage, rebirths:rebirths, gems:gems, lastSavedAt:lastSavedAt };
+}
+/* 진행도 비교 — 음수면 a 가 더 높음 (maxStage → rebirths → gems → lastSavedAt) */
+function compareLegacySlot(a, b){
+  if (a.maxStage !== b.maxStage) return (b.maxStage || 0) - (a.maxStage || 0);
+  if (a.rebirths !== b.rebirths) return (b.rebirths || 0) - (a.rebirths || 0);
+  if (a.gems !== b.gems) return (b.gems || 0) - (a.gems || 0);
+  return (b.lastSavedAt || 0) - (a.lastSavedAt || 0);
+}
+function migrateLegacySlots(){
+  var res = { migrated:false, bestSlot:0, hadLegacy:false };
+  if (typeof localStorage === 'undefined') return res;
+  var bak = null;
+  try { bak = localStorage.getItem(LEGACY_SLOTS_BAK_KEY); } catch (e) {}
+  if (bak) return res;                       /* 이미 한 번 이관 완료 (백업 키 존재) */
+  var infos = [], b;
+  for (b = 1; b <= 3; b++){ var inf = legacySlotInfo(b); if (inf) infos.push(inf); }
+  var legacySel = null;
+  try { legacySel = localStorage.getItem(SAVE_PREFIX + SAVE_SLOT_KEY); } catch (e) {}
+  var hasOther = infos.length > 1 || (infos.length === 1 && infos[0].slot !== 1);
+  if (!hasOther && !(legacySel === '2' || legacySel === '3')){
+    try { localStorage.removeItem(SAVE_PREFIX + SAVE_SLOT_KEY); } catch (e) {}
+    return res;                              /* 예전 슬롯 구조를 쓰지 않은 유저 — 그대로 */
+  }
+  res.hadLegacy = true;
+  /* 1) 안전 백업 — 1·2·3 슬롯 원본 키를 그대로 통째로 보관 (이후 절대 자동 삭제하지 않는다) */
+  var backup = { v:1, at: nowMs(), activeSlot: (legacySel === '2' || legacySel === '3') ? parseInt(legacySel, 10) : 1, slots:{} };
+  for (b = 1; b <= 3; b++){ var rawk = _legacySlotRaw(b); if (rawk) backup.slots[String(b)] = rawk; }
+  try { writeRawStorage(LEGACY_SLOTS_BAK_KEY, JSON.stringify(backup)); } catch (e) {}
+  /* 2) 가장 진행도가 높은 슬롯을 메인 세이브(cg:*)로 자동 승격 */
+  if (infos.length){
+    infos.sort(compareLegacySlot);
+    var best = infos[0];
+    res.bestSlot = best.slot;
+    if (best.slot !== 1){
+      for (var i = 0; i < SAVE_KEYS.length; i++){
+        var k = SAVE_KEYS[i];
+        if (Object.prototype.hasOwnProperty.call(best.keys, k)) writeRawStorage(SAVE_PREFIX + k, best.keys[k]);
+        else { try { localStorage.removeItem(SAVE_PREFIX + k); } catch (e) {} }
+      }
+    }
+    res.migrated = true;
+  }
+  try { localStorage.removeItem(SAVE_PREFIX + SAVE_SLOT_KEY); } catch (e) {}
+  _saveCache = {};
+  return res;
 }
 
 /* ===== 🔊 글로벌 오디오 설정 (BGM · 효과음 ON/OFF) =====
@@ -35,7 +107,11 @@ function readActiveSlot(){
    {"bgm":0|1,"sfx":0|1} 로 저장하며, 사용자가 설정에서 토글할 때 기록된다.
    옛 저장(글로벌 키 없음)은 슬롯 flags 의 bgm/sfx 를 그대로 따른다. */
 var AUDIO_PREF_KEY = 'cg:audio';
-var AUDIO_VOL_DEFAULT = { bgm: 0.35, sfx: 0.75 };   /* 기본 믹싱: BGM 35% · SFX 75% — 'BGM 이 너무 커서 효과음을 덮는다' 피드백 반영(2026-12-21) */
+/* 2026-12-22 태완님 확정 — 슬라이더 기본값 60% / 60%.
+   내부 기준 게인(BGM 0.36 · SFX 0.525)이 함께 낮아져 60/60 이 예전 체감 BGM 20~25% · SFX 75~80% 와 비슷하게 들린다.
+   (100%까지 올리면 예전보다 더 크게 — 여유 확보) */
+var AUDIO_VOL_DEFAULT = { bgm: 0.6, sfx: 0.6 };
+var AUDIO_PREF_VER = 2;   /* v2: 60/60 슬라이더 기준. v1(0.35/0.75) 저장값은 읽을 때 환산 이관 */
 var _audioPref = null;
 function _clampVol(v, dflt){
   if (v === undefined || v === null || v === '') return dflt;
@@ -51,8 +127,22 @@ function readAudioPref(){
     if (!raw) return null;
     var o = JSON.parse(raw);
     if (!o || typeof o !== 'object') return null;
+    var bgmVol = _clampVol(o.bgmVol, AUDIO_VOL_DEFAULT.bgm);
+    var sfxVol = _clampVol(o.sfxVol, AUDIO_VOL_DEFAULT.sfx);
+    if ((Number(o.v) || 1) < AUDIO_PREF_VER){
+      /* 구버전(기본 0.35 / 0.75 · BGM 은 audio.volume 직접) → 새 60/60 기준 슬라이더 값으로 비율 환산 이관.
+         예: 0.35 → 0.6, 0.75 → 0.6 · 사용자가 따로 맞춘 값은 같은 비율로 유지 */
+      if (o.bgmVol !== undefined && o.bgmVol !== null && o.bgmVol !== '') bgmVol = _clampVol(Math.round((Number(o.bgmVol) / 0.35) * AUDIO_VOL_DEFAULT.bgm * 100) / 100, AUDIO_VOL_DEFAULT.bgm);
+      if (o.sfxVol !== undefined && o.sfxVol !== null && o.sfxVol !== '') sfxVol = _clampVol(Math.round((Number(o.sfxVol) / 0.75) * AUDIO_VOL_DEFAULT.sfx * 100) / 100, AUDIO_VOL_DEFAULT.sfx);
+      if (isFinite(bgmVol)) bgmVol = Math.max(0, Math.min(1, bgmVol));
+      if (isFinite(sfxVol)) sfxVol = Math.max(0, Math.min(1, sfxVol));
+      _audioPref = { bgm: o.bgm !== 0 && o.bgm !== false, sfx: o.sfx !== 0 && o.sfx !== false, bgmVol: bgmVol, sfxVol: sfxVol };
+      try { writeRawStorage(AUDIO_PREF_KEY, JSON.stringify({ v: AUDIO_PREF_VER, bgm: _audioPref.bgm ? 1 : 0, sfx: _audioPref.sfx ? 1 : 0,
+                                                             bgmVol: _audioPref.bgmVol, sfxVol: _audioPref.sfxVol })); } catch (e) {}
+      return _audioPref;
+    }
     _audioPref = { bgm: o.bgm !== 0 && o.bgm !== false, sfx: o.sfx !== 0 && o.sfx !== false,
-                   bgmVol: _clampVol(o.bgmVol, AUDIO_VOL_DEFAULT.bgm), sfxVol: _clampVol(o.sfxVol, AUDIO_VOL_DEFAULT.sfx) };
+                   bgmVol: bgmVol, sfxVol: sfxVol };
     return _audioPref;
   } catch (e) { return null; }
 }
@@ -68,7 +158,7 @@ function saveAudioPref(bgm, sfx, bgmVol, sfxVol){
   var prev = readAudioPref() || { bgm: true, sfx: true, bgmVol: AUDIO_VOL_DEFAULT.bgm, sfxVol: AUDIO_VOL_DEFAULT.sfx };
   _audioPref = { bgm: bgm !== false, sfx: sfx !== false,
                  bgmVol: _clampVol(bgmVol, prev.bgmVol), sfxVol: _clampVol(sfxVol, prev.sfxVol) };
-  writeRawStorage(AUDIO_PREF_KEY, JSON.stringify({ bgm: _audioPref.bgm ? 1 : 0, sfx: _audioPref.sfx ? 1 : 0,
+  writeRawStorage(AUDIO_PREF_KEY, JSON.stringify({ v: AUDIO_PREF_VER, bgm: _audioPref.bgm ? 1 : 0, sfx: _audioPref.sfx ? 1 : 0,
                                                    bgmVol: _audioPref.bgmVol, sfxVol: _audioPref.sfxVol }));
   return _audioPref;
 }
@@ -229,7 +319,9 @@ function readKey(key){
 function loadGame(){
   if (_saveTimer){ try { clearTimeout(_saveTimer); } catch (e) {} }
   _saveTimer = null; _dirty = false;
-  readActiveSlot();               /* cg:slot → activeSlot (없으면 1 = 본캐) */
+  /* 🔁 1슬롯 통합 — 예전 3슬롯 데이터가 있으면 최고 진행 슬롯을 메인으로 자동 승격 + 백업 (최초 1회) */
+  try { migrateLegacySlots(); } catch (e) {}
+  readActiveSlot();               /* 항상 슬롯 1 (메인 세이브 cg:*) */
   var st = defaultState();
   var stats = readKey('stats');
   if (stats){
@@ -951,13 +1043,19 @@ function rollGemGrade(){
   return rollGrade(RATE_GEM);
 }
 
-/* 모집권 — 고급 모집(1회 또는 10회)을 보석 없이 사용 (천장 카운트 포함 · 10회는 영웅 이상 1명 보장) */
-function pullWithTicket(count){
-  count = (count === 10) ? 10 : 1;
-  if (S.tickets < count) return {ok:false, msg:'모집권이 부족합니다 (필요 ' + count + '장 · 보유 ' + S.tickets + '장)'};
-  S.tickets -= count;
+/* 🎟 고급 10회 혼합 결제 계획 — 보유 모집권 min(10, tickets)장을 먼저 쓰고, 부족분은 1장당 27보석(10장 270보석과 동일 단가) */
+var TICKET_GEM_10_UNIT = 27;
+function ticketGem10Plan(){
+  var t = Math.max(0, Math.min(10, Math.floor((S && S.tickets) || 0)));
+  var needT = 10 - t;
+  var gems = needT * TICKET_GEM_10_UNIT;
+  var gemsHave = Math.max(0, Math.floor((S && S.gems) || 0));
+  return { tickets: t, gems: gems, can: (needT === 0) || (gemsHave >= gems), short: Math.max(0, gems - gemsHave) };
+}
+/* 고급(보석·모집권) 10회 공통 추첨 — 천장 카운트 + 영웅 이상 1명 보장 */
+function _pullGem10Draw(){
   var results = [], gotHigh = false;
-  for (var i = 0; i < count; i++){
+  for (var i = 0; i < 10; i++){
     var pityHit = nextPullIsPity();
     var g = rollGemGrade();
     if (g >= 2) gotHigh = true;
@@ -965,19 +1063,61 @@ function pullWithTicket(count){
     if (pityHit) res.pity = true;
     results.push(res);
   }
-  if (count === 10 && !gotHigh){
+  if (!gotHigh){
     var idx = Math.floor(Math.random() * results.length);
     results[idx] = grantHero(randomHeroOfGrade(2));
+  }
+  return results;
+}
+/* 모집권 1~9장 + 보석 혼합으로 고급 10회 (예: 모집권 5장 + 135보석) */
+function pullMixed10(){
+  var plan = ticketGem10Plan();
+  if (plan.tickets <= 0) return {ok:false, msg:'모집권이 없습니다'};
+  if (!plan.can) return {ok:false, msg:'보석이 부족합니다 (모집권 ' + plan.tickets + '장 사용 시 부족분 ' + fmt(plan.gems) + ' 보석 필요 · 보유 ' + fmt(S.gems) + ')'};
+  S.tickets -= plan.tickets;
+  S.gems -= plan.gems;
+  var results = _pullGem10Draw();
+  saveGame('pull');
+  return {ok:true, results:results, cost:plan.gems, ticketsUsed:plan.tickets, gemsUsed:plan.gems, currency:'mixed'};
+}
+/* 모집권 — 고급 모집(1회 또는 10회)을 보석 없이 사용 (천장 카운트 포함 · 10회는 영웅 이상 1명 보장)
+   10회인데 모집권이 10장 미만(1~9장)이면 보유 모집권을 전부 쓰고 부족분만큼만 27보석/장 차감하는 혼합 결제로 이어간다. */
+function pullWithTicket(count){
+  count = (count === 10) ? 10 : 1;
+  if (count === 10 && S.tickets < 10){
+    if (S.tickets >= 1) return pullMixed10();
+    return {ok:false, msg:'모집권이 부족합니다 (필요 10장 · 보유 ' + S.tickets + '장)'};
+  }
+  if (S.tickets < count) return {ok:false, msg:'모집권이 부족합니다 (필요 ' + count + '장 · 보유 ' + S.tickets + '장)'};
+  S.tickets -= count;
+  var results;
+  if (count === 10){
+    results = _pullGem10Draw();
+  } else {
+    results = [];
+    var pityHit = nextPullIsPity();
+    var g = rollGemGrade();
+    var res = grantHero(randomHeroOfGrade(g));
+    if (pityHit) res.pity = true;
+    results.push(res);
   }
   saveGame('pull');
   return {ok:true, results:results, cost:count, currency:'ticket'};
 }
-/* ⚡ 자동 연속 모집 1회차 — 모집권이 10장 이상이면 모집권 10장을 먼저 소모, 부족하면 보석 270개 소모 */
+/* ⚡ 고급 10회 최적 결제 — ① 모집권 10장 ② 모집권 1~9장 + 부족분 보석(27/장) ③ 보석 270 */
 function pullAutoCost10(){
   if (S.tickets >= 10) return pullWithTicket(10);
+  if (S.tickets > 0) return pullMixed10();
   if (S.gems >= 270) return pullHeroes('gem', 10);
-  if (S.tickets > 0) return {ok:false, msg:'모집권이 ' + S.tickets + '장 남았습니다 (10장 모이면 우선 소모 · 부족분은 270보석)'};
-  return {ok:false, msg:'보석이 부족합니다 (자동 연속 1회 270보석 · 모집권 10장 우선)'};
+  return {ok:false, msg:'보석이 부족합니다 (고급 10회 270보석 · 모집권 10장 우선)'};
+}
+/* UI 안내용 — 고급 10회 버튼에 표시할 실제 결제 내용 */
+function highPull10Plan(){
+  var t = Math.max(0, Math.min(10, Math.floor((S && S.tickets) || 0)));
+  var gemsHave = Math.max(0, Math.floor((S && S.gems) || 0));
+  if (t >= 10) return { mode:'ticket', tickets:t, gems:0, can:true, txt:'모집권 10장' };
+  if (t >= 1){ var g = (10 - t) * TICKET_GEM_10_UNIT; return { mode:'mixed', tickets:t, gems:g, can:(gemsHave >= g), shorts:Math.max(0, g - gemsHave), txt:'모집권 ' + t + '장 + ' + g + '보석' }; }
+  return { mode:'gem', tickets:0, gems:270, can:(gemsHave >= 270), shorts:Math.max(0, 270 - gemsHave), txt:'270 보석' };
 }
 
 /* 영혼 파편 10개 → 원하는 용병의 중복 +1 (승급/초월 재료)
@@ -1633,36 +1773,9 @@ function refreshAfterLoad(){
   if (typeof markPanelDirty === 'function') markPanelDirty();
 }
 
-/* 세이브 슬롯 전환 — 전환 전 현재 슬롯을 먼저 안전 저장한다 */
+/* 세이브 슬롯 전환 — 1슬롯 통합(2026-12-22) 이후 사용하지 않는다. API 호환용으로 슬롯 1 고정 응답만 돌려준다. */
 function switchSaveSlot(n){
-  var raw = parseInt(n, 10);
-  if (!(raw === 1 || raw === 2 || raw === 3)) return {ok:false, slot:activeSlot, msg:'잘못된 슬롯 번호입니다'};
-  var target = raw;
-  if (target === activeSlot) return {ok:false, same:true, slot:target, msg:'이미 세이브 슬롯 ' + target + '입니다'};
-  /* 1) 현재 슬롯 안전 저장 (예약된 디바운스 저장도 함께 비운다) */
-  if (S) saveGame('slot');
-  cancelScheduledSave();
-  /* 2) 활성 슬롯 변경 + cg:slot 저장 */
-  activeSlot = target;
-  writeRawStorage(SAVE_PREFIX + SAVE_SLOT_KEY, String(target));
-  _saveCache = {};
-  /* 3) 대상 슬롯에 데이터가 있으면 로드, 없으면 새 회차 초기화 */
-  var has = slotSummary(target).exists;
-  if (has){
-    loadGame();
-    /* ⚖️ 슬롯별 개별 오프라인 보상(2026-12-22): loadGame 이 그 슬롯 meta 의 lastSavedAt 을 S.prevSavedAt 으로 옮긴다.
-       다른 슬롯을 노는 동안 지나간 시간만큼 이 슬롯의 방치 보상이 개별 계산된다(여기서 now 로 리셋하지 않는다). */
-    S.prevSavedAt = (Number(S.lastSavedAt) || nowMs());
-  } else {
-    S = defaultState();                            /* 새 회차 슬롯은 introSeen=false — 빈 슬롯마다 오프닝 인트로가 다시 나온다 */
-    S.loaded = true;
-    S.prevSavedAt = nowMs();
-  }
-  refreshAfterLoad();
-  if (!has) saveGame('newslot');                   /* 빈 슬롯 → 새 회차를 바로 저장 */
-  var off = has ? offlineReward(S.prevSavedAt) : null;
-  return {ok:true, slot:target, fresh:!has, stage:S.stage, prevSavedAt:S.prevSavedAt, offline:off,
-          msg:(has ? ('세이브 슬롯 ' + target + '로 전환했습니다') : ('세이브 슬롯 ' + target + '에서 새 회차를 시작합니다'))};
+  return {ok:false, same:(parseInt(n, 10) === 1), slot:1, msg:'단일 세이브로 통합되었습니다 (슬롯 전환 없음)' };
 }
 
 /* 슬롯을 비운 뒤의 새 회차 상태 — 아직 저장 전(!loaded)이라 타이틀에 "새 회차" 로 표시된다 */
@@ -1673,44 +1786,20 @@ function freshSlotState(){
   return st;
 }
 
-/* 세이브 슬롯 삭제 — 슬롯 1·2·3 모두 가능.
-   해당 슬롯의 localStorage 6키(stats/heroes/relics/ults/flags/meta)를 모두 지워 빈 슬롯으로 되돌린다.
-   삭제한 슬롯이 현재 활성 슬롯이면: 다른 슬롯(1/2/3 중 exists 인 첫 슬롯)으로 자동 전환하고,
-   남은 슬롯이 하나도 없으면 새 회차 상태(미저장 freshSlotState)로 초기화한다. */
+/* 세이브 삭제 — 1슬롯 통합(2026-12-22) 이후 메인 세이브(cg:*) 하나만 지운다. 예전 슬롯 2·3 원본과
+   cg:legacy_slots_bak 백업은 자동으로 건드리지 않는다. */
 function deleteSaveSlot(n){
   var slot = parseInt(n, 10);
   if (!(slot === 1 || slot === 2 || slot === 3)) return {ok:false, slot:activeSlot, msg:'잘못된 슬롯 번호입니다'};
-  var existed = slotSummary(slot).exists;
-  var wasActive = (slot === activeSlot);
-  var switchedTo = 0;
-  /* 활성 슬롯이면 먼저 다른 슬롯으로 안전 전환 (전환 시 현재 슬롯이 한 번 저장된 뒤 아래에서 지운다) */
-  if (wasActive){
-    for (var k = 1; k <= 3; k++){
-      if (k === slot) continue;
-      if (slotSummary(k).exists){
-        var sw = switchSaveSlot(k);
-        if (sw.ok || sw.same){ switchedTo = k; break; }
-      }
-    }
-  }
-  var p = slotPrefix(slot);
+  var existed = slotSummary(1).exists;
+  var p = slotPrefix(1);
   try {
     for (var i = 0; i < SAVE_KEYS.length; i++) localStorage.removeItem(p + SAVE_KEYS[i]);
   } catch (e) {}
   _saveCache = {};
-  var freshReset = false;
-  if (wasActive && !switchedTo){
-    /* 남은 슬롯 없음 → 빈 새 회차 상태로 초기화 (저장하지 않아 !loaded 유지) */
-    S = freshSlotState();
-    if (typeof refreshAfterLoad === 'function') refreshAfterLoad();
-    freshReset = true;
-  }
-  var msg;
-  if (switchedTo) msg = '슬롯 ' + slot + ' 데이터를 삭제하고 슬롯 ' + switchedTo + '로 전환했습니다';
-  else if (freshReset) msg = '슬롯 ' + slot + ' 데이터를 삭제했습니다. 새 회차로 시작합니다';
-  else msg = '슬롯 ' + slot + ' 데이터를 삭제했습니다';
-  return {ok:true, slot:slot, existed:existed, wasActive:wasActive, activeSlot:activeSlot,
-          switchedTo:switchedTo, freshReset:freshReset, msg:msg};
+  S = freshSlotState();
+  if (typeof refreshAfterLoad === 'function') refreshAfterLoad();
+  return {ok:true, slot:1, existed:existed, wasActive:true, activeSlot:1, switchedTo:0, freshReset:true, msg:'세이브 데이터를 삭제했습니다. 새 회차로 시작합니다'};
 }
 
 /* ===== 세이브 코드 내보내기 / 불러오기 (CA1: + UTF-8 Base64 JSON) ===== */
@@ -1900,8 +1989,9 @@ function importSaveCode(code, opts){
 
 /* ===== 3슬롯 번들 세이브 코드 (웹 클라우드 저장 전용 · 하위호환: 단일 CA1 코드도 그대로 읽는다) =====
    CA1: 코드의 payload 에 bundle:{v:1, activeSlot, slots:{'1':keys,'2':keys,'3':keys}} 를 덧붙인다.
-   - Worker 는 payload.keys(=활성 슬롯)·slot 만 읽으므로 변경 없이 그대로 검증·메타 기록된다.
-   - bundle 이 없는 기존 단일 CA1 코드는 지금처럼 현재 슬롯 하나만 복원한다. */
+   - 🔁 1슬롯 통합(2026-12-22) 이후로는 새로 bundle 을 만들지 않는다(단일 CA1 코드).
+   - 예전 3슬롯 번들 코드를 받으면 가장 진행도가 높은 슬롯 1개를 자동 추출해 메인 세이브로 복원하고,
+     나머지 슬롯 원본은 cg:legacy_slots_bak 에 안전 보관한다. */
 function _bundleCleanKeys(ks){
   if (!ks || typeof ks !== 'object' || typeof ks.stats !== 'string') return null;
   var clean = {}, cnt = 0;
@@ -1935,47 +2025,60 @@ function parseSaveBundle(code){
   return { ok:true, single:parsed, hasBundle:hasBundle, slots:slots,
            activeSlot: bundle ? (parseInt(bundle.activeSlot, 10) || 0) : 0 };
 }
-/* 3슬롯 번들 코드 불러오기 — 번들이면 슬롯 1·2·3 전체를 한 번에 복원하고, 활성 슬롯도 번들의 값으로 맞춘다.
-   단일 CA1 코드(번들 없음)는 기존 importSaveCode 와 100% 동일하게 현재 슬롯만 덮어쓴다. */
+/* 3슬롯 번들 코드 불러오기 — 번들이면 슬롯 1·2·3 중 진행도가 가장 높은 슬롯을 추출해 메인 세이브(cg:*)로 복원한다.
+   (1슬롯 통합 이후 하위호환용 · 나머지 슬롯 원본은 cg:legacy_slots_bak 에 보관)
+   단일 CA1 코드(번들 없음)는 기존 importSaveCode 와 100% 동일하게 동작한다. */
 function importSaveBundle(code, opts){
   opts = opts || {};
   var pb = parseSaveBundle(code);
   if (!pb.ok) return pb;
   if (!pb.hasBundle) return importSaveCode(code, opts);
+  /* 번들 슬롯 중 최고 진행 슬롯 선택 (maxStage → rebirths → gems → lastSavedAt) */
+  var cands = [];
   for (var n = 1; n <= 3; n++){
-    var p = slotPrefix(n);
     var ks = pb.slots[n];
-    if (ks){
-      for (var i = 0; i < SAVE_KEYS.length; i++){
-        var k = SAVE_KEYS[i];
-        if (Object.prototype.hasOwnProperty.call(ks, k)){
-          if (!writeRawStorage(p + k, ks[k])) return {ok:false, msg:'세이브 코드를 저장하지 못했습니다'};
-        } else {
-          try { localStorage.removeItem(p + k); } catch (e) {}
-        }
-      }
+    if (!ks) continue;
+    var stb = null, mb = null;
+    try { stb = JSON.parse(ks.stats); } catch (e) { stb = null; }
+    if (!stb || typeof stb !== 'object') continue;
+    try { if (ks.meta) mb = JSON.parse(ks.meta); } catch (e) { mb = null; }
+    cands.push({ slot:n, keys:ks,
+      maxStage: Math.max(1, Math.floor(safeNum(stb.maxStage, safeNum(stb.stage, 1)))),
+      rebirths: Math.max(0, Math.floor(safeNum(stb.rebirths, 0))),
+      gems: Math.max(0, Math.floor(safeNum(stb.gems, 0))),
+      lastSavedAt: (mb && Number(mb.lastSavedAt)) || 0 });
+  }
+  if (!cands.length) return {ok:false, msg:'세이브 코드에 게임 데이터가 없습니다'};
+  cands.sort(compareLegacySlot);
+  var best = cands[0];
+  /* 남은 슬롯 원본은 안전 백업 키에 보관만 (기존 백업이 있으면 덮지 않는다) */
+  try {
+    if (!localStorage.getItem(LEGACY_SLOTS_BAK_KEY)){
+      var bk = { v:1, at: nowMs(), activeSlot: pb.activeSlot || best.slot, slots:{} };
+      for (var bn = 1; bn <= 3; bn++){ if (pb.slots[bn]) bk.slots[String(bn)] = pb.slots[bn]; }
+      writeRawStorage(LEGACY_SLOTS_BAK_KEY, JSON.stringify(bk));
+    }
+  } catch (e) {}
+  /* 메인 세이브(슬롯 1 = cg:*)에 최고 진행 슬롯 기록 */
+  var p = slotPrefix(1);
+  for (var i = 0; i < SAVE_KEYS.length; i++){
+    var k = SAVE_KEYS[i];
+    if (Object.prototype.hasOwnProperty.call(best.keys, k)){
+      if (!writeRawStorage(p + k, best.keys[k])) return {ok:false, msg:'세이브 코드를 저장하지 못했습니다'};
     } else {
-      for (var j = 0; j < SAVE_KEYS.length; j++){ try { localStorage.removeItem(p + SAVE_KEYS[j]); } catch (e) {} }
+      try { localStorage.removeItem(p + k); } catch (e) {}
     }
   }
   _saveCache = {};
-  /* 활성 슬롯: 번들의 activeSlot 이 그 슬롯 데이터를 가지고 있으면 그 값으로, 없으면 지금 슬롯(있을 때) 또는 첫 슬롯 */
-  var target = 0;
-  if (pb.activeSlot >= 1 && pb.activeSlot <= 3 && pb.slots[pb.activeSlot]) target = pb.activeSlot;
-  else if (pb.slots[activeSlot]) target = activeSlot;
-  else { for (var m = 1; m <= 3; m++){ if (pb.slots[m]){ target = m; break; } } }
-  if (target){
-    activeSlot = target;
-    writeRawStorage(SAVE_PREFIX + SAVE_SLOT_KEY, String(target));
-  }
+  activeSlot = 1;
   loadGame();
-  var keepAt = opts.preserveSavedAt ? saveKeysSavedAt(pb.slots[activeSlot]) : 0;
+  var keepAt = opts.preserveSavedAt ? saveKeysSavedAt(best.keys) : 0;
   S.prevSavedAt = keepAt || nowMs();
   S.lastSavedAt = nowMs();
   refreshAfterLoad();
   saveGame('import');
   if (keepAt) S.prevSavedAt = keepAt;              /* saveGame('import') 은 lastSavedAt 만 갱신 · prevSavedAt 은 원래 시각 유지 */
-  return {ok:true, slot:activeSlot, stage:S.stage, bundle:true, slots:Object.keys(pb.slots).map(Number), prevSavedAt:S.prevSavedAt, msg:'세이브 코드(3슬롯)를 불러왔습니다'};
+  return {ok:true, slot:1, fromSlot:best.slot, stage:S.stage, bundle:true, slots:cands.map(function(c){ return c.slot; }), prevSavedAt:S.prevSavedAt, msg:'세이브 코드(3슬롯)에서 최고 진행 슬롯을 복원했습니다'};
 }
 
 /* 클립보드 복사 시도 — 모바일 웹뷰/iPhone 은 거부되므로 실패하면 false (모달의 텍스트 박스로 복사 안내) */

@@ -161,14 +161,15 @@ function caCloudLocalInfo(){
            slot: (typeof activeSlot === 'number' ? activeSlot : 1), fresh: fresh };
 }
 
-/* 현재 활성 슬롯의 세이브 코드 — exportSaveCode 가 부르는 saveGame('export') 은 자동 동기화 대상에서 뺀다 */
+/* 현재 세이브의 세이브 코드 — exportSaveCode 가 부르는 saveGame('export') 은 자동 동기화 대상에서 뺀다 */
 function caCloudCurrentCode(){
   return caCloudBundleCode();
 }
 
-/* ===== 3슬롯 번들 코드 (슬롯 1·2·3 전체 + 활성 슬롯) =====
-   Worker 는 saveCode 의 payload.keys(활성 슬롯)·slot 만 읽어 메타를 기록하므로 Worker 변경 없이 그대로 호환된다.
-   하위호환: 클라우드에 기존 단일 CA1 코드가 있으면 parseSaveBundle 이 hasBundle=false 로 보고 현재 슬롯에만 불러온다. */
+/* ===== ☁️ 클라우드 업로드용 세이브 코드 — 2026-12-22 1슬롯 통합: 단일 CA1 코드만 올린다 =====
+   · payload = { v:1, slot:1, at, keys } (bundle 없음)
+   · 예전 3슬롯 번들 CA1 코드가 클라우드에 남아 있어도 수신 측(importSaveBundle)이 최고 진행 슬롯을 추출해 호환한다.
+   · 함수 이름은 기존 테스트/API 호환을 위해 caCloudBundleCode / CA_CLOUD.bundleCode 로 유지. */
 function caCloudSlotRawKeys(n){
   var p = slotPrefix(n), out = {}, cnt = 0;
   for (var i = 0; i < SAVE_KEYS.length; i++){
@@ -180,25 +181,14 @@ function caCloudSlotRawKeys(n){
 }
 function caCloudBundleCode(){
   if (typeof exportSaveCode !== 'function' || typeof SAVE_CODE_PREFIX === 'undefined') return '';
-  /* 활성 슬롯을 먼저 저장(export)한 뒤 3슬롯 전체를 한 코드로 묶는다 */
   var hold = _cloudHold;
   _cloudHold = true;
-  var activeCode = '';
+  var code = '';
   try {
-    var r = exportSaveCode();
-    if (r && r.ok && typeof r.code === 'string') activeCode = r.code;
+    var r = exportSaveCode();          /* 현재 세이브(슬롯 1)의 단일 CA1 코드 */
+    if (r && r.ok && typeof r.code === 'string') code = r.code;
   } catch (e) {} finally { _cloudHold = hold; }
-  if (!activeCode) return '';
-  var slots = {};
-  for (var n = 1; n <= 3; n++){
-    var ks = (n === activeSlot) ? currentSlotRaw() : caCloudSlotRawKeys(n);
-    if (ks && ks.stats) slots[String(n)] = ks;
-  }
-  var activeKeys = slots[String(activeSlot)] || currentSlotRaw();
-  if (!activeKeys || !activeKeys.stats) return activeCode;   /* 번들 불가 시 단일 코드 폴백 */
-  var payload = { v: 1, slot: activeSlot, at: Date.now(), keys: activeKeys,
-                  bundle: { v: 1, activeSlot: activeSlot, slots: slots } };
-  try { return SAVE_CODE_PREFIX + _b64Encode(_utf8Bytes(JSON.stringify(payload))); } catch (e) { return activeCode; }
+  return code;
 }
 /* 세이브 코드 내용 지문 — meta.lastSavedAt 같은 휘발성 타임스탬프를 뺀 내용만 비교한다 */
 function caCloudCodeSig(code){
@@ -359,7 +349,7 @@ function caCloudSectionHtml(){
       h += '<div class="ca-cloud-row"><button class="btn small" type="button" data-act="cloudLogout">로그아웃</button></div>';
     } else {
       var syncTxt = _cloudAuth.lastSyncAt ? ('마지막 동기화 ' + caCloudFmtAgo(_cloudAuth.lastSyncAt)) : '아직 동기화 기록이 없습니다';
-      h += '<div class="ca-cloud-desc" id="caCloudSyncInfo">자동 동기화 켜짐 · ' + caCloudEsc(syncTxt) + ' · 현재 슬롯의 진행 데이터를 계정에 동기화합니다.</div>';
+      h += '<div class="ca-cloud-desc" id="caCloudSyncInfo">자동 동기화 켜짐 · ' + caCloudEsc(syncTxt) + ' · 현재 세이브의 진행 데이터를 계정에 동기화합니다.</div>';
       h += '<div class="ca-cloud-row">'
         + '<button class="btn small gold" type="button" data-act="cloudSaveNow">☁️ 지금 클라우드에 저장</button>'
         + '<button class="btn small" type="button" data-act="cloudLoadAsk">⬇️ 클라우드에서 불러오기</button>'
@@ -992,10 +982,12 @@ if (typeof window !== 'undefined' && window.addEventListener){
 }
 try { caCloudArmBootCheck(); } catch (e) {}
 
-/* ---------- 📊 익명 접속 통계 ping (로그인 여부 무관 · 앱 실행 시 + 2.5분마다) ----------
+/* ---------- 📊 익명 접속 통계 ping (로그인 여부 무관 · 앱 실행 시 + 5분마다) ----------
    · localStorage 'cg:visitor' 에 익명 visitorId(UUID) 를 만들어 POST /ping (Worker 통계 전용 · 개인정보 없음)
-   · 화면이 숨겨진 동안은 보내지 않고, 다시 보이면 90초 간격 제한 안에서 한 번 더 보낸다. */
-var CA_PING_CFG = { VISITOR_KEY: 'cg:visitor', INTERVAL_MS: 150000, MIN_GAP_MS: 90000 };
+   · 2026-12-22 — KV 일일 쓰기 한도 절약 + iOS 배터리·메모리 부담 완화: 2.5분 → 5분 간격, 최소 간격 90초 → 150초
+   · 로컬(localhost·127.0.0.1·file://) 또는 자동화 브라우저(navigator.webdriver)에서는 전송하지 않는다 (통계 오염 방지)
+   · 화면이 숨겨진 동안은 보내지 않고, 다시 보이면 150초 간격 제한 안에서 한 번 더 보낸다. */
+var CA_PING_CFG = { VISITOR_KEY: 'cg:visitor', INTERVAL_MS: 300000, MIN_GAP_MS: 150000 };
 var _pingTimer = null;
 var _pingLastAt = 0;
 function caPingVisitorId(){
@@ -1020,7 +1012,20 @@ function caPingVisitorId(){
   }
   return id;
 }
+/* 🚧 통계 오염 방지 가드 — 로컬·자동화 브라우저(Playwright 의 navigator.webdriver=true 포함)에서는 /ping 을 보내지 않는다 */
+function caPingAllowed(){
+  try {
+    if (typeof navigator !== 'undefined' && navigator && navigator.webdriver === true) return false;
+    if (typeof location !== 'undefined' && location){
+      if (location.protocol === 'file:') return false;
+      var h = String(location.hostname || '').toLowerCase();
+      if (h === 'localhost' || h === '127.0.0.1' || h === '0.0.0.0' || h === '::1' || h === '[::1]') return false;
+    }
+  } catch (e) {}
+  return true;
+}
 function caPingSend(force){
+  if (!caPingAllowed()) return Promise.resolve(null);
   var now = Date.now();
   if (!force && now - _pingLastAt < CA_PING_CFG.MIN_GAP_MS) return Promise.resolve(null);
   if (typeof document !== 'undefined' && document.hidden) return Promise.resolve(null);
@@ -1036,6 +1041,7 @@ function caPingSend(force){
 }
 function caPingStart(){
   if (_pingTimer) return;
+  if (!caPingAllowed()) return;          /* 로컬·Playwright 등 자동화 환경에서는 통계 전송 안 함 */
   caPingSend(true);
   if (typeof setInterval === 'function'){
     _pingTimer = setInterval(function(){

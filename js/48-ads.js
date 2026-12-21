@@ -314,8 +314,8 @@ function adBonusPullBtnHtml(){
   var label = left > 0
     ? ('⏳ 고급 10회 (' + sec + '초)<small>광고 보상 10연차 · 남은 ' + left + '회 (오늘 ' + (lim - left) + ' / ' + lim + '회)</small>')
     : ('⏳ 고급 10회 (' + sec + '초) — 오늘 ' + lim + '회 모두 사용<small>남은 0회 · 자정에 다시 충전됩니다</small>');
-  return '<button id="adBonusPullBtn" class="btn ad-btn gc-ad' + (left > 0 ? '' : ' used') + '" type="button" data-act="adBonusPull"'
-    + (left > 0 ? '' : ' disabled') + ' aria-label="' + sec + '초 대기 후 고급 모집 10회 (남은 ' + left + '회)">' + label + '</button>';
+  return '<button id="adBonusPullBtn" class="btn ad-btn gc-ad' + (left > 0 ? ' has-dot' : ' used') + '" type="button" data-act="adBonusPull"'
+    + (left > 0 ? '' : ' disabled') + ' aria-label="' + sec + '초 대기 후 고급 모집 10회 (남은 ' + left + '회)">' + (left > 0 ? '<span class="dot" aria-hidden="true"></span>' : '') + label + '</button>';
 }
 /* 베타 무료 보상 고급 모집 10회 — 보석 비용 0 · 고급 확률(RATE_GEM) · 천장 카운트 포함 · 영웅 이상 1명 보장 */
 function adBonusPremiumPull(){

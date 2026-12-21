@@ -32,7 +32,8 @@ var _sfxPlayed = {};         /* 이름별 실제 재생 횟수 (소리를 낸 �
 var _sfxAt = {};             /* 이름별 마지막 재생 시각 — 연타 소리 제한 */
 var _sfxTotal = 0;
 var _sfxPlayedTotal = 0;
-var SFX_VOL = 0.42;            /* 100% 볼륨일 때 마스터 게인 — 기본은 SFX 음량 75%(sfxVolNow) × 이 값 */
+var SFX_VOL = 0.525;           /* 100% 볼륨일 때 마스터 게인 — 기본 사용자 음량 60%(sfxVolNow) × 이 값 = 0.315
+                                  (2026-12-22 60/60 기본 개편: 예전 75% × 0.42 = 0.315 와 같은 체감. 100%까지 올리면 예전보다 크게) */
 var SFX_SPRITE_URL = 'assets/sfx_sprite.mp3';
 var SFX_SPRITE_DATA_URI = '';  /* build.py --inline-sfx 로 단일 HTML 공유용 폴백을 심을 때만 채워진다(정식 빌드는 상대경로 사용) */
 var SFX_HTML_POOL_SIZE = 6;
@@ -54,9 +55,9 @@ function sfxGapMs(name){
 }
 
 function sfxOn(){ return !S || S.sfx !== false; }
-/* 마스터 게인 = 기준 게인 × 사용자 효과음 음량(기본 75%) — 0% 로 내리면 무음 */
+/* 마스터 게인 = 기준 게인 × 사용자 효과음 음량(기본 60%) — 0% 로 내리면 무음 */
 function sfxMasterGain(){
-  var v = (typeof sfxVolNow === 'function') ? sfxVolNow() : 0.75;
+  var v = (typeof sfxVolNow === 'function') ? sfxVolNow() : 0.6;
   return Math.max(0, Math.min(1.2, SFX_VOL * v));
 }
 /* 설정 슬라이더 즉시 반영 — Web Audio 마스터 게인 + HTML 폴백 풀은 다음 재생 때 새 음량 사용 */

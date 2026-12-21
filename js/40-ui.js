@@ -99,10 +99,26 @@ function deploySubDotReady(){
 function rosterSubDotReady(){ return false; }   /* 보유 영웅 서브탭 — 상시 ◆ 없음 */
 function recruitDotReady(){
   try {
-    if (S.tickets > 0) return true;
+    /* 2026-12-22 정리 — 보석 30개·모집권 1~9장만으로는 ◆ 없음.
+       무료 뽑기 즉시 가능(쿨다운 0) 또는 모집권 10장 이상(10연차 가능) 또는 광고 보상 고급 10회(일일 한도 남음) 일 때만 */
     if (typeof freePullReady === 'function' && freePullReady()) return true;
+    if ((S.tickets || 0) >= 10) return true;
+    if (typeof caAdsRewardedEnabled === 'function' && caAdsRewardedEnabled() && typeof caAdsRemaining === 'function' && caAdsRemaining('pull') > 0) return true;
   } catch (e) {}
   return false;
+}
+/* 모집 탭 안 — 해당 버튼(무료 · 모집권 10회 · 광고 보상 10회) 우상단 ◆ 동기화 */
+function syncRecruitButtonDots(){
+  try {
+    if (typeof S === 'undefined' || !S) return;
+    var freeReady = (typeof freePullReady === 'function') ? freePullReady() : false;
+    var t10dot = (S.tickets || 0) >= 10;
+    var adDot = false;
+    try { adDot = (typeof caAdsRewardedEnabled === 'function' && caAdsRewardedEnabled() && typeof caAdsRemaining === 'function' && caAdsRemaining('pull') > 0); } catch (e) {}
+    toggleCls(document.getElementById('freePullBtn'), 'has-dot', !!freeReady);
+    toggleCls(document.getElementById('ticketPull10Btn'), 'has-dot', !!t10dot);
+    toggleCls(document.getElementById('adBonusPullBtn'), 'has-dot', !!adDot);
+  } catch (e) {}
 }
 function skillSubDotReady(){ return false; }    /* 강화(스킬) — 골드 강화는 상시 행동이라 ◆ 없음 */
 function relicSubDotReady(){ return false; }    /* 강화(유물) — 골드 강화는 상시 행동이라 ◆ 없음 */
@@ -202,10 +218,17 @@ function positionGachaOverlay(){
        기존 모바일 뽑기 모달 높이(스크롤 0 · CLS 0)를 그대로 유지한다 */
     if (root && root.classList && root.classList.contains('has-ad-banner') && winW < 860) bottom = Math.max(0, bottom - 62);
   }
-  bg.style.top = top + 'px';
-  bg.style.left = left + 'px';
-  bg.style.right = right + 'px';
-  bg.style.bottom = bottom + 'px';
+  /* 🖥 PC 배율 — #modalBg 도 --wide-zoom 만큼 확대되므로(style.css), 인라인 좌표는 확대 전 좌표로 나눠 넣어야
+     화면에서는 정확히 #app · HUD 경계에 맞는다 (모바일 <900px 는 zoom 미적용 → z=1). */
+  var zoom = 1;
+  if (winW >= 900){
+    try { zoom = parseFloat(getComputedStyle(root).getPropertyValue('--wide-zoom')) || 1; } catch (e) { zoom = 1; }
+    if (!(zoom > 0)) zoom = 1;
+  }
+  bg.style.top = (top / zoom) + 'px';
+  bg.style.left = (left / zoom) + 'px';
+  bg.style.right = (right / zoom) + 'px';
+  bg.style.bottom = (bottom / zoom) + 'px';
 }
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function'){
   window.addEventListener('resize', function(){
@@ -906,11 +929,14 @@ function updateCountdowns(){
     if (fBtn){
       if (fBtn.disabled !== !freeReady) fBtn.disabled = !freeReady;
       toggleCls(fBtn, 'cyan', freeReady);
+      toggleCls(fBtn, 'has-dot', freeReady);
       if (fBtn.setAttribute){
         var fAria = freeReady ? '무료 모집 — 지금 가능' : '무료 모집';
         if (!fBtn.getAttribute || fBtn.getAttribute('aria-label') !== fAria) fBtn.setAttribute('aria-label', fAria);
       }
     }
+    if (typeof syncRecruitButtonDots === 'function') syncRecruitButtonDots();
+    if (typeof updateHud === 'function') { /* 모집 탭 ◆ 는 updateHud 의 recruitDotReady 재평가에 맡긴다 */ }
   }
   /* 2) 원정 → 전투·던전 — 보석 광산 / 황금 유적 */
   for (var ci = 0; ci < 2; ci++){
@@ -1092,6 +1118,7 @@ function updateHud(){
   toggleCls(document.getElementById('tabCamp'), 'has-dot', !!campDot);
   toggleCls(document.getElementById('tabParty'), 'has-dot', (typeof partyDotReady === 'function') ? !!partyDotReady() : false);
   toggleCls(document.getElementById('tabRecruit'), 'has-dot', (typeof recruitDotReady === 'function') ? !!recruitDotReady() : false);
+  if (typeof syncRecruitButtonDots === 'function') syncRecruitButtonDots();
   toggleCls(document.getElementById('tabUpgrade'), 'has-dot', (typeof upgradeDotReady === 'function') ? !!upgradeDotReady() : false);
   /* 파티 서브탭 — [출전] = 출전 3인 승급 가능 / [보유 영웅] = 승급·영혼 교환 가능 */
   toggleCls(document.getElementById('partySubTabDeploy'), 'has-dot', (typeof deploySubDotReady === 'function') ? !!deploySubDotReady() : false);
@@ -1163,6 +1190,13 @@ function refreshAffordability(){
   for (var i = 0; i < nodes.length; i++){
     var el = nodes[i];
     if (el.getAttribute('data-locked')) continue;   /* MAX · 잠금 버튼은 잠금 상태를 유지 */
+    if (el.id === 'ticketPull10Btn'){
+      /* 모집권 10회 버튼은 모집권+부족분 보석 혼합 결제 가능 여부로 판정 (data-cost=10 단독 비교 금지) */
+      var pl10 = (typeof highPull10Plan === 'function') ? highPull10Plan() : null;
+      var can10 = !!(pl10 && pl10.mode !== 'gem' && pl10.can);
+      if (el.disabled !== !can10) el.disabled = !can10;
+      continue;
+    }
     var raw = el.getAttribute('data-cost');
     var c = parseInt(raw, 10);
     if (raw === null || !isFinite(c)) continue;

@@ -7,6 +7,11 @@
    · 설정은 아래 AD_CONFIG 한 곳만 고치면 된다. (AdSense/AdFit <ins> 코드 · AdMob 연동은 README.md 참고) */
 
 /* ═══════════════════════ AD_CONFIG (광고 설정 포인트) ═══════════════════════
+   rewarded.enabled : 보상형 광고 3종(버튼 3곳 + 보상 지급)의 마스터 스위치.
+     false (기본값) : 버튼 3곳을 모두 숨기고 CA_AD_BRIDGE.showRewarded() 도
+                      { rewarded:false, reason:'disabled' } 로 차단한다.
+                      (모의 3초 광고로 공짜 보상이 나가지 않게 하기 위함)
+     true           : 실제 광고 네트워크(AdMob·Unity Ads 등)를 연동한 뒤 켠다.
    banner.enabled  : false 면 하단 배너를 완전히 숨긴다(게임 화면 전체 사용).
    banner.provider :
      'placeholder' : 다크 판타지 톤 자리표시 (기본값 · 실제 광고 아님)
@@ -33,11 +38,19 @@ var AD_CONFIG = {
     height: 50
   },
   rewarded: {
+    enabled: false,                     /* 보상형 광고 3종 ON/OFF. 기본 OFF — 실제 광고 네트워크 연동 전에는
+                                           모의(3초) 광고로 공짜 보상을 주지 않도록 버튼·지급을 모두 막는다.
+                                           실제 AdMob/Unity Ads 연동 후 true 로 켜면 즉시 살아난다. */
     mockSeconds: 3,                     /* 웹 기본 모의 광고 카운트다운(초) */
     dungeonDailyLimit: 5,               /* 던전 즉시 입장 — 하루 최대 */
     bonusPullDailyLimit: 3              /* 보너스 고급 모집 — 하루 최대 */
   }
 };
+
+/* 보상형 광고 사용 가능 여부 (기본 false) */
+function caAdsRewardedEnabled(){
+  return !!(typeof AD_CONFIG !== 'undefined' && AD_CONFIG && AD_CONFIG.rewarded && AD_CONFIG.rewarded.enabled);
+}
 
 /* ═══════════════════════ 보상형 광고 브릿지 ═══════════════════════
    네이티브 앱 래핑(AdMob / Unity Ads 등)에서는 아래 한 메서드만 교체하면 끝:
@@ -51,7 +64,10 @@ var AD_CONFIG = {
    placement: 'dungeon_instant' | 'offline_double' | 'bonus_pull'
    웹 기본값은 3초 카운트다운 모의 보상형 광고 모달이 뜬다(스킵 시 미지급). */
 window.CA_AD_BRIDGE = window.CA_AD_BRIDGE || {
-  showRewarded: function(placement){ return caAdsMockRewarded(placement); }
+  showRewarded: function(placement){
+    if (!caAdsRewardedEnabled()) return Promise.resolve({ rewarded: false, reason: 'disabled' });
+    return caAdsMockRewarded(placement);
+  }
 };
 
 /* ---- 일일 사용 횟수 (기기 공용 · 자정 초기화 · localStorage 'cg:ads:v1') ---- */
@@ -89,6 +105,7 @@ function caAdsConsume(kind){
 
 /* ---- 보상형 광고 호출 래퍼: 브릿지가 Promise든 동기 객체든 Promise<{rewarded}> 로 통일 ---- */
 function caAdsShowRewarded(placement){
+  if (!caAdsRewardedEnabled()) return Promise.resolve({ rewarded: false, reason: 'disabled' });
   var bridge = (typeof window !== 'undefined' && window.CA_AD_BRIDGE) ? window.CA_AD_BRIDGE : null;
   var fn = (bridge && typeof bridge.showRewarded === 'function') ? bridge.showRewarded : null;
   if (!fn) return Promise.resolve({ rewarded: false });
@@ -206,6 +223,7 @@ function caAdsMockFinish(rewarded, skipped){
 
 /* ═══════════════════════ ① 던전 즉시 입장 (일 5회 · 자정 초기화) ═══════════════════════ */
 function adDungeonBtnHtml(kind, st){
+  if (!caAdsRewardedEnabled()) return '';
   if (!st || st.ready || st.inDungeon) return '';
   var lim = AD_CONFIG.rewarded.dungeonDailyLimit;
   var left = caAdsRemaining('dungeon');
@@ -222,10 +240,11 @@ function adDungeonBtnHtml(kind, st){
 function adSyncDungeonButton(kind, st){
   var row = document.getElementById('adDgRow-' + kind);
   if (!row) return;
-  var hide = !st || st.ready || st.inDungeon;
+  var hide = !caAdsRewardedEnabled() || !st || st.ready || st.inDungeon;
   if (row.hidden !== hide) row.hidden = hide;
 }
 function handleAdDungeon(kind){
+  if (!caAdsRewardedEnabled()) return;
   if (kind !== 'gem' && kind !== 'gold') return;
   if (typeof B !== 'undefined' && B && B.dungeon){ toast('이미 던전 전투 중입니다'); return; }
   if (typeof B !== 'undefined' && B && B.wipeT > 0){ toast('재정비 중에는 입장할 수 없습니다'); return; }
@@ -251,7 +270,12 @@ function handleAdDungeon(kind){
 }
 
 /* ═══════════════════════ ② 오프라인 방치 보상 2배 ═══════════════════════ */
+function adOfflineDoubleBtnHtml(rew){
+  if (!caAdsRewardedEnabled() || !rew) return '';
+  return '<button class="btn ad-btn ad-offline" type="button" data-act="adOfflineDouble">🎬 광고 보고 2배 받기<small>+' + fmt(rew.gold * 2) + ' G</small></button>';
+}
 function handleAdOfflineDouble(){
+  if (!caAdsRewardedEnabled()) return;
   var rew = (typeof _pendingOffline !== 'undefined') ? _pendingOffline : null;
   if (!rew){ closeModal(); return; }
   caAdsShowRewarded('offline_double').then(function(res){
@@ -272,6 +296,7 @@ function handleAdOfflineDouble(){
 
 /* ═══════════════════════ ③ 보너스 고급 모집 1회 (일 3회 · 자정 초기화) ═══════════════════════ */
 function adBonusPullBtnHtml(){
+  if (!caAdsRewardedEnabled()) return '';
   var lim = AD_CONFIG.rewarded.bonusPullDailyLimit;
   var left = caAdsRemaining('pull');
   var label = left > 0
@@ -291,6 +316,7 @@ function adBonusPremiumPull(){
   return {ok:true, results:[res], cost:0, currency:'ad'};
 }
 function handleAdBonusPull(){
+  if (!caAdsRewardedEnabled()) return;
   var lim = AD_CONFIG.rewarded.bonusPullDailyLimit;
   if (caAdsRemaining('pull') <= 0){ toast('오늘 광고 무료 모집 횟수를 모두 사용했습니다 (' + lim + '회 · 자정 초기화)'); return; }
   caAdsShowRewarded('bonus_pull').then(function(res){
@@ -359,6 +385,7 @@ function caAdsRenderBanner(){
 /* 테스트/디버그용 작은 공개 API */
 window.CA_ADS = {
   config: AD_CONFIG,
+  rewardedEnabled: caAdsRewardedEnabled,
   remaining: caAdsRemaining,
   used: caAdsUsed,
   state: caAdsState,

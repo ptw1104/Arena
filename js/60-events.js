@@ -1137,7 +1137,7 @@ function showOfflineModal(rew){
     + '<div class="m-big">+' + fmt(rew.gold) + ' G<small>Stage ' + S.stage + ' 방치 보상</small></div>'
     + '<div class="m-note">최대 ' + Math.round(offlineCapMs() / 3600000) + '시간까지 쌓입니다.</div>'
     + '<div class="m-actions m-stack">'
-    + '<button class="btn ad-btn ad-offline" type="button" data-act="adOfflineDouble">🎬 광고 보고 2배 받기<small>+' + fmt(rew.gold * 2) + ' G</small></button>'
+    + (typeof adOfflineDoubleBtnHtml === 'function' ? adOfflineDoubleBtnHtml(rew) : '')   /* 🎬 광고 보고 2배 받기 (rewarded.enabled=false 면 빈 문자열) */
     + '<button class="btn gold" type="button" data-act="claimOffline">수령하기</button></div>';
   openModal(h, 'offline');
 }

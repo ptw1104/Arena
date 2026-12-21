@@ -75,8 +75,12 @@ Safari로 사이트를 연 뒤 **공유 → 홈 화면에 추가**. 이때:
 - 일일 횟수는 `localStorage 'cg:ads:v1'` 에 `{ date:'YYYY-MM-DD', dungeon, pull }` 로 저장되며
   날짜가 바뀌면(자정) 자동 초기화됩니다.
 - 광고를 중간에 건너뛰면(`rewarded:false`) **보상은 지급되지 않고 횟수도 차감되지 않습니다**.
-- 웹 기본값은 `js/48-ads.js` 안의 **모의 보상형 광고 모달**(3초 카운트다운 → [보상 받기] →
-  지급, [건너뛰기] → 미지급)입니다. 실제 광고가 아니므로 미리보기·검증용으로 그대로 쓸 수 있습니다.
+- **보상형 광고는 기본 OFF (`AD_CONFIG.rewarded.enabled = false`) 입니다.** 실제 광고 네트워크를
+  연동하기 전에는 모의(3초) 광고로 공짜 보상을 주지 않도록, 위 3개 버튼(`🎬 …`)이 모두 숨겨지고
+  `CA_AD_BRIDGE.showRewarded()` 도 `{ rewarded:false, reason:'disabled' }` 로 차단됩니다.
+- 켜는 법: `js/48-ads.js` 의 `AD_CONFIG.rewarded.enabled = true` 한 곳만 바꾸면 3개 버튼과
+  보상 지급이 즉시 살아납니다. (웹 기본 `CA_AD_BRIDGE` 값은 모의 보상형 광고 모달: 3초 카운트다운 →
+  [보상 받기] → 지급, [건너뛰기] → 미지급. 실제 광고가 아니므로 검증용으로만 쓰세요.)
 
 ### 2-1. `CA_AD_BRIDGE` — AdMob 앱 래핑 시 한 메서드만 교체
 
@@ -125,12 +129,15 @@ var AD_CONFIG = {
     width: 320, height: 50
   },
   rewarded: {
+    enabled: false,          // 보상형 광고 3종 마스터 스위치 (기본 OFF — 실제 광고 연동 후 true)
     mockSeconds: 3,
     dungeonDailyLimit: 5,
     bonusPullDailyLimit: 3
   }
 };
 ```
+
+- 런타임 토글: `AD_CONFIG.rewarded.enabled = true; markPanelDirty(); updateHud();` (끄기는 `false`)
 
 #### Google AdSense (`<ins>` 코드는 여기 한 곳만)
 
@@ -184,9 +191,11 @@ banner: {
 
 - [ ] 첫 화면(타이틀) → `전투 입장/이어하기` → 본 게임 진입
 - [ ] 저장 후 새로고침해도 진행도 유지 (`localStorage cg:*`) · 슬롯 1·2·3 전환/삭제
-- [ ] 원정 → 전투·던전: 쿨타임 중 `🎬 광고 보고 … 즉시 입장` → 모의 광고 3초 → [보상 받기] → 던전 시작
-- [ ] 오프라인 보상 모달: `🎬 광고 보고 2배 받기` → 골드 2배 지급 / [건너뛰기] → 미지급
-- [ ] 파티 탭: `🎬 광고 보고 무료 1회` → 모의 광고 → 고급 모집 1회 결과(보석 차감 0)
+- [ ] 보상형 광고 기본 OFF: `AD_CONFIG.rewarded.enabled === false` → `🎬 광고 보고 …` 버튼 3곳 미표시 ·
+      오프라인 모달은 `수령하기`만 표시 · `CA_AD_BRIDGE.showRewarded()` → `{ rewarded:false, reason:'disabled' }`
+- [ ] (켰을 때) 원정 → 전투·던전: 쿨타임 중 `🎬 광고 보고 … 즉시 입장` → 모의 광고 3초 → [보상 받기] → 던전 시작
+- [ ] (켰을 때) 오프라인 보상 모달: `🎬 광고 보고 2배 받기` → 골드 2배 지급 / [건너뛰기] → 미지급
+- [ ] (켰을 때) 파티 탭: `🎬 광고 보고 무료 1회` → 모의 광고 → 고급 모집 1회 결과(보석 차감 0)
 - [ ] 하단 320×50 배너가 탭바·각 탭의 마지막 강화 버튼을 가리지 않음
 - [ ] 콘솔 에러 0 · 404 없음
 

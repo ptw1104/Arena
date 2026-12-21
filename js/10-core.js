@@ -1661,7 +1661,10 @@ function parseSaveCode(code){
   if (typeof code !== 'string') return {ok:false, msg:'세이브 코드가 비어 있습니다'};
   var c = code.replace(/\s+/g, '');
   if (!c) return {ok:false, msg:'세이브 코드가 비어 있습니다'};
-  if (c.indexOf(SAVE_CODE_PREFIX) !== 0) return {ok:false, msg:'올바른 세이브 코드가 아닙니다 (CA1: 로 시작해야 합니다)'};
+  /* 접두사 CA1: 은 대소문자를 가리지 않는다 (복사·붙여넣기 중 ca1: 로 바뀌어도 인식).
+     뒤의 Base64 본문은 대소문자를 구분하므로 접두사 4글자만 판별하고 본문은 그대로 둔다. */
+  if (c.slice(0, SAVE_CODE_PREFIX.length).toUpperCase() !== SAVE_CODE_PREFIX)
+    return {ok:false, msg:'올바른 세이브 코드가 아닙니다 (CA1: 로 시작해야 합니다)'};
   var body = c.slice(SAVE_CODE_PREFIX.length);
   if (!body || body.length > 4000000) return {ok:false, msg:'세이브 코드가 올바르지 않습니다'};
   var bytes = _b64Decode(body);

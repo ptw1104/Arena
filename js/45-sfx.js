@@ -1,0 +1,429 @@
+/* ===== 45-sfx : 효과음(SFX) — v11 고음질 스테레오 CC0 오디오 스프라이트 ===== */
+/* S.sfx (cg:flags.sfx, 기본 ON) 로 켜고 끈다.
+   assets/sfx_sprite.mp3 한 파일에 23종 효과음을 0.1초 무음 간격으로 담았다.
+   · 44.1kHz 스테레오 192kbps MP3 (약 24.99초 · 약 587KB) · 전체 -16.4 LUFS · True Peak -2.1 dBFS.
+   · 과도한 리미터(-10.5 LUFS 강제 압축) 제거 — 슬롯별 자연 다이나믹(-16.5 ~ -18.2 LUFS, 최상단 피크만
+     최대 ~3.6dB 룩어헤드 억제, 초단발 click 은 압축 없이 피크 기준) / 모든 원음 CC0 1.0.
+   · 기존 18종 키 + 신규 5종(hitSword·hitArrow·hitHammer·hitMagic·ultShield) — 출처: work/_sfx_cc0/SOURCES.txt.
+
+   · Web Audio AudioContext 가 있는 환경(PC·웹·안드로이드):
+       fetch('assets/sfx_sprite.mp3') → decodeAudioData 1회 → AudioBufferSourceNode.start(0, start, dur)
+       지연 0ms · 다중 동시 재생 · 슬롯별 게인 밸런싱.
+   · AudioContext 가 없는 핸드폰 화면(iPhone 미니앱) 또는 로딩 실패:
+       <audio src="assets/sfx_sprite.mp3"> 풀(pool)로 같은 스프라이트의 구간(start~start+dur)을 재생.
+   · 단일 HTML 파일로 열 때를 위해 build.py 가 SFX_SPRITE_DATA_URI 에 data URI 를 심고,
+     상대경로 fetch 가 막히면 그 data URI 로 한 번 더 시도한다.
+
+   기존 API 100% 호환: sfxPlay(name) · SFX_DEFS 18키 · SFX_THROTTLE ·
+   _sfxCalls/_sfxPlayed/_sfxAt · sfxOn() · cg:audio 글로벌 토글. */
+var _sfxCtx = null;
+var _sfxMaster = null;
+var _sfxBuf = null;          /* 디코딩된 오디오 스프라이트 AudioBuffer */
+var _sfxBufLoading = false;
+var _sfxBufFailed = false;
+var _sfxPending = [];        /* 디코딩 완료 직전 찰나에 들어온 재생 요청 */
+var _sfxUseHtml = false;     /* Web Audio 로딩 실패 → HTMLAudioElement 폴백 */
+var _sfxHtmlPool = [];
+var _sfxHtmlPoolTried = false;
+var _sfxHtmlIdx = 0;
+var _sfxHtmlUnlocked = false;
+var _sfxCalls = {};          /* 이름별 호출 횟수 (ON/OFF 와 무관하게 시도 수) */
+var _sfxPlayed = {};         /* 이름별 실제 재생 횟수 (소리를 낸 횟수) */
+var _sfxAt = {};             /* 이름별 마지막 재생 시각 — 연타 소리 제한 */
+var _sfxTotal = 0;
+var _sfxPlayedTotal = 0;
+var SFX_VOL = 0.32;
+var SFX_SPRITE_URL = 'assets/sfx_sprite.mp3';
+var SFX_SPRITE_DATA_URI = '';  /* build.py --inline-sfx 로 단일 HTML 공유용 폴백을 심을 때만 채워진다(정식 빌드는 상대경로 사용) */
+var SFX_HTML_POOL_SIZE = 6;
+/* v14 — iOS 연타 보호: 종류별 최소 50ms 쿨다운(기존 click 40ms → 50ms). 연타해도 같은 소리가
+   1초에 20번 넘게 겹치지 않게 하고, <audio> 풀이 전부 바쁘면 재생 중인 요소를 강제로 되감지 않고 소리를 버린다. */
+var SFX_MIN_GAP_MS = 50;
+function sfxGapMs(name){
+  var g = (typeof SFX_THROTTLE !== 'undefined' && SFX_THROTTLE[name] != null) ? SFX_THROTTLE[name] : 0.05;
+  return Math.max(SFX_MIN_GAP_MS, Math.round(g * 1000));
+}
+
+function sfxOn(){ return !S || S.sfx !== false; }
+
+function sfxAvailable(){
+  return typeof window !== 'undefined' && !!(window.AudioContext || window.webkitAudioContext);
+}
+
+function sfxCtxGet(){
+  if (!sfxAvailable()) return null;
+  if (_sfxCtx) return _sfxCtx;
+  try {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    _sfxCtx = new AC();
+    if (_sfxCtx && _sfxCtx.createGain){
+      _sfxMaster = _sfxCtx.createGain();
+      _sfxMaster.gain.value = SFX_VOL;
+      _sfxMaster.connect(_sfxCtx.destination);
+    }
+  } catch (e) { _sfxCtx = null; _sfxMaster = null; }
+  return _sfxCtx;
+}
+
+/* 첫 사용자 터치에서 AudioContext 를 만들고 잠긴 상태면 깨운다 (iOS 자동재생 정책).
+   AudioContext 가 없으면 <audio> 풀을 만들고 무음 재생으로 잠금을 해제한다. */
+function sfxUnlock(){
+  var ctx = sfxCtxGet();
+  if (ctx){
+    if (ctx.state === 'suspended' && typeof ctx.resume === 'function'){
+      try { ctx.resume(); } catch (e) {}
+    }
+    if (!_sfxBuf && !_sfxBufFailed && !_sfxBufLoading) _sfxLoadBuf();
+    return true;
+  }
+  _sfxHtmlUnlock();
+  return false;
+}
+function sfxResume(){
+  if (!_sfxCtx){
+    if (!sfxAvailable()) _sfxHtmlUnlock();
+    return false;
+  }
+  if (_sfxCtx.state === 'suspended' && typeof _sfxCtx.resume === 'function'){
+    try { _sfxCtx.resume(); } catch (e) {}
+  }
+  return true;
+}
+
+function _sfxNow(){ return (typeof nowMs === 'function') ? nowMs() : (new Date()).getTime(); }
+
+/* ─────────────────────────── Web Audio: fetch → decode 1회 ─────────────────────────── */
+function _sfxFetchFn(){
+  if (typeof window !== 'undefined' && typeof window.fetch === 'function') return window.fetch;
+  if (typeof fetch === 'function') return fetch;
+  return null;
+}
+
+function _sfxLoadBuf(){
+  if (_sfxBuf) return true;
+  if (_sfxBufLoading) return false;
+  var ctx = sfxCtxGet();
+  if (!ctx) return false;
+  var ffn = _sfxFetchFn();
+  if (!ffn || typeof ctx.decodeAudioData !== 'function'){ _sfxOnBufFail(); return false; }
+
+  var urls = [SFX_SPRITE_URL];
+  if (SFX_SPRITE_DATA_URI) urls.push(SFX_SPRITE_DATA_URI);
+  _sfxBufLoading = true;
+  var idx = 0;
+
+  function decode(ab){
+    if (!ab){ attempt(); return; }
+    var done = false;
+    function ok(b){ if (done) return; done = true; if (!b) { attempt(); return; } _sfxOnBufReady(ctx, b); }
+    function bad(){ if (done) return; done = true; attempt(); }
+    try {
+      var r = ctx.decodeAudioData(ab, ok, bad);
+      if (r && typeof r.then === 'function') r.then(ok, bad);
+    } catch (e) { bad(); }
+  }
+  function attempt(){
+    if (_sfxBuf) return;
+    if (idx >= urls.length){ _sfxOnBufFail(); return; }
+    var url = urls[idx++];
+    var p = null;
+    try { p = ffn(url); } catch (e) { attempt(); return; }
+    if (!p || typeof p.then !== 'function'){ attempt(); return; }
+    p.then(function(res){
+      if (!res || res.ok === false || typeof res.arrayBuffer !== 'function'){ attempt(); return; }
+      var abp = null;
+      try { abp = res.arrayBuffer(); } catch (e) { attempt(); return; }
+      if (abp && typeof abp.then === 'function'){
+        abp.then(function(ab){ decode(ab); }, function(){ attempt(); });
+      } else {
+        decode(abp);
+      }
+    }, function(){ attempt(); });
+  }
+  attempt();
+  return !!_sfxBuf;
+}
+
+function _sfxOnBufReady(ctx, buf){
+  _sfxBuf = buf;
+  _sfxBufLoading = false;
+  _sfxBufFailed = false;
+  _sfxUseHtml = false;
+  /* 디코딩 완료 직전 찰나에 들어온 재생 요청을 그대로 재생 */
+  var pend = _sfxPending; _sfxPending = [];
+  for (var i = 0; i < pend.length; i++){
+    var p = pend[i];
+    if (_sfxNow() - p.t <= 500) _sfxStartBuf(ctx, SFX_DEFS[p.name] || SFX_DEFS.click, p.name);
+  }
+}
+
+function _sfxOnBufFail(){
+  _sfxBufLoading = false;
+  _sfxBufFailed = true;
+  _sfxUseHtml = true;
+  /* 디코딩 대기 중이던 요청은 HTMLAudio 폴백으로 */
+  var pend = _sfxPending; _sfxPending = [];
+  for (var i = 0; i < pend.length; i++){
+    var p = pend[i];
+    if (_sfxNow() - p.t <= 500) _sfxHtmlPlay(SFX_DEFS[p.name] || SFX_DEFS.click, p.name);
+  }
+}
+
+/* AudioBufferSourceNode.start(0, start, dur) 로 슬롯 구간만 정확히 재생 */
+function _sfxStartBuf(ctx, def, name){
+  try {
+    if (!_sfxBuf || typeof ctx.createBufferSource !== 'function') return false;
+    var src = ctx.createBufferSource();
+    if (!src) return false;
+    src.buffer = _sfxBuf;
+    var gainVal = (def.gain == null ? 1 : def.gain);
+    var out = src;
+    var g = null;                         /* v12: 재생 종료 후 disconnect 하기 위해 참조 유지 */
+    if (typeof ctx.createGain === 'function'){
+      g = ctx.createGain();
+      if (g && g.gain){
+        try {
+          if (typeof g.gain.setValueAtTime === 'function') g.gain.setValueAtTime(gainVal, ctx.currentTime || 0);
+          else g.gain.value = gainVal;
+        } catch (e) { try { g.gain.value = gainVal; } catch (e2) {} }
+      }
+      try { src.connect(g); } catch (e) {}
+      out = g;
+    }
+    try {
+      if (_sfxMaster) out.connect(_sfxMaster); else out.connect(ctx.destination);
+    } catch (e) {}
+    if (typeof src.start !== 'function') return false;
+    /* v12 — 재생이 끝나면 노드 연결을 끊어 WKWebView 오디오 그래프 누적을 막는다 */
+    src.onended = function(){
+      try { src.disconnect(); } catch (e) {}
+      try { if (g && g.disconnect) g.disconnect(); } catch (e2) {}
+      src.onended = null;
+    };
+    src.start(0, def.start || 0, def.dur || 0.2);
+    _sfxPlayed[name] = (_sfxPlayed[name] || 0) + 1;
+    _sfxPlayedTotal++;
+    return true;
+  } catch (e) { return false; }
+}
+
+/* ─────────────────────── <audio> 풀: AudioContext 없는 화면용 폴백 ─────────────────────── */
+function _sfxHtmlSupported(){
+  try {
+    if (typeof document === 'undefined' || !document.createElement) return false;
+    var a = document.createElement('audio');
+    return !!(a && typeof a.play === 'function' && ('currentTime' in a || typeof a.currentTime === 'number'));
+  } catch (e) { return false; }
+}
+
+function _sfxHtmlPoolGet(){
+  /* v14 — SFX 가 꺼져 있으면 풀을 만들지 않는다. (예전엔 첫 터치의 sfxUnlock 이 SFX OFF 상태에서도
+     preload=auto <audio> 6개 × 584KB 스프라이트를 미리 받아 iOS 미디어 메모리를 잡아먹었다) */
+  if (sfxOn() === false) return [];
+  if (_sfxHtmlPool.length || _sfxHtmlPoolTried) return _sfxHtmlPool;
+  _sfxHtmlPoolTried = true;
+  if (!_sfxHtmlSupported()) return _sfxHtmlPool;
+  for (var i = 0; i < SFX_HTML_POOL_SIZE; i++){
+    try {
+      var a = document.createElement('audio');
+      a.preload = 'auto';
+      a.__sfxBusy = false;
+      a.__sfxTimer = null;
+      try { a.src = SFX_SPRITE_URL; } catch (e) {}
+      (function(el){
+        if (typeof el.addEventListener === 'function'){
+          el.addEventListener('error', function(){
+            try {
+              if (SFX_SPRITE_DATA_URI && el.src && String(el.src).indexOf('data:') !== 0) el.src = SFX_SPRITE_DATA_URI;
+            } catch (e) {}
+          });
+          /* v12 — 재생 종료 이벤트로 풀 슬롯을 바로 돌려놓고 대기 타이머도 정리 (누수 방지) */
+          el.addEventListener('ended', function(){
+            el.__sfxBusy = false;
+            if (el.__sfxTimer){ try { clearTimeout(el.__sfxTimer); } catch (e) {} el.__sfxTimer = null; }
+          });
+        }
+      })(a);
+      if (typeof a.load === 'function'){ try { a.load(); } catch (e) {} }
+      _sfxHtmlPool.push(a);
+    } catch (e) {}
+  }
+  return _sfxHtmlPool;
+}
+
+function _sfxHtmlUnlock(){
+  var pool = _sfxHtmlPoolGet();
+  if (!pool.length) return false;
+  if (_sfxHtmlUnlocked) return true;
+  _sfxHtmlUnlocked = true;
+  /* iOS: 첫 사용자 제스처 안에서 풀의 첫 요소 하나만 무음으로 재생해 <audio> 잠금을 해제
+     (v14 — 6개를 한꺼번에 muted play 하던 것을 1개로 줄여 미디어 프로세스 부담을 낮춤) */
+  for (var i = 0; i < 1 && i < pool.length; i++){
+    (function(a){
+      try {
+        a.__sfxUnlockVol = a.volume;
+        a.muted = true;
+        try { a.volume = 0; } catch (e) {}
+        var stop = function(){
+          try { a.pause(); } catch (e) {}
+          try { a.currentTime = 0; } catch (e) {}
+          try { a.muted = false; a.volume = (a.__sfxUnlockVol == null ? 1 : a.__sfxUnlockVol); } catch (e) {}
+        };
+        var pr = a.play();
+        if (pr && typeof pr.then === 'function') pr.then(stop, function(){ stop(); });
+        else setTimeout(stop, 0);
+      } catch (e) {}
+    })(pool[i]);
+  }
+  return true;
+}
+
+function _sfxHtmlPlay(def, name){
+  var pool = _sfxHtmlPoolGet();
+  if (!pool.length) return false;
+  var a = null;
+  for (var k = 0; k < pool.length; k++){
+    var idx = (_sfxHtmlIdx + k) % pool.length;
+    if (!pool[idx].__sfxBusy){ a = pool[idx]; _sfxHtmlIdx = (idx + 1) % pool.length; break; }
+  }
+  /* v14 — 풀 6개가 모두 재생 중이면 재생 중인 <audio> 를 강제로 되감아 덮어쓰지 않고 이 소리를 버린다 */
+  if (!a) return false;
+  var startT = def.start || 0;
+  var durS = Math.max(0.05, def.dur || 0.2);
+  var gainVal = (def.gain == null ? 1 : def.gain);
+  try {
+    a.__sfxBusy = true;
+    try { a.volume = Math.max(0, Math.min(1, SFX_VOL * 1.9 * gainVal)); } catch (e) {}
+    try { a.currentTime = startT; } catch (e) {}
+    var seekAndPlay = function(){
+      try {
+        if (a.readyState >= 1 && Math.abs(a.currentTime - startT) > 0.03) a.currentTime = startT;
+      } catch (e) {}
+      try {
+        var pr = a.play();
+        if (pr && typeof pr.catch === 'function') pr.catch(function(){});
+      } catch (e) {}
+    };
+    var onMeta = function(){
+      try { if (a.removeEventListener) a.removeEventListener('loadedmetadata', onMeta); } catch (e) {}
+      seekAndPlay();
+    };
+    if (a.readyState >= 1) seekAndPlay();
+    else if (a.addEventListener) a.addEventListener('loadedmetadata', onMeta, {once:true});   /* v12: once — 기모 풀 재사용 시 리스너 누적 방지 */
+    else seekAndPlay();
+    if (a.__sfxTimer){ try { clearTimeout(a.__sfxTimer); } catch (e) {} }
+    a.__sfxTimer = setTimeout(function(){
+      try { a.pause(); } catch (e) {}
+      a.__sfxTimer = null;
+      a.__sfxBusy = false;
+    }, durS * 1000 + 30);
+    _sfxPlayed[name] = (_sfxPlayed[name] || 0) + 1;
+    _sfxPlayedTotal++;
+    return true;
+  } catch (e) { a.__sfxBusy = false; return false; }
+}
+
+/* ───────────────────────────── 효과음 정의 (v11 오디오 스프라이트 슬롯 23종 · v11.1 7종 + v11.2 levelup 재제작) ─────────────────────────────
+   기존 18종 키(click·select·hit·crit·skill·ult·ultHeal·gacha·gachaGood·gachaBig·relic·stageClear·bossClear·
+   upgrade·levelup·deny·enrage·mythic) 100% 호환 + v11 신규 5종(hitSword·hitArrow·hitHammer·hitMagic·ultShield).
+   값 = { start: 스프라이트 내 시작(초), dur: 길이(초), gain: 게인 밸런스 }.
+   · assets/sfx_sprite.mp3 = 44.1kHz 스테레오 192kbps / 전체 -16.40 LUFS / True Peak -2.5 dBFS (자연 다이나믹).
+   · v11.1 데모 청음 피드백 반영: hitMagic(불꽃 파이어볼+마력 울림) · upgrade·click·select(신스 제거, 나무/금속/차임)
+     · ultHeal(성광 하프+오라 패드) · enrage(1.64초 그로울링) · stageClear/bossClear(심플 짧은 승리음) · ultShield(묵직한 강철 방패)
+   · v11.2: levelup — 화려한 차임 제거, 나무 톡 + 대장장이 금속 벨 단발의 심플한 1타(0.33초).
+   · UI/버튼(click·select·upgrade·levelup·deny)은 gain 0.28~0.34 로 크게 낮췄고,
+     전투 타격·뽑기·돌파는 0.80~1.00 으로 유지한다. 타임스탬프는 sfx_sprite_meta.json 실측 기준. */
+var SFX_DEFS = {
+  /* UI — 나무를 톡 두드리는 클릭 (gain 0.28 · 인터페이스 신스 0) */
+  click:     { start: 0.000, dur: 0.156, gain: 0.28 },
+  /* 선택 — 부드러운 마력 차임 + 책 놓기 (gain 0.33 · 인터페이스 신스 0) */
+  select:    { start: 0.256, dur: 0.360, gain: 0.33 },
+  /* 기본 타격 — 깔끔한 참격 + 금속 임팩트 (호환 유지) */
+  hit:       { start: 0.716, dur: 0.331, gain: 0.80 },
+  /* 치명타 — 날카로운 강철 + 묵직한 저음 */
+  crit:      { start: 1.148, dur: 0.491, gain: 0.92 },
+  /* 고유 스킬 — 마력 발동 + 주문 시퀀스 + 칼바람 */
+  skill:     { start: 1.738, dur: 0.871, gain: 0.85 },
+  /* 궁극기 · 유성 낙하 — 화염 굉음 + 대폭발 */
+  ult:       { start: 2.709, dur: 1.604, gain: 0.95 },
+  /* 궁극기 · 전체 치유 — 순수·맑은 성광 하프/천상 차임 + 영롱한 오라 패드 (v11.1) */
+  ultHeal:   { start: 4.413, dur: 1.561, gain: 0.92 },
+  /* 뽑기 시작 — 상승 텐션(Rise 연쇄) + 마법 상자 차임 */
+  gacha:     { start: 6.074, dur: 1.419, gain: 0.82 },
+  /* 영웅/전설 — 영롱한 상승 바이브라폰 팡파르 + 크리스탈 벨 */
+  gachaGood: { start: 7.593, dur: 1.920, gain: 0.92 },
+  /* 전설/신화 — 브라스 승전 팡파르 + 반짝이는 차임 */
+  gachaBig:  { start: 9.613, dur: 2.050, gain: 0.95 },
+  /* 성물 — 신비로운 종소리 + 보석 차임 */
+  relic:     { start: 11.763, dur: 1.220, gain: 0.82 },
+  /* 스테이지 돌파 — 심플·경쾌한 짧은 상승 차임 (PIZZI04+SAX04 · 0.57초, v11.1) */
+  stageClear: { start: 13.083, dur: 0.565, gain: 0.88 },
+  /* 보스 격파 — 심플하고 또렷한 짧은 승전보 (PIZZI10+SAX10 · 0.99초, v11.1) */
+  bossClear: { start: 13.748, dur: 0.993, gain: 0.95 },
+  /* 강화(유물·스킬) — 대장장이 금속 벨 울림 + 크리스탈 차임 (gain 0.34 · v11.1) */
+  upgrade:   { start: 14.841, dur: 0.550, gain: 0.34 },
+  /* 영웅 강화 버튼 — 아주 심플한 1타: 나무 톡 + 대장장이 금속 벨 단발 (0.33초 · v11.2) */
+  levelup:   { start: 15.491, dur: 0.331, gain: 0.34 },
+  /* 거부 — 나무 둔탁음 + 돌 + 책 닫기 (gain 0.30) */
+  deny:      { start: 15.923, dur: 0.335, gain: 0.30 },
+  /* 보스 광폭화 — 1.64초 길고 깊게 울리는 괴수/용 포효 그로울링 (v11.1) */
+  enrage:    { start: 16.358, dur: 1.643, gain: 0.95 },
+  /* 신화 강림 — 오케스트라 승전 팡파르 + 반짝이는 차임 + 종 */
+  mythic:    { start: 18.100, dur: 2.546, gain: 1.00 },
+  /* v11 신규 — 검/도끼 근접: 날카로운 금속 쉬익-촛! 베기 */
+  hitSword:  { start: 20.746, dur: 0.344, gain: 0.84 },
+  /* v11 신규 — 활/창: 바람 가르는 퓩-탁! 꽂히기 */
+  hitArrow:  { start: 21.190, dur: 0.357, gain: 0.82 },
+  /* v11 신규 — 망치/철퇴: 묵직하고 단단한 쿵! */
+  hitHammer: { start: 21.647, dur: 0.400, gain: 0.86 },
+  /* v11.1 — 마법사/힐러: 판타지 불꽃 파이어볼(훅-퍼석) + 영롱한 마력 울림 (레이저/사이버틱 0) */
+  hitMagic:  { start: 22.147, dur: 0.440, gain: 0.80 },
+  /* v11.1 — 궁극기 · 방패 돌진: 무거운 철갑 돌진 우르릉 + 성문/강철 방패 쾅! 저음 임팩트 + 금속 잔향 */
+  ultShield: { start: 22.687, dur: 1.593, gain: 0.95 }
+};
+
+var SFX_THROTTLE = { click: 0.05, select: 0.05, hit: 0.06, crit: 0.07, skill: 0.12, ult: 0.15, ultHeal: 0.15,
+  gacha: 0.15, gachaGood: 0.15, gachaBig: 0.15, relic: 0.15, stageClear: 0.15, bossClear: 0.15,
+  upgrade: 0.06, levelup: 0.06, deny: 0.15, enrage: 0.15, mythic: 0.2,
+  hitSword: 0.06, hitArrow: 0.06, hitHammer: 0.07, hitMagic: 0.07, ultShield: 0.15 };
+
+function sfxPlay(name){
+  name = name || 'click';
+  _sfxCalls[name] = (_sfxCalls[name] || 0) + 1;
+  _sfxTotal++;
+  if (!sfxOn()) return false;
+  var t = _sfxNow();
+  var gapMs = sfxGapMs(name);
+  if (_sfxAt[name] && (t - _sfxAt[name]) < gapMs) return false;
+  _sfxAt[name] = t;
+  var def = SFX_DEFS[name] || SFX_DEFS.click;
+  var played = false;
+  if (sfxAvailable() && !_sfxUseHtml){
+    var ctx = sfxCtxGet();
+    if (ctx){
+      if (ctx.state === 'suspended' && typeof ctx.resume === 'function'){
+        try { ctx.resume(); } catch (e) {}
+      }
+      if (!_sfxBuf && !_sfxBufFailed) _sfxLoadBuf();
+      if (_sfxBuf){
+        played = _sfxStartBuf(ctx, def, name);
+      } else if (!_sfxBufFailed && _sfxBufLoading){
+        /* 디코딩 완료 직전 찰나 — 완료되면 바로 재생 */
+        _sfxPending.push({name:name, t:t});
+        if (_sfxPending.length > 4) _sfxPending.shift();
+        played = true;
+      }
+      if (!played && _sfxBufFailed){
+        _sfxUseHtml = true;
+        played = _sfxHtmlPlay(def, name);
+      }
+    }
+  } else {
+    /* AudioContext 없는 환경(iPhone 미니앱 화면) 또는 Web Audio 로딩 실패 → <audio> 풀 */
+    played = _sfxHtmlPlay(def, name);
+  }
+  return played;
+}
+
+/* Web Audio 환경이면 페이지 로드 직후 스프라이트를 미리 받아 디코딩해 둔다 (첫 재생 지연 0ms). */
+try { if (typeof window !== 'undefined' && sfxAvailable()) _sfxLoadBuf(); } catch (e) {}

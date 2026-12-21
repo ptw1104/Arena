@@ -1,0 +1,1076 @@
+/* ===== 50-panels : 하단 4탭 화면 ===== */
+var activeTab = 'party';
+var _pendingOffline = null;
+
+/* 파티 탭 필터 — 화면 상태이므로 저장하지 않고 메모리에만 둔다 */
+var partyRoleFilter = 'all';   /* 'all' | 'tank' | 'dealer' | 'healer' */
+var partyOwnedOnly = true;     /* 보유한 용병만 보기 */
+
+function ultIcon(id){
+  if (id === 'shield') return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l8 3v6.2c0 4.8-3.2 8.2-8 9.8-4.8-1.6-8-5-8-9.8V5.5Z" fill="#173a5c" stroke="#6fb7ff" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 7v9M8.5 10.5h7" stroke="#bfe1ff" stroke-width="2" stroke-linecap="round"/></svg>';
+  if (id === 'meteor') return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="16" cy="15" r="5.4" fill="#ff7a45"/><circle cx="14.6" cy="13.6" r="2" fill="#ffd76a"/><path d="M11 10L3 3.5M9.5 13L2.6 9.6M13.6 9L8.6 2.4" stroke="#ffb066" stroke-width="2" stroke-linecap="round"/></svg>';
+  return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#123a22" stroke="#6fe08e" stroke-width="1.8"/><path d="M12 6.6v10.8M6.6 12h10.8" stroke="#b8ffcb" stroke-width="2.6" stroke-linecap="round"/></svg>';
+}
+
+function renderTabs(){
+  var tabs = document.querySelectorAll('.tab');
+  for (var i = 0; i < tabs.length; i++){
+    var t = tabs[i];
+    var name = t.getAttribute('data-tab');
+    if (name === activeTab) t.classList.add('on'); else t.classList.remove('on');
+  }
+  var views = ['party', 'skills', 'relics', 'camp'];
+  for (var j = 0; j < views.length; j++){
+    var v = document.getElementById('v-' + views[j]);
+    if (v) { if (views[j] === activeTab) v.classList.add('on'); else v.classList.remove('on'); }
+  }
+}
+
+function switchTab(name){
+  if (['party', 'skills', 'relics', 'camp'].indexOf(name) < 0) return;
+  activeTab = name;
+  renderTabs();
+  renderPanel();
+}
+
+function renderPanel(){
+  if (!S) return;
+  if (activeTab === 'party') renderParty();
+  else if (activeTab === 'skills') renderSkills();
+  else if (activeTab === 'relics') renderRelics();
+  else renderCamp();
+  refreshAffordability();
+  if (typeof resetDomCache === 'function') resetDomCache();
+  if (typeof _panelDirty !== 'undefined') _panelDirty = false;
+}
+
+/* ---------- 1. 파티 ---------- */
+function starBtnInfo(o){
+  var starMax = o.star >= STAR_MAX;
+  var tLock = !starMax && o.star === 5 && !canTranscend();
+  var need = starMax ? 0 : STAR_NEED[o.star];
+  return {starMax:starMax, tLock:tLock, need:need};
+}
+
+/* 출전 슬롯의 Lv · MAX 뱃지 · 성급 표기 — 초기 렌더와 경량 패치가 같은 문자열을 쓴다 */
+function partySlotMetaHtml(o){
+  return 'Lv <b>' + o.lv + '</b>' + (o.lv >= LV_MAX ? ' <span class="maxbadge">MAX</span>' : '') + ' ' + starHtml(o.star);
+}
+function partySlotHtml(role){
+  var id = S.heroes.party[role];
+  var hero = HERO_BY_ID[id];
+  var o = S.heroes.owned[id];
+  if (!hero || !o) return '';
+  var maxed = o.lv >= LV_MAX;
+  var c1 = maxed ? 0 : lvCost(id);
+  var c10 = maxed ? 0 : lvCostTotal(id, 10);
+  var canStar = canStarUp(id);
+  var si = starBtnInfo(o);
+  var h = '<div class="pslot ' + GRADE_CLS[hero.grade] + (o.star > 5 ? ' trans' : '') + '" data-slot-role="' + role + '" data-slot-id="' + id + '">';
+  h += '<button class="ps-info" type="button" data-act="openHero" data-id="' + id + '" aria-label="' + hero.name + ' 상세 모달">'
+    + heroThumb(hero, 'ps-art', false)   /* 화면 최상단 3인 — 즉시 표시, 비동기 디코딩만 */
+    + '<span class="ps-txt">'
+    + '<span class="ps-line1"><span class="ps-role">' + ROLE[role].name + '</span><span class="ps-name">' + hero.name + '</span>'
+    + (o.star > 5 ? '<span class="trans-tag">초월</span>' : '') + '</span>'
+    + '<span class="ps-meta" id="psMeta-' + id + '">' + partySlotMetaHtml(o) + '</span>'
+    + '</span>'
+    + '</button>';
+  /* 이 영웅 1명의 개별 스펙 (공격력 · 체력 · 속성) — ⚡ v10: 카드 하단 별도 행 → 이름 오른쪽 빈 공간(1행 우측)으로 이동 */
+  var tg = TAGS[hero.tag] || {name:hero.tag, color:'#9aa7bd'};
+  h += '<div class="ps-stats" aria-label="' + hero.name + ' 개별 스펙">'
+    + '<span class="ps-stat atk" title="개별 공격력"><i>공격력</i><b id="psAtk-' + id + '">' + fmt(heroAtkBase(id) * atkMul()) + '</b></span>'
+    + '<span class="ps-stat hp" title="개별 체력"><i>체력</i><b id="psHp-' + id + '">' + fmt(heroHpBase(id) * hpMul()) + '</b></span>'
+    + '<span class="ps-stat tag" style="--tc:' + tg.color + '">' + tg.name + '</span>'
+    + '</div>';
+  h += '<div class="ps-acts">';
+  h += '<button id="psB1-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="1" data-cost="' + c1 + '"' + (maxed ? ' data-locked="1" disabled' : '') + '>+1<small>' + (maxed ? 'MAX' : fmt(c1) + 'G') + '</small></button>';
+  h += '<button id="psB10-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="10" data-cost="' + c10 + '"' + (maxed ? ' data-locked="1" disabled' : '') + '>+10<small>' + (maxed ? 'MAX' : fmt(c10) + 'G') + '</small></button>';
+  var kA = maxed ? 0 : lvAffordableCount(id);
+  var aStep = maxed ? 0 : adaptiveUnitStep('hero', id);
+  var aCost = maxed ? 0 : lvCostTotal(id, aStep);
+  var aLock = (maxed || aStep < 1) ? ' data-locked="1" disabled' : '';
+  h += '<button id="psBA-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="adaptive" data-step="' + aStep + '" data-cost="' + aCost + '"' + aLock + '>+' + aStep + '<small>' + (maxed ? 'MAX' : (aStep > 0 ? fmt(aCost) + 'G' : '골드 부족')) + '</small></button>';
+  var maxSmall = maxed ? 'MAX' : (kA > 0 ? ('+' + kA) : '0');
+  h += '<button id="psBM-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="max" data-cost="0"' + (maxed ? ' data-locked="1" disabled' : '') + '>MAX<small>' + maxSmall + '</small></button>';
+  var starSmall = si.starMax ? '★10 MAX' : (si.tLock ? '윤회 7회' : (o.dup + '/' + si.need));
+  h += '<button class="btn gold" type="button" data-act="starUp" data-id="' + id + '"' + (canStar ? '' : ' disabled') + '>' + (o.star >= 5 ? '초월' : '승급') + '<small>' + starSmall + '</small></button>';
+  h += '</div>';
+  h += '</div>';
+  return h;
+}
+
+function visibleRoster(){
+  var out = [];
+  for (var i = 0; i < HEROES.length; i++){
+    var hero = HEROES[i];
+    if (partyRoleFilter !== 'all' && hero.role !== partyRoleFilter) continue;
+    if (partyOwnedOnly && !S.heroes.owned[hero.id]) continue;
+    out.push(hero);
+  }
+  out.sort(function(a, b){
+    var ao = S.heroes.owned[a.id] ? 1 : 0, bo = S.heroes.owned[b.id] ? 1 : 0;
+    if (ao !== bo) return bo - ao;
+    if (ao && bo){
+      var ap = S.heroes.party[a.role] === a.id ? 1 : 0, bp = S.heroes.party[b.role] === b.id ? 1 : 0;
+      if (ap !== bp) return bp - ap;
+      var al = heroLv(a.id), bl = heroLv(b.id);
+      if (al !== bl) return bl - al;
+    }
+    if (a.grade !== b.grade) return b.grade - a.grade;
+    return ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role);
+  });
+  return out;
+}
+
+/* ---- 시너지 표시 헬퍼 (속성 단일 · 영웅 인연 · 상위 등급 공통) ---- */
+function synLabel(syn){ return (syn.icon ? syn.icon + ' ' : '') + syn.name; }
+/* 지금 발동 중인 시너지 뱃지 (속성 T1/T2 · 영웅 인연 · 전설/신화 3인) */
+function activeSynBadgesHtml(){
+  var act = activeSyns();
+  var h = '<div class="syn-active-row" aria-label="현재 발동 중인 시너지">';
+  h += '<span class="syn-active-lbl">발동</span>';
+  if (!act.length){
+    h += '<span class="syn-active-none">없음 — 속성 · 인연 · 상위 등급 3인으로 발동</span>';
+  } else {
+    for (var i = 0; i < act.length; i++){
+      var a = act[i], syn = a.syn;
+      var kind = syn.kind || 'single';
+      var kindCls = (kind === 'grade') ? 'gsyn' : kind;   /* .grade 는 영웅 카드 등급 배지 클래스라 충돌 방지 */
+      var tierTxt = (kind === 'single') ? (a.tier === 2 ? ' T2' : ' T1') : '';
+      h += '<span class="syn-pill active ' + kindCls + '" data-syn="' + syn.id + '" style="--syn:' + syn.color + '">'
+        + synLabel(syn) + tierTxt + '</span>';
+    }
+  }
+  h += '</div>';
+  return h;
+}
+/* 출전 속성 구성 — 예: 암흑2 · 비전1 (많은 수 우선, 같으면 화염→철벽→신성→암흑→비전 순) */
+function partyTagSummaryText(tc){
+  tc = tc || partyTagCount();
+  var order = ['fire', 'guard', 'holy', 'shadow', 'arcane'];
+  var parts = [];
+  for (var i = 0; i < order.length; i++){
+    var n = tc[order[i]] || 0;
+    if (n > 0) parts.push({tag:order[i], n:n, idx:i});
+  }
+  parts.sort(function(a, b){ return (b.n - a.n) || (a.idx - b.idx); });
+  var out = [];
+  for (var j = 0; j < parts.length; j++) out.push(TAGS[parts[j].tag].name + parts[j].n);
+  return out.length ? out.join(' · ') : '—';
+}
+/* 파티 탭 — 출전 3인 카드 하단 얇은 1줄 스펙 요약 바: 총 공격력 · 총 체력 · 출전 속성 구성 · 발동 시너지 */
+function partySpecBarHtml(tc, gc){
+  tc = tc || partyTagCount();
+  var h = '<div class="party-spec" aria-label="현재 파티 스펙 요약"><div class="pspec-line">';
+  h += '<span class="pspec-item atk">총 공격력 <b id="pspecAtk">' + fmt(partyAtkSum()) + '</b></span>';
+  h += '<span class="pspec-dot" aria-hidden="true">·</span>';
+  h += '<span class="pspec-item hp">총 체력 <b id="pspecHp">' + fmt(partyHpSum()) + '</b></span>';
+  h += '<span class="pspec-dot" aria-hidden="true">·</span>';
+  h += '<span class="pspec-item tag"><b id="pspecTags">' + partyTagSummaryText(tc) + '</b></span>';
+  h += activeSynBadgesHtml();
+  h += '</div></div>';
+  return h;
+}
+/* 파티 탭 — 영웅 인연 시너지(발동 중 강조) + 상위 등급 시너지 진행(전설/신화 3인) 칩 */
+function bondGradeChipsHtml(tc, gc){
+  tc = tc || partyTagCount();
+  gc = gc || partyGradeCount();
+  var i, h = '';
+  var actBond = activeSynsOfKind('bond');
+  h += '<div class="syn-mini syn-bond-mini" aria-label="영웅 인연 시너지">';
+  h += '<span class="syn-mini-lbl">인연</span>';
+  if (actBond.length){
+    for (i = 0; i < actBond.length; i++){
+      var bd = actBond[i].syn;
+      h += '<span class="syn-pill bond on" data-syn="' + bd.id + '" style="--syn:' + bd.color + '">' + synLabel(bd) + '</span>';
+    }
+  } else {
+    h += '<span class="syn-pill bond off">없음 · 영웅 인연 2~3인</span>';
+  }
+  h += '</div>';
+  h += '<div class="syn-mini syn-grade-mini" aria-label="상위 등급 시너지">';
+  h += '<span class="syn-mini-lbl">등급</span>';
+  for (i = 0; i < GRADE_SYNS.length; i++){
+    var gs = GRADE_SYNS[i], gt = synTier(gs), gcnt = gc[gs.grade] || 0;
+    var gst = gt > 0 ? '--syn:' + gs.color : '';
+    h += '<span class="syn-pill gsyn ' + (gt > 0 ? 'on' : '') + '" data-syn="' + gs.id + '" style="' + gst + '">'
+      + synLabel(gs) + ' ' + (gt > 0 ? '발동' : (gcnt + '/' + (gs.need[0] || 3))) + '</span>';
+  }
+  h += '</div>';
+  return h;
+}
+
+/* 첫 10뽑 온보딩 — 아직 기본 3인뿐이고 1일차 출석 보석(≥300)으로 고급 10회(270)를 돌릴 수 있는 상태.
+   한 번이라도 뽑아 영웅이 4명 이상 되거나 보석이 270 미만이면 자동으로 사라진다. */
+function tenPullGuideReady(){
+  if (!S || !S.heroes || !S.heroes.owned) return false;
+  return Object.keys(S.heroes.owned).length <= 3 && S.gems >= 270;
+}
+
+/* 🎯 천장 한 줄 — 파티 탭 용병 모집 카드 (N / 100 · 전설 90% · 신화 10% 확정) */
+function pityLineText(){
+  var n = Math.max(0, Math.min(PITY_MAX, Math.floor(S.pity || 0)));
+  var p3 = Math.round((RATE_PITY[3] || 0) * 100), p4 = Math.round((RATE_PITY[4] || 0) * 100);
+  return '🎯 천장 ' + n + ' / ' + PITY_MAX + ' (' + GRADE_NAME[3] + ' ' + p3 + '% · ' + GRADE_NAME[4] + ' ' + p4 + '% 확정)';
+}
+
+/* 💎 등급별 영혼 파편 보유 칩 행 — 파티 탭 모집 카드 · 영웅 상세 모달 공용 (hlGrade: 현재 영웅 등급 강조) */
+function soulPouchHtml(hlGrade){
+  var h = '<div class="soul-pouch" aria-label="등급별 영혼 파편 보유">';
+  h += '<span class="sp-lbl">💎 영혼 파편</span>';
+  for (var g = 0; g < SOUL_GRADES; g++){
+    var n = soulCount(g);
+    h += '<span class="sp-chip ' + GRADE_CLS[g] + (n > 0 ? ' has' : '') + (g === hlGrade ? ' cur' : '') + '" data-soul-grade="' + g + '">'
+      + '<i>' + GRADE_NAME[g] + '</i><b>' + n + '</b></span>';
+  }
+  h += '</div>';
+  return h;
+}
+
+function renderParty(){
+  var el = document.getElementById('v-party');
+  if (!el) return;
+  var ownedCount = Object.keys(S.heroes.owned).length;
+  var guideTen = tenPullGuideReady();
+  var h = '';
+
+  /* 출전 중인 3인 — 여기서 바로 레벨업 · 승급 */
+  h += '<div class="sec-title first">출전 중인 3인<span class="cnt" id="partyPowerCnt">전투력 ' + fmt(combatPower()) + '</span></div>';
+  h += '<div class="party-slots">';
+  for (var i = 0; i < ROLE_ORDER.length; i++) h += partySlotHtml(ROLE_ORDER[i]);
+  h += '</div>';
+  var tc = partyTagCount();
+  var gc = partyGradeCount();
+  /* 출전 3인 카드 하단 — 얇은 1줄 파티 스펙 요약 바 (총 공 · 총 체 · 속성 · 발동 시너지).
+     미발동 시너지 목록·진행도는 스킬 탭에 있으므로 파티 탭에서는 생략한다. */
+  h += partySpecBarHtml(tc, gc);
+
+  /* 모집 — 한 덩어리 컴팩트 */
+  var gc = pullCostGold(), gc10 = pullCostGold10();
+  var freeReady = freePullReady();
+  h += '<div class="card gc-card">';
+  h += '<div class="gc-head"><b>용병 모집</b><span class="cnt">' + ownedCount + ' / ' + HEROES.length + '</span></div>';
+  h += '<div class="gc-btns">';
+  h += '<button class="btn gb" type="button" data-act="pull" data-kind="gold" data-id="1" data-cost="' + gc + '" aria-label="일반 모집 1회">일반 1회<small>' + fmt(gc) + ' G</small></button>';
+  h += '<button class="btn gb" type="button" data-act="pull" data-kind="gold" data-id="10" data-cost="' + gc10 + '" aria-label="일반 모집 10회">일반 10회<small>' + fmt(gc10) + ' G</small></button>';
+  h += '<button class="btn cyan gb" type="button" data-act="pull" data-kind="gem" data-id="1" data-cost="' + GEM_PULL_COST + '" data-cost-kind="gem" aria-label="고급 모집 1회">고급 1회<small>' + GEM_PULL_COST + ' 보석</small></button>';
+  h += '<button class="btn cyan gb' + (guideTen ? ' btn-guide-pulse' : '') + '" type="button" data-act="pull" data-kind="gem" data-id="10" data-cost="270" data-cost-kind="gem" aria-label="고급 모집 10회">고급 10회<small>270 보석</small></button>';
+  h += '<button id="freePullBtn" class="btn ' + (freeReady ? 'cyan' : '') + ' gb" type="button" data-act="freePull" ' + (freeReady ? '' : 'disabled') + ' aria-label="무료 모집">무료<small id="freePullTxt" data-cd="freePull">' + (freeReady ? '지금 가능' : cdClock(freePullLeft())) + '</small></button>';
+  h += '</div>';
+  /* 🎬 보상형 광고 — 보너스 고급 모집 1회 (일 3회 · 자정 초기화) */
+  h += (typeof adBonusPullBtnHtml === 'function' ? adBonusPullBtnHtml() : '');
+  /* ⚡ 자동 연속 — 결과 화면을 거치지 않고 모집 화면에서 바로 고급 10회 자동 연속 시작 (전설 이상 시 자동 중지) */
+  h += '<button class="btn cyan gc-auto" type="button" data-act="pullAutoStart" aria-label="자동 연속 뽑기 시작">⚡ 자동 연속<small>고급 10회 반복 · 전설 이상 시 자동 중지</small></button>';
+  /* 🎯 천장 카운트 — 고급 모집(보석·모집권) 100회째는 전설·신화 확정 */
+  h += '<div class="pity-line" data-pity="' + Math.max(0, Math.min(PITY_MAX, Math.floor(S.pity || 0))) + '">' + pityLineText() + '</div>';
+  if (S.tickets > 0){
+    h += '<button class="btn cyan ticket-btn" type="button" data-act="ticketPull">모집권 사용 · 고급 모집 1회 (' + S.tickets + '장 보유)</button>';
+  }
+  /* 💎 등급별 영혼 파편 보유 현황 (일반/희귀/영웅/전설/신화) */
+  h += soulPouchHtml(-1);
+  h += '</div>';
+
+  /* 용병 목록 — 역할 필터 + 보유만 + 자동 승급 */
+  h += '<div class="sec-title roster-title">용병 목록<span class="cnt">' + ownedCount + ' / ' + HEROES.length + '</span></div>';
+  h += '<div class="filter-row">';
+  var filters = [['all', '전체'], ['tank', '탱커'], ['dealer', '딜러'], ['healer', '힐러']];
+  for (var f = 0; f < filters.length; f++){
+    h += '<button class="chip ' + (partyRoleFilter === filters[f][0] ? 'on' : '') + '" type="button" data-act="partyFilter" data-role="' + filters[f][0] + '">' + filters[f][1] + '</button>';
+  }
+  h += '<button class="chip owned ' + (partyOwnedOnly ? 'on' : '') + '" type="button" data-act="partyOwned" aria-pressed="' + (partyOwnedOnly ? 'true' : 'false') + '">보유만</button>';
+  h += '<button class="toggle slim ' + (S.autoStar ? 'on' : '') + '" type="button" data-act="autoStar" aria-label="자동 승급 전환">자동승급 ' + (S.autoStar ? 'ON' : 'OFF') + '</button>';
+  h += '</div>';
+
+  var list = visibleRoster();
+  if (!list.length){
+    h += '<div class="roster-empty">조건에 맞는 용병이 없습니다.'
+      + (partyOwnedOnly ? '<button class="btn small" type="button" data-act="partyOwned">미보유까지 보기</button>' : '') + '</div>';
+  } else {
+    h += '<div class="hero-grid">';
+    for (var k = 0; k < list.length; k++) h += heroCardHtml(list[k]);
+    h += '</div>';
+    if (partyOwnedOnly && ownedCount < HEROES.length){
+      h += '<button class="roster-more" type="button" data-act="partyOwned">미보유 용병 ' + (HEROES.length - ownedCount) + '명 보기 · 중복은 성급·초월 재료</button>';
+    }
+  }
+  h += '<p class="gem-hint">보석 획득: 보석 광산 던전(10분) · 보스·중간보스 격파 · 스테이지 최초 돌파. 중복 영웅은 성급·초월 재료, ★10 중복은 영혼 파편.</p>';
+
+  el.innerHTML = h;
+  refreshAffordability();
+  if (typeof resetDomCache === 'function') resetDomCache();
+}
+
+function heroCardHtml(hero){
+  var o = S.heroes.owned[hero.id];
+  var inParty = S.heroes.party[hero.role] === hero.id;
+  var cls = 'hero-wrap ' + GRADE_CLS[hero.grade] + (o ? (o.star > 5 ? ' trans' : '') : ' locked') + (inParty ? ' inparty' : '');
+  var out = '<div class="' + cls + '">';
+  out += '<button class="hero-card" type="button" data-act="openHero" data-id="' + hero.id + '" aria-label="' + hero.name + (o ? ' 상세 모달' : ' 도감 상세 모달') + '">'
+    + heroThumb(hero, 'hc-art', true)   /* 용병 목록·도감 카드 — 스크롤 화면 밖은 지연 로딩 */
+    + '<span class="hc-main">'
+    + '<span class="hc-top"><b>' + hero.name + '</b><span class="grade">' + GRADE_NAME[hero.grade] + '</span></span>'
+    + '<span class="hc-sub">'
+    + '<span class="hc-role">' + ROLE[hero.role].name + '</span>'
+    + (o ? ('<span class="hc-lv" id="hcLv-' + hero.id + '">Lv ' + o.lv + '</span>' + starHtml(o.star))
+         : '<span class="hc-no">미보유</span>')
+    + '<i class="tg tg-' + hero.tag + '">' + TAGS[hero.tag].name + '</i>'
+    + (inParty ? '<i class="hc-party">출전</i>' : '')
+    + (o && o.dup > 0 ? '<i class="hc-dup">+' + o.dup + '</i>' : '')
+    + '</span>'
+    + '</span>'
+    + '</button>';
+  out += '</div>';
+  return out;
+}
+
+/* ---------- 영웅 상세 모달 (출전 슬롯 · 용병 목록 카드 공통 — 미보유는 도감 상세) ---------- */
+function heroModalHtml(hero){
+  var id = hero.id, o = S.heroes.owned[id];
+  var inParty = !!o && S.heroes.party[hero.role] === id;
+  var h = '<div class="hero-modal ' + GRADE_CLS[hero.grade] + (o ? '' : ' codex') + '">';
+  h += '<button class="hm-close" type="button" data-act="closeModal" aria-label="닫기">✕</button>';
+  /* 상단 2열: 왼쪽 일러스트(112~120px) + 오른쪽 이름·역할·태그·등급·성급·스탯 — 작은 화면에서도 스크롤 없이 한눈에 */
+  h += '<div class="hm-top">';
+  h += '<div class="hm-art">' + heroArt(hero, true) + '</div>';
+  h += '<div class="hm-info">';
+  h += '<h2 class="hm-name">' + hero.name + '</h2>';
+  h += '<div class="hm-tags">'
+    + '<span class="hm-role">' + ROLE[hero.role].name + '</span>'
+    + '<i class="tg tg-' + hero.tag + '">' + TAGS[hero.tag].name + '</i>'
+    + '<span class="grade">' + GRADE_NAME[hero.grade] + '</span>'
+    + (o ? ('<span class="hm-lv" id="hmLv-' + id + '">Lv <b>' + o.lv + '</b></span>' + starHtml(o.star))
+         : '<span class="hm-lv hm-lock">미보유 · 도감</span>')
+    + (inParty ? '<i class="hc-party">출전</i>' : '')
+    + '</div>';
+  h += '<div class="hm-stats">'
+    + '<span id="hmAtk-' + id + '">' + (o ? '공격력' : 'Lv 1 공격력') + ' <b>' + fmt(heroAtkBase(id) * atkMul()) + '</b></span>'
+    + '<span id="hmHp-' + id + '">' + (o ? '체력' : 'Lv 1 체력') + ' <b>' + fmt(heroHpBase(id) * hpMul()) + '</b></span>'
+    + '<span>계열 <b>' + TAGS[hero.tag].name + '</b></span>'
+    + '</div>';
+  h += '</div></div>';
+  h += '<p class="hm-desc">' + hero.desc + '</p>';
+  /* 세계관 — 출신 차원 · 소환 기록 · 배경 스토리 · 대사 (보유·도감 공통) */
+  h += '<div class="hm-lore">'
+    + '<div class="hm-origin"><span class="hm-origin-tag">출신 차원</span><b>' + (hero.origin || '알 수 없는 차원') + '</b></div>'
+    + (hero.summon ? '<span class="hm-summon">' + hero.summon + '</span>' : '')
+    + '<div class="hm-lore-head">배경 스토리 · 배틀월드 소환</div>'
+    + '<p>' + (hero.lore || '') + '</p>'
+    + (hero.quote ? '<blockquote class="hm-quote">“' + hero.quote + '”</blockquote>' : '')
+    + '</div>';
+  var sk = hero.skill;
+  if (sk){
+    var mechNote = (typeof gradeMechNote === 'function') ? gradeMechNote(hero) : '';
+    /* 성급(★) 연동 고유 스킬 진화 Lv.1~4 — 현재 Lv 뱃지 · 실제 쿨 · 다음 진화 안내 */
+    var starNow = o ? (o.star || 1) : 1;
+    var evoNow = (typeof skillEvoTier === 'function') ? skillEvoTier(starNow) : {lv:1, power:1, cd:1, status:1, transcend:false};
+    var effCd = Math.round(sk.cd * evoNow.cd * 10) / 10;
+    h += '<div class="hm-skill">'
+      + '<div class="hm-sk-head"><b>' + (o ? '고유 스킬' : '고유 스킬 미리보기') + ' · ' + sk.name + '</b>'
+      + (typeof skillEvoBadgeHtml === 'function' ? skillEvoBadgeHtml(evoNow) : '')
+      + '<span class="sk-cd">쿨 ' + effCd + '초</span></div>'
+      + '<span class="hm-sk-desc">' + sk.desc + '</span>'
+      + (typeof skillEvoLineHtml === 'function' ? skillEvoLineHtml(starNow) : '')
+      + (mechNote ? '<span class="hm-gimmick">' + mechNote + '</span>' : '')
+      + '</div>';
+  }
+  if (!o){
+    h += '<div class="m-note">아직 보유하지 않은 용병입니다. 용병 모집에서 획득할 수 있습니다.</div>';
+    h += '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">확인</button></div></div>';
+    return h;
+  }
+  var maxed = o.lv >= LV_MAX;
+  var c1 = maxed ? 0 : lvCost(id), c10 = maxed ? 0 : lvCostTotal(id, 10);
+  var canStar = canStarUp(id);
+  var si = starBtnInfo(o);
+  var lock = maxed ? ' data-locked="1" disabled' : '';
+  h += '<div class="hm-grid">';
+  h += inParty
+    ? '<button class="btn" type="button" disabled>편성 중</button>'
+    : '<button class="btn" type="button" data-act="deploy" data-id="' + id + '">파티 편성</button>';
+  h += '<button id="hmB1-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="1" data-cost="' + c1 + '"' + lock + '>Lv+1 <span class="cost">' + (maxed ? 'MAX' : fmt(c1) + 'G') + '</span></button>';
+  h += '<button id="hmB10-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="10" data-cost="' + c10 + '"' + lock + '>Lv+10 <span class="cost">' + (maxed ? 'MAX' : fmt(c10) + 'G') + '</span></button>';
+  var kM = maxed ? 0 : lvAffordableCount(id);
+  var aStepM = maxed ? 0 : adaptiveUnitStep('hero', id);
+  var aCostM = maxed ? 0 : lvCostTotal(id, aStepM);
+  h += '<button id="hmBA-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="adaptive" data-step="' + aStepM + '" data-cost="' + aCostM + '"' + ((maxed || aStepM < 1) ? ' data-locked="1" disabled' : '') + '>Lv+' + aStepM + ' <span class="cost">' + (maxed ? 'MAX' : (aStepM > 0 ? fmt(aCostM) + 'G' : '골드 부족')) + '</span></button>';
+  h += '<button id="hmBM-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="max" data-cost="0"' + lock + '>' + (maxed ? 'Lv MAX' : 'Lv MAX') + '</button>';
+  var starTxt;
+  if (si.starMax) starTxt = '초월 MAX';
+  else if (si.tLock) starTxt = '초월 잠금 (윤회 7회)';
+  else if (o.star >= 5) starTxt = '초월 ★' + o.star + '→' + (o.star + 1) + ' (' + o.dup + '/' + si.need + ')';
+  else starTxt = '승급 ★' + o.star + '→' + (o.star + 1) + ' (' + o.dup + '/' + si.need + ')';
+  h += '<button class="btn gold" type="button" data-act="starUp" data-id="' + id + '"' + (canStar ? '' : ' disabled') + '>' + starTxt + '</button>';
+  if (!si.starMax){
+    var soulHave = soulCount(hero.grade);
+    var canSoul = soulHave >= SOUL_TO_DUP;
+    h += '<button class="btn" type="button" data-act="soulUp" data-id="' + id + '"' + (canSoul ? '' : ' disabled') + '>' + GRADE_NAME[hero.grade] + ' 영혼 파편 교환 +1 <span class="cost">' + soulHave + '/' + SOUL_TO_DUP + '</span></button>';
+  }
+  if (o.lv > 1)
+    h += '<button id="hmReset-' + id + '" class="btn" type="button" data-act="resetHero" data-id="' + id + '">레벨 초기화 <span class="cost">+' + fmt(heroRefundGold(id)) + 'G</span></button>';
+  h += '</div>';
+  /* 💎 등급별 영혼 파편 보유 현황 — 같은 등급 파편만 교환 가능 안내 겸용 */
+  h += '<div class="hm-souls">' + soulPouchHtml(hero.grade) + '</div>';
+  h += '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">닫기</button></div>';
+  h += '</div>';
+  return h;
+}
+
+/* ---------- 2. 스킬 · 시너지 ---------- */
+function renderSkills(){
+  var el = document.getElementById('v-skills');
+  if (!el) return;
+  var h = '';
+
+  /* 1) 파티 궁극기 — 가장 먼저! 중복 헤더(오토·이펙트 토글) 없이 카드부터 최상단 배치 */
+
+  for (var i = 0; i < ULTS.length; i++){
+    var u = ULTS[i], lv = S.ults[u.id] || 1;
+    var cd = u.cd * ultCdMul(), cost = ultCost(u.id);
+    var maxLv = ultMaxLv(u.id), maxed = lv >= maxLv;
+    var n10 = Math.min(10, maxLv - lv);
+    var c10 = maxed ? 0 : ultCostTotal(u.id, n10);
+    var kU = maxed ? 0 : ultAffordableCount(u.id);
+    var aStepU = maxed ? 0 : adaptiveUnitStep('ult', u.id);
+    var aCostU = maxed ? 0 : ultCostTotal(u.id, aStepU);
+    var aLockU = (maxed || aStepU < 1) ? ' data-locked="1" disabled' : '';
+    var lock = maxed ? ' data-locked="1" disabled' : '';
+    var valueLine;
+    if (u.id === 'heal') valueLine = '체력 ' + pctText(u.healPct + (u.healPer || 0) * (lv - 1)) + ' 회복';
+    else valueLine = '위력 ' + Math.round((u.dmg + u.dmgPer * (lv - 1)) * 100) + '%';
+    h += '<div class="card ult-card ult-slim' + (maxed ? ' maxed' : '') + '" style="--ucolor:' + u.color + '" data-ult-id="' + u.id + '">'
+      + '<div class="us-top">'
+      + '<span class="ult-ico">' + ultIcon(u.id) + '</span>'
+      + '<div class="us-name"><b>' + u.name + '</b><span class="lv" id="ultLv-' + u.id + '">Lv ' + lv + (isFinite(maxLv) ? '/' + maxLv : '') + '</span>'
+      + (maxed ? '<span class="maxbadge">MAX</span>' : '') + '</div>'
+      + '<span class="us-cd" id="ultVal-' + u.id + '">쿨 ' + cd.toFixed(1) + '초 · ' + valueLine + '</span>'
+      + '</div>'
+      + '<div class="us-bottom">'
+      + '<div class="ult-desc">' + u.desc + '</div>'
+      + '<div class="ult-btns">'
+      + '<button class="btn small crimson" type="button" data-act="cast" data-id="' + u.id + '">사용</button>'
+      + '<button id="ultB1-' + u.id + '" class="btn small gold" type="button" data-act="ultUp" data-id="' + u.id + '" data-mode="1" data-cost="' + (maxed ? 0 : cost) + '"' + lock + '><b>+1</b><span class="cost">' + (maxed ? 'MAX' : fmt(cost) + 'G') + '</span></button>'
+      + '<button id="ultB10-' + u.id + '" class="btn small gold" type="button" data-act="ultUp" data-id="' + u.id + '" data-mode="10" data-cost="' + c10 + '"' + lock + '><b>+10</b><span class="cost">' + (maxed ? 'MAX' : fmt(c10) + 'G') + '</span></button>'
+      + '<button id="ultBA-' + u.id + '" class="btn small gold" type="button" data-act="ultUp" data-id="' + u.id + '" data-mode="adaptive" data-step="' + aStepU + '" data-cost="' + aCostU + '"' + aLockU + '><b>+' + aStepU + '</b><span class="cost">' + (maxed ? 'MAX' : (aStepU > 0 ? fmt(aCostU) + 'G' : '골드 부족')) + '</span></button>'
+      + '<button id="ultBM-' + u.id + '" class="btn small gold" type="button" data-act="ultUp" data-id="' + u.id + '" data-mode="max" data-cost="' + (maxed ? 0 : cost) + '"' + lock + '><b>MAX</b><span class="cost">' + (maxed ? 'MAX' : '가능') + '</span></button>'
+      + '</div></div></div>';
+  }
+
+  /* 2) 출전 3인 고유 스킬 — 성급(★) 연동 자동 진화 Lv.1~4 */
+  h += '<div class="sec-title">출전 3인 고유 스킬<span class="cnt">쿨타임마다 자동 발동 · 성급(★) 진화</span></div>';
+  h += '<div class="uskill-list">';
+  for (var r = 0; r < ROLE_ORDER.length; r++){
+    var role = ROLE_ORDER[r];
+    var hid = S.heroes.party[role];
+    var hero = HERO_BY_ID[hid];
+    if (!hero || !hero.skill) continue;
+    var sk = hero.skill;
+    var gm = (typeof gradeMechNote === 'function') ? gradeMechNote(hero) : '';
+    var o = S.heroes.owned[hid];
+    var star = (o && o.star) || 1;
+    var evo = (typeof skillEvoTier === 'function') ? skillEvoTier(star) : {lv:1, power:1, cd:1, status:1};
+    var effCd = Math.round(sk.cd * evo.cd * 10) / 10;
+    h += '<div class="card uskill-card ' + GRADE_CLS[hero.grade] + '">'
+      + '<div class="us-top"><span class="usk-role">' + ROLE[role].name + '</span><b>' + hero.name + '</b>'
+      + '<span class="grade">' + GRADE_NAME[hero.grade] + '</span>'
+      + (typeof skillEvoBadgeHtml === 'function' ? skillEvoBadgeHtml(evo) : '')
+      + '<span class="us-cd">쿨 ' + effCd + '초</span></div>'
+      + '<div class="usk-line"><b>' + sk.name + '</b><span>' + sk.desc + '</span></div>'
+      + (typeof skillEvoLineHtml === 'function' ? skillEvoLineHtml(star) : '')
+      + (gm ? '<span class="hm-gimmick">' + gm + '</span>' : '')
+      + '</div>';
+  }
+  h += '</div>';
+
+  /* 3) 파티 시너지 — 속성 단일(5) / 영웅 인연(8) / 상위 등급(2) */
+  var tc = partyTagCount();
+  var gc = partyGradeCount();
+  h += '<div class="sec-title">파티 시너지<span class="cnt">' + activeSyns().length + ' / ' + ALL_SYNS.length + '</span></div>';
+  h += '<div class="syn-subhead">단일 태그 시너지<small>같은 태그 2명 / 3명</small><span class="syn-subcnt">' + activeSynsOfKind('single').length + ' / ' + SYNS.length + '</span></div>';
+  h += '<div class="syn-grid">';
+  for (var s = 0; s < SYNS.length; s++){
+    var syn = SYNS[s], tier = synTier(syn), n = tc[syn.tag] || 0;
+    var members = HEROES.filter(function(x){ return x.tag === syn.tag; });
+    var mHtml = '';
+    for (var m = 0; m < members.length; m++){
+      var mm = members[m];
+      var owned = !!S.heroes.owned[mm.id];
+      var inP = S.heroes.party[mm.role] === mm.id;
+      var st = inP ? 'color:#0c0e14;background:' + GRADE_COLOR[mm.grade] + ';border-color:transparent'
+                   : (owned ? 'color:' + GRADE_COLOR[mm.grade] + ';border-color:' + GRADE_COLOR[mm.grade] + ';opacity:.8' : '');
+      mHtml += '<i class="tg" style="' + st + '">' + mm.name + '</i>';
+    }
+    var parts = syn.desc.split(' / ');
+    h += '<div class="card syn-card ' + (tier ? 't' + tier : 'off') + '" data-syn="' + syn.id + '" style="--scolor:' + syn.color + '">'
+      + '<div class="syn-head"><b>' + syn.name + '</b><span class="syn-state">' + (tier ? ('발동 T' + tier) : (n + ' / ' + syn.need[0] + '명')) + '</span></div>'
+      + '<div class="syn-members">' + mHtml + '</div>'
+      + '<div class="syn-tiers">'
+      + '<span class="' + (tier >= 1 ? 'on' : '') + '">2명 ' + parts[0] + '</span>'
+      + '<span class="' + (tier >= 2 ? 'on' : '') + '">3명 ' + (parts[1] || syn.desc) + '</span>'
+      + '</div></div>';
+  }
+  h += '</div>';
+
+  /* 3-2) 영웅별 인연 시너지 (8종) — 서로 다른 속성·역할의 특정 영웅 2~3인 조합 */
+  h += '<div class="syn-subhead">영웅별 인연 시너지<small>서로 다른 속성·역할의 영웅 2~3인 조합</small><span class="syn-subcnt">' + activeSynsOfKind('bond').length + ' / ' + HERO_SYNS.length + '</span></div>';
+  h += '<div class="bond-grid">';
+  for (var bs = 0; bs < HERO_SYNS.length; bs++){
+    var bd = HERO_SYNS[bs], bon = synTier(bd) > 0;
+    var bmHtml = '';
+    for (var bi = 0; bi < bd.heroes.length; bi++){
+      var bh = HERO_BY_ID[bd.heroes[bi]];
+      if (!bh) continue;
+      var bOwned = !!S.heroes.owned[bh.id];
+      var bInP = S.heroes.party[bh.role] === bh.id;
+      var bSt = bInP ? 'color:#0c0e14;background:' + bd.color + ';border-color:transparent'
+                     : (bOwned ? 'color:' + bd.color + ';border-color:' + bd.color + ';opacity:.8' : '');
+      bmHtml += '<i class="tg" style="' + bSt + '">' + bh.name + '</i>';
+    }
+    h += '<div class="card bond-card ' + (bon ? 'on' : 'off') + '" data-syn="' + bd.id + '" style="--scolor:' + bd.color + '">'
+      + '<div class="syn-head"><b>' + synLabel(bd) + '</b><span class="syn-state">' + (bon ? '발동' : (bd.heroes.length + '인')) + '</span></div>'
+      + '<div class="syn-members">' + bmHtml + '</div>'
+      + '<div class="bond-desc">' + bd.desc + '</div>'
+      + '</div>';
+  }
+  h += '</div>';
+
+  /* 3-3) 상위 등급 시너지 (전설·신화 3명 전원 편성 시에만 발동) */
+  h += '<div class="syn-subhead">상위 등급 시너지<small>같은 상위 등급 3명 전원 편성 시 발동</small><span class="syn-subcnt">' + activeSynsOfKind('grade').length + ' / ' + GRADE_SYNS.length + '</span></div>';
+  h += '<div class="grade-grid">';
+  for (var gs = 0; gs < GRADE_SYNS.length; gs++){
+    var gr = GRADE_SYNS[gs], gon = synTier(gr) > 0, gcnt = gc[gr.grade] || 0;
+    var gMembers = HEROES.filter(function(x){ return x.grade === gr.grade; });
+    var gmHtml = '';
+    for (var gm = 0; gm < gMembers.length; gm++){
+      var gh = gMembers[gm];
+      var gOwned = !!S.heroes.owned[gh.id];
+      var gInP = S.heroes.party[gh.role] === gh.id;
+      var gSt = gInP ? 'color:#0c0e14;background:' + gr.color + ';border-color:transparent'
+                     : (gOwned ? 'color:' + gr.color + ';border-color:' + gr.color + ';opacity:.8' : '');
+      gmHtml += '<i class="tg" style="' + gSt + '">' + gh.name + '</i>';
+    }
+    h += '<div class="card grade-card ' + (gon ? 'on' : 'off') + '" data-syn="' + gr.id + '" style="--scolor:' + gr.color + '">'
+      + '<div class="syn-head"><b>' + synLabel(gr) + '</b><span class="syn-state">' + (gon ? '발동 3/3' : gcnt + ' / 3명') + '</span></div>'
+      + '<div class="syn-members">' + gmHtml + '</div>'
+      + '<div class="bond-desc">' + gr.desc + '</div>'
+      + '</div>';
+  }
+  h += '</div>';
+
+  /* 4) 원소 연계 · 등급별 메커니즘 · 성급 스킬 진화 안내 */
+  h += '<div class="card skill-link-card">'
+    + '<div class="hm-lore-head">원소 연계 · 등급별 메커니즘 · 성급 진화</div>'
+    + '<span class="hm-sk-desc">🔥 <b>원소 폭발</b> — 적에게 화상이 걸린 동안 비전·화염 스킬이 적중하면 1.5~1.7배 추가 폭발</span>'
+    + '<span class="hm-sk-desc">❄️ <b>쇄빙 강타</b> — 적에게 빙결이 걸린 동안 물리·철벽·암흑 스킬이 적중하면 1.4~1.6배 추가 피해</span>'
+    + '<span class="hm-sk-desc">일반·희귀 단타 → 영웅 상태이상·2겹 → 전설 콤보·쿨타임 단축 → 신화 전용 기믹</span>'
+    + '<span class="hm-sk-desc">⭐ <b>고유 스킬 성급 진화</b> — ★1~2 Lv.1 / ★3~4 Lv.2 (×1.20 · 쿨 -10%) / ★5~7 Lv.3 (×1.45 · 쿨 -18% · 상태이상 +12%) / ★8~10 Lv.4 [초월] (×1.80 · 쿨 -25% · 상태이상 +20%)</span>'
+    + '</div>';
+
+  el.innerHTML = h;
+  refreshAffordability();
+  if (typeof resetDomCache === 'function') resetDomCache();
+}
+
+/* ---------- 3. 유물 ---------- */
+function renderRelics(){
+  var el = document.getElementById('v-relics');
+  if (!el) return;
+  var h = '';
+  /* 헤더 행(유물 단련 · 골드 강화 · 파티 스탯 · 현재 골드) 제거 — 6개 카드가 한 화면에 다 들어오도록 */
+  for (var i = 0; i < RELICS.length; i++){
+    var r = RELICS[i], lv = relicLv(r.id);
+    var inf = !isFinite(r.maxLv);                /* 상한 없는 유물 — MAX 뱃지/잠금 없이 골드가 되는 대로 */
+    var maxed = lv >= r.maxLv;
+    var c1 = maxed ? 0 : relicCost(r.id);
+    var n10 = Math.min(10, r.maxLv - lv);
+    var c10 = maxed ? 0 : relicCostTotal(r.id, n10);
+    var kR = maxed ? 0 : relicAffordableCount(r.id);
+    var aStepR = maxed ? 0 : adaptiveUnitStep('relic', r.id);
+    var aCostR = maxed ? 0 : relicCostTotal(r.id, Math.min(aStepR, r.maxLv - lv));
+    var aLockR = (maxed || aStepR < 1) ? ' data-locked="1" disabled' : '';
+    var lock = maxed ? ' data-locked="1" disabled' : '';
+    var lvText = inf ? ('Lv ' + lv + ' / ∞') : ('Lv ' + lv + '/' + r.maxLv);
+    h += '<div class="card relic-slim' + (maxed ? ' maxed' : '') + (inf ? ' inf' : '') + '" data-relic-card="' + r.id + '">'
+      + '<div class="rs-info">'
+      + '<div class="rs-name"><b>' + r.name + '</b><span class="lv" id="rlLv-' + r.id + '">' + lvText + '</span>'
+      + (maxed ? '<span class="maxbadge">MAX</span>' : (inf ? '<span class="inf-tag">무한</span>' : '')) + '</div>'
+      + '<div class="rs-val">' + r.stat + ' <b id="rlVal-' + r.id + '">' + relicValueText(r.id) + '</b>'
+      + (maxed ? '<span class="max-note" id="rlNx-' + r.id + '">최대치 달성</span>' : '<span class="nx" id="rlNx-' + r.id + '">→ ' + relicNextText(r.id) + '</span>')
+      + '</div>'
+      + '</div>'
+      + '<div class="rs-btns">'
+      + '<button id="rlB1-' + r.id + '" class="btn" type="button" data-act="relic" data-id="' + r.id + '" data-mode="1" data-cost="' + c1 + '"' + lock + '><b>x1</b><span>' + (maxed ? 'MAX' : fmt(c1) + 'G') + '</span></button>'
+      + '<button id="rlB10-' + r.id + '" class="btn" type="button" data-act="relic" data-id="' + r.id + '" data-mode="10" data-cost="' + c10 + '"' + lock + '><b>x' + (maxed ? 10 : n10) + '</b><span>' + (maxed ? 'MAX' : fmt(c10) + 'G') + '</span></button>'
+      + '<button id="rlBA-' + r.id + '" class="btn" type="button" data-act="relic" data-id="' + r.id + '" data-mode="adaptive" data-step="' + aStepR + '" data-cost="' + aCostR + '"' + aLockR + '><b>x' + aStepR + '</b><span>' + (maxed ? 'MAX' : (aStepR > 0 ? fmt(aCostR) + 'G' : '골드 부족')) + '</span></button>'
+      + '<button id="rlBM-' + r.id + '" class="btn gold" type="button" data-act="relic" data-id="' + r.id + '" data-mode="max" data-cost="0"' + lock + '><b>MAX</b><span>' + (maxed ? 'MAX' : (inf ? '골드 한도' : '전부')) + '</span></button>'
+      + '</div></div>';
+  }
+  el.innerHTML = h;
+  refreshAffordability();
+  if (typeof resetDomCache === 'function') resetDomCache();
+}
+
+/* ---------- 4. 원정 ---------- */
+/* 원정 탭 서브탭 — 화면 상태이므로 저장하지 않고 메모리 변수에만 둔다 (기본 'main') */
+var campSubTab = 'main';   /* 'main' | 'relic' | 'unlock' */
+var CAMP_SUBTABS = [
+  {id:'main',   label:'<svg class="ct-ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-sword"/></svg>전투 · 던전'},
+  {id:'relic',  label:'<svg class="ct-ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-chalice"/></svg>특성 · 성물'},
+  {id:'unlock', label:'<img class="ct-ic ct-eye" src="assets/gui/moon_eye_icon.webp" alt="" draggable="false">윤회 · 특전'}
+];
+function setCampSubTab(sub){
+  var ok = false;
+  for (var i = 0; i < CAMP_SUBTABS.length; i++) if (CAMP_SUBTABS[i].id === sub) ok = true;
+  if (!ok) return false;
+  campSubTab = sub;
+  if (typeof renderCamp === 'function') renderCamp();
+  return true;
+}
+/* ⚔ 전투·던전 서브탭 레드닷 — 보석 광산 또는 황금 유적 중 하나라도 입장 가능하면 표시 (하단 원정 탭 .dot 과 동일한 룬 젬) */
+function campDungeonDotReady(){
+  try {
+    return (typeof dungeonReady === 'function' && dungeonReady())
+      || (typeof gemMineReady === 'function' && gemMineReady());
+  } catch (e) { return false; }
+}
+/* v11 — 원정 서브탭별 알림: ⚔ 전투·던전 = 던전 입장 가능 / 🏺 특성·성물 = 특성에 쓸 훈장(SP) > 0 */
+function campSubTabsHtml(){
+  var subDot = campDungeonDotReady();
+  var relicDot = (typeof talentDotReady === 'function') ? talentDotReady() : false;
+  var h = '<div class="camp-subtabs" role="tablist" aria-label="원정 서브탭">';
+  for (var i = 0; i < CAMP_SUBTABS.length; i++){
+    var t = CAMP_SUBTABS[i], on = campSubTab === t.id;
+    var isMain = t.id === 'main';
+    var isRelic = t.id === 'relic';
+    var dotOn = (isMain && subDot) || (isRelic && relicDot);
+    var btnId = isMain ? ' id="campSubTabMain"' : (isRelic ? ' id="campSubTabRelic"' : '');
+    h += '<button' + btnId + ' class="camp-subtab ' + (on ? 'on' : '') + (dotOn ? ' has-dot' : '') + '" type="button" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" data-act="campSubTab" data-sub="' + t.id + '">'
+      + ((isMain || isRelic) ? '<span class="dot" aria-hidden="true"></span>' : '') + t.label + '</button>';
+  }
+  h += '</div>';
+  return h;
+}
+
+function renderCamp(){
+  var el = document.getElementById('v-camp');
+  if (!el) return;
+  var h = campSubTabsHtml();
+  if (campSubTab === 'relic') h += campRelicHtml();
+  else if (campSubTab === 'unlock') h += campUnlockHtml();
+  else h += campMainHtml();
+  el.innerHTML = h;
+  refreshAffordability();
+  if (typeof resetDomCache === 'function') resetDomCache();
+}
+
+/* 서브탭 1 — 전투 · 던전: 보스 원정(재도전) + 최초 돌파 보상 + 10분 던전 2종 + 전투 기록 */
+function campMainHtml(){
+  var h = '';
+  var st = bossButtonState();
+  var bossStage = S.bossFail > 0 ? S.bossFail : nextBossStage(S.stage);
+  var bossInfo = stageEnemyInfo(bossStage);
+
+  /* 보스 원정 */
+  h += '<div class="card camp-card">';
+  h += '<div class="camp-head"><b>보스 원정</b><span class="cnt">최고 Stage ' + S.maxStage + '</span></div>';
+  h += '<div class="camp-inline">'
+    + '<span>전장 <b>Stage ' + S.stage + '</b> · ' + REGIONS[bandOf(S.stage)] + '</span>'
+    + '<span>다음 보스 <b>Stage ' + bossStage + '</b> ' + bossInfo.name + (isChapterBoss(bossStage) ? ' (챕터 대보스)' : ' (중간보스)') + '</span>'
+    + '</div>';
+  /* 보스 교전 중에는 '교전 중…' 배지 대신 누를 수 있는 '보스 포기'(bossAbandon) 버튼으로 활성화 */
+  var fighting = (st.mode === 'fighting');
+  var btnLabel = fighting ? '보스 포기' : (st.mode === 'dungeon' ? '던전 전투 중…' : (st.mode === 'retry' ? '보스 재도전' : (st.mode === 'advance' ? (S.stage + 1) + ' 스테이지 도전' : '자동 진행 중')));
+  var btnDis = (st.mode === 'hidden' || st.mode === 'dungeon') ? 'disabled' : '';
+  var btnAct = fighting ? 'bossAbandon' : 'bossChallenge';
+  h += '<button id="campBossBtn" class="btn crimson camp-btn' + (fighting ? ' boss-abandon' : '') + '" type="button" data-act="' + btnAct + '" ' + btnDis + '>'
+    + btnLabel + '</button>';
+  h += '</div>';
+
+  /* 최초 돌파 마일스톤 */
+  var nextMs = nextMilestoneStage();
+  var msRw = milestoneReward(nextMs);
+  if (msRw){
+    h += '<div class="card camp-slim mile-slim">'
+      + '<div class="cs-info"><b>최초 돌파 보상 <span class="tier-tag">Stage ' + nextMs + '</span></b>'
+      + '<span class="sub">보석 +' + msRw.gems + ' · 골드 +' + fmt(msRw.gold) + (msRw.tickets ? ' · 모집권 +' + msRw.tickets : '') + ' · 최초 1회</span></div>'
+      + '<span class="mile-prog">돌파 ' + (S.mile || 0) + '</span>'
+      + '</div>';
+  }
+
+  /* 보석 광산 — 10분 쿨타임, Tier 단계 미니 전투 (v12: 버튼·진행바에 id 로 실시간 카운트다운 패치) */
+  var mineSt = dungeonCardState('gem');
+  var mineReady = mineSt.ready;
+  var mprev = dungeonRewardPreview('gem');
+  var mNextLock = dungeonTierLocked(mprev.tier + 1);
+  h += '<div id="dgCardGem" class="card camp-slim dg-card gem-dg' + (mineReady ? ' has-dot' : '') + '">'
+    + '<span class="dot" aria-hidden="true"></span>'
+    + '<div class="cs-info"><b>보석 광산 <span class="tier-tag">Tier ' + mprev.tier + '</span></b>'
+    + '<span class="sub">10분마다 · 13초 미니 전투 · 처치 시 보석 +' + fmt(mprev.gems) + ' (황금 유적 보석 합산)</span>'
+    + '<span class="sub dg-next">' + (mNextLock ? 'Tier ' + (mprev.tier + 1) + '는 윤회 1회 후 해금' : '처치 시 Tier ' + (mprev.tier + 1) + ' 해금 · 보상 ' + GEM_MINE_TIER_REWARD + '배') + '</span></div>'
+    + '<button id="dgBtnGem" class="btn cyan cs-btn" type="button" data-act="gemMine" data-cd="gemMine" ' + (mineSt.disabled ? 'disabled' : '') + '>'
+    + mineSt.txt + '</button>'
+    + '<div class="dg-prog" aria-hidden="true"><i id="dgProgGem" style="width:' + mineSt.prog + '%"></i></div>'
+    + (typeof adDungeonBtnHtml === 'function' ? adDungeonBtnHtml('gem', mineSt) : '')   /* 🎬 광고 보고 즉시 입장 */
+    + '</div>';
+
+  /* 황금 유적 — 10분 쿨타임, Tier 단계 미니 전투 */
+  var goldSt = dungeonCardState('gold');
+  var ready = goldSt.ready;
+  var gprev = dungeonRewardPreview('gold');
+  var gNextLock = dungeonTierLocked(gprev.tier + 1);
+  h += '<div id="dgCardGold" class="card camp-slim dg-card gold-dg' + (ready ? ' has-dot' : '') + '">'
+    + '<span class="dot" aria-hidden="true"></span>'
+    + '<div class="cs-info"><b>황금 유적 <span class="tier-tag">Tier ' + gprev.tier + '</span></b>'
+    + '<span class="sub">10분마다 · 13초 미니 전투 · 처치 시 +' + fmt(gprev.gold) + ' G</span>'
+    + '<span class="sub dg-next">' + (gNextLock ? 'Tier ' + (gprev.tier + 1) + '는 윤회 1회 후 해금' : '처치 시 Tier ' + (gprev.tier + 1) + ' 해금 · 보상 ' + DUNGEON_TIER_REWARD + '배') + '</span></div>'
+    + '<button id="dgBtnGold" class="btn gold cs-btn" type="button" data-act="dungeon" data-cd="dungeon" ' + (goldSt.disabled ? 'disabled' : '') + '>'
+    + goldSt.txt + '</button>'
+    + '<div class="dg-prog" aria-hidden="true"><i id="dgProgGold" style="width:' + goldSt.prog + '%"></i></div>'
+    + (typeof adDungeonBtnHtml === 'function' ? adDungeonBtnHtml('gold', goldSt) : '')   /* 🎬 광고 보고 즉시 입장 */
+    + '</div>';
+  h += '<p class="gem-hint">💡 보석: 광산·보스·최초 돌파 / 골드: 유적 (실패 시 피해 비례 보상)</p>';
+
+  /* 전투 기록 요약 (윤회는 [윤회 · 특전] 서브탭 · 초기화는 ⚙️ 설정) — 카드 안에는 기록 숫자만 */
+  h += '<div class="card camp-card">'
+    + '<div class="camp-head"><b>전투 기록</b><span class="cnt">' + S.rebirths + '회 윤회 · 보스 ' + Math.floor(S.maxStage / 10) + '회 격파</span></div>'
+    + '<div class="camp-inline">'
+    + '<span>전투력 <b>' + fmt(combatPower()) + '</b></span>'
+    + '<span>초당 피해 <b>' + fmt(partyDps()) + '</b></span>'
+    + '<span>모집권 <b>' + S.tickets + '</b></span>'
+    + '<span>영혼 파편 <b>' + fmt(soulTotal()) + '</b></span>'
+    + '</div>'
+    + '</div>';
+  /* 1번 서브탭(전투 · 던전) 끝에만 — 💾 빠른 저장 (작은 보조 버튼 · 설정 모달 수동 저장과 동일: saveGame('manual') + 토스트) */
+  h += '<div class="camp-quick-save">'
+    + '<button class="btn small quick-save-btn" type="button" data-act="save">💾 빠른 저장</button>'
+    + '<span class="quick-save-note">자동 저장 중 · 초기화는 ⚙️ 설정</span>'
+    + '</div>';
+  return h;
+}
+
+/* 윤회(환생) 카드 — [달의 눈 윤회 · 특전] 서브탭 상단 */
+function rebirthCardHtml(){
+  var h = '';
+  var medals = rebirthMedalGain();
+  var can = canRebirth();
+  h += '<div class="card camp-card rebirth-card ' + (can ? 'can' : '') + '">'
+    + '<div class="camp-head"><b>윤회</b><span class="lv">모래시계 뒤집기</span><span class="medal-gain">+' + medals + ' 훈장</span></div>'
+    + '<div class="camp-inline">'
+    + '<span>필요 <b>Stage ' + REBIRTH_MIN + '</b> (현재 ' + S.maxStage + ')</span>'
+    + '<span>보유 훈장 <b>' + S.medals + '</b> · 누적 <b>' + S.medalTotal + ' → ' + (S.medalTotal + medals) + '</b></span>'
+    + '<span>영구 효과 피해 <b>+' + pctText(0.12 * (S.medalTotal + medals)) + '</b> · 골드 <b>+' + pctText(0.08 * (S.medalTotal + medals)) + '</b></span>'
+    + '</div>'
+    + '<div class="kept-rows">'
+    + '<p class="kept-row keep-row"><span class="keep">✅ 유지</span> 영웅·성급·성물·특성·보석·특전·던전Tier</p>'
+    + '<p class="kept-row reset-row"><span class="reset">🔄 초기화</span> 영웅Lv·유물·궁극기·스테이지(' + fastStartStage() + '부터)·골드</p>'
+    + '</div>'
+    + '<button class="btn gold camp-btn" type="button" data-act="rebirthAsk" ' + (can ? '' : 'disabled') + '>' + (can ? '윤회 · 훈장 ' + medals + '개' : 'Stage ' + REBIRTH_MIN + ' 도달 시 가능') + '</button>'
+    + '</div>';
+  return h;
+}
+
+/* 서브탭 2 — 🏺 특성 · 성물: 원정 특성 5종(상단) + 귀속 성물 보관함(2열 컴팩트 카드 10종) · 윤회 제단 · 성물 소환 */
+function campRelicHtml(){
+  var h = '';
+
+  /* 원정 특성 (환생 3회 해금) — 상단 배치 */
+  h += '<div class="sec-title first talent-head">원정 특성<span class="cnt" id="talentHeadCnt">' + (canUseTalents() ? ('보유 훈장 ' + S.medals + '개') : '윤회 3회 해금') + '</span></div>';
+  if (canUseTalents()) h += '<p class="gem-hint talent-hint">💡 훈장을 써도 누적 훈장 배율(피해·골드)은 유지</p>';
+  if (!canUseTalents()){
+    h += '<div class="card camp-slim locked-card"><div class="cs-info"><b>잠김 — 원정 특성</b><span class="sub">윤회 3회를 달성하면 훈장으로 영구 특성을 찍을 수 있습니다.</span></div></div>';
+  } else {
+    for (var t = 0; t < TALENTS.length; t++){
+      var tl = TALENTS[t], tlv = talentLv(tl.id), tmax = talentMaxLv(tl.id);
+      var tMaxed = tlv >= tmax;
+      var tcst = tMaxed ? 0 : talentCost(tl.id);
+      h += '<div class="card camp-slim talent-slim' + (tMaxed ? ' maxed' : '') + '" data-talent-row="' + tl.id + '">'
+        + '<div class="cs-info"><b>' + tl.name + ' <span class="lv" id="talLv-' + tl.id + '">Lv ' + tlv + '/' + tmax + '</span></b>'
+        + '<span class="sub">' + tl.stat + ' +' + pctText(tl.per) + '/Lv' + (tl.cap ? ' (최대 ' + pctText(tl.cap) + ')' : '') + '</span></div>'
+        + '<button id="talBtn-' + tl.id + '" class="btn gold small" type="button" data-act="talent" data-id="' + tl.id + '" data-cost-kind="medal" data-cost="' + tcst + '"' + (tMaxed ? ' data-locked="1" disabled' : '') + '>'
+        + (tMaxed ? 'MAX' : '훈장 ' + tcst) + '</button>'
+        + '</div>';
+    }
+  }
+
+  /* 귀속 성물 보관함 (윤회 제단 · 성물 소환) — 하단 배치 */
+  h += '<div class="sec-title">귀속 성물 보관함<span class="cnt">윤회 제단 · 성물 소환</span></div>';
+  h += '<div class="sanctum-grid">';
+  var ownedRelics = 0;
+  for (var p = 0; p < SANCTUM_POOL.length; p++){
+    var sr = SANCTUM_POOL[p], slv = sanctumLv(sr.id);
+    if (slv > 0) ownedRelics++;
+    var rc = SANCTUM_RARITIES[sr.rarity];
+    h += '<div class="sanctum-card ' + (slv > 0 ? 'on' : 'off') + '" style="--sc:' + rc.color + '">'
+      + '<div class="sc-top"><span class="sanctum-ico">' + sanctumIcon(sr.id) + '</span>'
+      + '<span class="sc-name"><b>' + sr.name + '</b><em>' + (slv > 0 ? 'Lv ' + slv : '미보유') + '</em></span>'
+      + '<span class="sanctum-badge">' + rc.name + '</span></div>'
+      + '<span class="sc-desc">' + (slv > 0 ? sr.desc : '미보유 · 성물 소환으로 획득') + '</span>'
+      + '</div>';
+  }
+  h += '</div>';
+  h += '<div class="camp-inline sanctum-sum">'
+    + '<span>성물 <b>' + ownedRelics + ' / ' + SANCTUM_POOL.length + '</b></span>'
+    + (rebirthRelicSum('atk') ? '<span>공격력 <b>+' + pctText(rebirthRelicSum('atk')) + '</b></span>' : '')
+    + (rebirthRelicSum('hp') ? '<span>체력 <b>+' + pctText(rebirthRelicSum('hp')) + '</b></span>' : '')
+    + (rebirthRelicSum('gold') ? '<span>골드 <b>+' + pctText(rebirthRelicSum('gold')) + '</b></span>' : '')
+    + (rebirthRelicSum('cdmg') ? '<span>치명타 피해 <b>+' + pctText(rebirthRelicSum('cdmg')) + '</b></span>' : '')
+    + (rebirthRelicSum('crit') ? '<span>치명타 확률 <b>+' + pctText(rebirthRelicSum('crit')) + '</b></span>' : '')
+    + (rebirthRelicSum('gem') ? '<span>보석 <b>+' + pctText(rebirthRelicSum('gem')) + '</b></span>' : '')
+    + '</div>';
+  return h;
+}
+
+/* 서브탭 3 — 달의 눈 윤회 · 특전: 윤회 실행 버튼 + 윤회 특전 로드맵 */
+function campUnlockHtml(){
+  var h = '';
+  /* 윤회 실행 카드 */
+  h += rebirthCardHtml();
+  var rbNow = S.rebirths || 0;
+  var nu = nextUnlock();
+  var nuRemain = unlockRemain();
+  h += '<div class="sec-title first">윤회 특전<span class="cnt">' + rbNow + '회 윤회' + (nu ? ' · 다음 해금까지 ' + nuRemain + '회 남음' : ' · 전부 해금') + '</span></div>';
+  h += '<div class="card camp-card unlock-card">';
+  h += '<div class="camp-inline unlock-progress">'
+    + (nu
+      ? '<span>현재 <b>' + rbNow + '회</b> 윤회</span><span>다음 목표 <b>' + nu.name + '</b> (' + nu.need + '회)</span><span>남은 윤회 <b>' + nuRemain + '회</b></span>'
+      : '<span>현재 <b>' + rbNow + '회</b> 윤회 — 모든 윤회 특전 획득!</span>')
+    + '</div>';
+  for (var u = 0; u < REBIRTH_UNLOCKS.length; u++){
+    var un = REBIRTH_UNLOCKS[u];
+    var got = hasUnlock(un.id);
+    var isNext = !!(nu && nu.id === un.id);
+    h += '<div class="unlock-row ' + (got ? 'on' : (isNext ? 'next' : 'off')) + '">'
+      + '<span class="unlock-flag">' + (got ? '해금' : (isNext ? ('D-' + nuRemain) : (un.need + '회'))) + '</span>'
+      + '<span class="unlock-txt"><b>' + un.name + ' <em class="unlock-need">윤회 ' + un.need + '회</em></b><span>' + un.desc + '</span></span>'
+      + '</div>';
+  }
+  h += '<p class="gem-hint">' + (nu ? ('다음 해금 목표: 윤회 ' + nu.need + '회 — ' + nu.name + ' · 남은 윤회 ' + nuRemain + '회') : '모든 윤회 특전을 획득했습니다!') + '</p>';
+  h += '</div>';
+  return h;
+}
+
+/* ===== ⚙️ 설정 모달 — 💾 세이브 슬롯 · 세이브 코드 백업 섹션 ===== */
+function saveSlotLabel(n){
+  var sm = slotSummary(n);
+  if (!sm.exists) return '빈 슬롯';
+  return 'Stage ' + fmt(sm.stage) + ' · 윤회 ' + sm.rebirths + '회';
+}
+function saveSlotCardHtml(n){
+  var sm = slotSummary(n);
+  var active = (n === activeSlot);
+  var cls = 'slot-card' + (active ? ' active' : '') + (sm.exists ? '' : ' empty');
+  var h = '<div class="slot-cell">';
+  h += '<button class="' + cls + '" type="button" data-act="saveSlot" data-id="' + n + '" aria-pressed="' + (active ? 'true' : 'false') + '" aria-label="세이브 슬롯 ' + n + ' ' + (active ? '사용 중' : '전환') + '">';
+  h += '<span class="slot-head"><b>슬롯 ' + n + '</b>' + (active ? '<i class="slot-on">사용 중</i>' : '') + '</span>';
+  h += '<span class="slot-info">' + saveSlotLabel(n) + '</span>';
+  h += '</button>';
+  /* 데이터가 있는 슬롯 1·2·3 모두 삭제 버튼 — 카드 버튼과 형제로 두어 클릭이 겹치지 않는다 */
+  if (sm.exists){
+    h += '<button class="slot-del" type="button" data-act="deleteSlot" data-id="' + n + '" aria-label="세이브 슬롯 ' + n + ' 데이터 삭제">🗑️ 삭제</button>';
+  }
+  h += '</div>';
+  return h;
+}
+function saveSectionHtml(){
+  var h = '<div class="set-saves">';
+  h += '<div class="set-sec-title">💾 세이브 슬롯<small>탭해서 전환 · 현재 슬롯은 자동 저장</small></div>';
+  h += '<div class="slot-grid">' + saveSlotCardHtml(1) + saveSlotCardHtml(2) + saveSlotCardHtml(3) + '</div>';
+  h += '<div class="set-sec-title">📦 세이브 코드 백업<small>다른 기기로 옮기거나 되돌릴 때</small></div>';
+  h += '<div class="save-backup-row">'
+    + '<button class="btn small" type="button" data-act="exportSave">📤 코드 내보내기</button>'
+    + '<button class="btn small" type="button" data-act="importSaveAsk">📥 코드 불러오기</button>'
+    + '</div>';
+  if (_saveUi.exportCode){
+    h += '<div class="save-code-wrap">';
+    h += '<textarea class="save-code-box" id="saveCodeBox" readonly rows="3" data-act="selectSaveCode" aria-label="내보낸 세이브 코드">' + escHtmlText(_saveUi.exportCode) + '</textarea>';
+    h += '<div class="save-code-foot"><span>' + escHtmlText(_saveUi.exportMsg || '아래 코드를 복사해 보관하세요') + '</span>'
+       + '<button class="btn small gold" type="button" data-act="copySaveCode">복사</button></div>';
+    h += '</div>';
+  }
+  if (_saveUi.importOpen){
+    h += '<div class="save-import-wrap">';
+    h += '<textarea class="save-code-box" id="saveImportBox" rows="3" placeholder="CA1:... 세이브 코드를 여기에 붙여넣으세요" aria-label="불러올 세이브 코드">' + escHtmlText(_saveUi.importText || '') + '</textarea>';
+    if (_saveUi.importMsg) h += '<div class="save-msg' + (_saveUi.importErr ? ' err' : '') + '">' + escHtmlText(_saveUi.importMsg) + '</div>';
+    h += '<div class="save-code-foot"><span>현재 슬롯에 덮어씁니다</span>'
+       + '<button class="btn small" type="button" data-act="importSaveCancel">취소</button>'
+       + '<button class="btn small gold" type="button" data-act="importSaveGo">불러오기</button></div>';
+    h += '</div>';
+  }
+  h += '</div>';
+  return h;
+}
+
+/* ============================================================================
+   v12 — 강화 연타 경량 패치 (innerHTML 통째 재생성 제거)
+   · 레벨업 · 유물 · 궁극기 · 특성 강화는 구조가 바뀌지 않으므로, 해당 카드의
+     숫자·비용·버튼 disabled/텍스트만 국소 갱신한다. 카드 자체와 <img> 노드는 재파괴하지 않는다.
+   · 구조가 바뀌는 경우(상한 MAX 도달 · 첫 레벨업으로 레벨 초기화 버튼 등장 · 승급 · 편성 · 탭 전환)만
+     호출부(handleAct)가 markPanelDirty() 로 전체 렌더를 다시 그린다.
+   ============================================================================ */
+var _v12PatchStats = { relic:0, ult:0, talent:0, heroSlot:0, heroModal:0, fullFallback:0 };
+
+function isLiveDom(el){ return !!(el && typeof el.getElementsByTagName === 'function'); }
+function setNodeText(el, txt){ if (el && el.textContent !== txt) el.textContent = txt; }
+function setNodeHtml(el, html){ if (el && el.innerHTML !== html) el.innerHTML = html; }
+
+/* 버튼 하나의 data-cost · data-step · locked · <b>/<span>/<small> 텍스트만 갱신 */
+function patchCostBtn(el, st){
+  if (!el || !st) return;
+  if (st.cost != null){
+    var cs = String(st.cost);
+    if (el.getAttribute('data-cost') !== cs) el.setAttribute('data-cost', cs);
+  }
+  if (st.step != null){
+    var ss = String(st.step);
+    if (el.getAttribute('data-step') !== ss) el.setAttribute('data-step', ss);
+  }
+  if (st.locked){
+    if (el.getAttribute('data-locked') !== '1') el.setAttribute('data-locked', '1');
+    if (el.disabled !== true) el.disabled = true;
+  } else if (el.getAttribute('data-locked') === '1'){
+    if (typeof el.removeAttribute === 'function') el.removeAttribute('data-locked');
+    if (el.disabled !== false) el.disabled = false;
+  }
+  if (st.text != null && el.childNodes && el.childNodes.length){
+    for (var ci = 0; ci < el.childNodes.length; ci++){
+      var tn = el.childNodes[ci];
+      if (tn && tn.nodeType === 3 && /\S/.test(tn.textContent)){
+        if (tn.textContent !== st.text) tn.textContent = st.text;
+        break;
+      }
+    }
+  }
+  if (st.b != null && typeof el.querySelector === 'function'){
+    var bEl = el.querySelector('b');
+    if (bEl && bEl.textContent !== st.b) bEl.textContent = st.b;
+  }
+  if (st.span != null && typeof el.querySelector === 'function'){
+    var sEl = el.querySelector('span.cost') || el.querySelector('span') || el.querySelector('small');
+    if (sEl && sEl.textContent !== st.span) sEl.textContent = st.span;
+  }
+}
+
+/* ---------- 유물 탭 ---------- */
+function patchRelicCard(id){
+  var r = RELIC_BY_ID[id]; if (!r) return false;
+  if (!document.querySelector('[data-relic-card="' + id + '"]')) return false;
+  var lv = relicLv(id), inf = !isFinite(r.maxLv), maxed = lv >= r.maxLv;
+  var n10 = Math.min(10, r.maxLv - lv);
+  var c1 = maxed ? 0 : relicCost(id);
+  var c10 = maxed ? 0 : relicCostTotal(id, n10);
+  var aStep = maxed ? 0 : adaptiveUnitStep('relic', id);
+  var aCost = maxed ? 0 : relicCostTotal(id, Math.min(aStep, r.maxLv - lv));
+  setNodeText(document.getElementById('rlLv-' + id), inf ? ('Lv ' + lv + ' / ∞') : ('Lv ' + lv + '/' + r.maxLv));
+  setNodeText(document.getElementById('rlVal-' + id), relicValueText(id));
+  setNodeText(document.getElementById('rlNx-' + id), maxed ? '최대치 달성' : ('→ ' + relicNextText(id)));
+  patchCostBtn(document.getElementById('rlB1-' + id), { cost: c1, locked: maxed, span: maxed ? 'MAX' : fmt(c1) + 'G' });
+  patchCostBtn(document.getElementById('rlB10-' + id), { cost: c10, locked: maxed, b: 'x' + (maxed ? 10 : n10), span: maxed ? 'MAX' : fmt(c10) + 'G' });
+  patchCostBtn(document.getElementById('rlBA-' + id), { cost: aCost, step: aStep, locked: (maxed || aStep < 1), b: 'x' + aStep, span: maxed ? 'MAX' : (aStep > 0 ? fmt(aCost) + 'G' : '골드 부족') });
+  patchCostBtn(document.getElementById('rlBM-' + id), { cost: 0, locked: maxed, b: 'MAX', span: maxed ? 'MAX' : (inf ? '골드 한도' : '전부') });
+  _v12PatchStats.relic++;
+  return true;
+}
+function patchRelicsPanel(){
+  var ok = true;
+  for (var i = 0; i < RELICS.length; i++) ok = patchRelicCard(RELICS[i].id) && ok;
+  if (ok && typeof refreshAffordability === 'function') refreshAffordability();
+  return ok;
+}
+
+/* ---------- 파티 탭 (출전 3인 슬롯 · 스펙 바 · 용병 목록 Lv) ---------- */
+function patchPartySlot(role, id){
+  var hero = HERO_BY_ID[id], o = hero && S.heroes.owned[id];
+  if (!hero || !o) return false;
+  if (!document.querySelector('[data-slot-id="' + id + '"]')) return false;
+  var maxed = o.lv >= LV_MAX;
+  var c1 = maxed ? 0 : lvCost(id), c10 = maxed ? 0 : lvCostTotal(id, 10);
+  var kA = maxed ? 0 : lvAffordableCount(id);
+  var aStep = maxed ? 0 : adaptiveUnitStep('hero', id);
+  var aCost = maxed ? 0 : lvCostTotal(id, aStep);
+  setNodeHtml(document.getElementById('psMeta-' + id), partySlotMetaHtml(o));
+  setNodeText(document.getElementById('psAtk-' + id), fmt(heroAtkBase(id) * atkMul()));
+  setNodeText(document.getElementById('psHp-' + id), fmt(heroHpBase(id) * hpMul()));
+  patchCostBtn(document.getElementById('psB1-' + id), { cost: c1, locked: maxed, span: maxed ? 'MAX' : fmt(c1) + 'G' });
+  patchCostBtn(document.getElementById('psB10-' + id), { cost: c10, locked: maxed, span: maxed ? 'MAX' : fmt(c10) + 'G' });
+  patchCostBtn(document.getElementById('psBA-' + id), { cost: aCost, step: aStep, locked: (maxed || aStep < 1), text: '+' + aStep, span: maxed ? 'MAX' : (aStep > 0 ? fmt(aCost) + 'G' : '골드 부족') });
+  patchCostBtn(document.getElementById('psBM-' + id), { cost: 0, locked: maxed, span: maxed ? 'MAX' : (kA > 0 ? ('+' + kA) : '0') });
+  _v12PatchStats.heroSlot++;
+  return true;
+}
+function patchPartyPanels(){
+  var ok = true;
+  for (var i = 0; i < ROLE_ORDER.length; i++){
+    var role = ROLE_ORDER[i], id = S.heroes.party[role];
+    ok = patchPartySlot(role, id) && ok;
+  }
+  if (ok){
+    setNodeText(document.getElementById('pspecAtk'), fmt(partyAtkSum()));
+    setNodeText(document.getElementById('pspecHp'), fmt(partyHpSum()));
+    setNodeText(document.getElementById('partyPowerCnt'), '전투력 ' + fmt(combatPower()));
+    if (typeof refreshAffordability === 'function') refreshAffordability();
+  }
+  return ok;
+}
+function patchHeroRoster(id){
+  var o = S.heroes.owned[id]; if (!o) return;
+  setNodeText(document.getElementById('hcLv-' + id), 'Lv ' + o.lv);
+}
+
+/* ---------- 스킬 탭 (파티 궁극기 3종) ---------- */
+function patchUltCard(id){
+  var u = ULT_BY_ID[id]; if (!u) return false;
+  var card = document.querySelector('[data-ult-id="' + id + '"]');
+  if (!card) return false;
+  var lv = S.ults[id] || 1;
+  var cd = u.cd * ultCdMul(), cost = ultCost(id);
+  var maxLv = ultMaxLv(id), maxed = lv >= maxLv;
+  var n10 = Math.min(10, maxLv - lv);
+  var c10 = maxed ? 0 : ultCostTotal(id, n10);
+  var aStep = maxed ? 0 : adaptiveUnitStep('ult', id);
+  var aCost = maxed ? 0 : ultCostTotal(id, aStep);
+  var valueLine = (id === 'heal') ? ('체력 ' + pctText(u.healPct + (u.healPer || 0) * (lv - 1)) + ' 회복')
+                                  : ('위력 ' + Math.round((u.dmg + u.dmgPer * (lv - 1)) * 100) + '%');
+  setNodeText(document.getElementById('ultLv-' + id), 'Lv ' + lv + (isFinite(maxLv) ? '/' + maxLv : ''));
+  setNodeText(document.getElementById('ultVal-' + id), '쿨 ' + cd.toFixed(1) + '초 · ' + valueLine);
+  patchCostBtn(document.getElementById('ultB1-' + id), { cost: (maxed ? 0 : cost), locked: maxed, span: maxed ? 'MAX' : fmt(cost) + 'G' });
+  patchCostBtn(document.getElementById('ultB10-' + id), { cost: c10, locked: maxed, span: maxed ? 'MAX' : fmt(c10) + 'G' });
+  patchCostBtn(document.getElementById('ultBA-' + id), { cost: aCost, step: aStep, locked: (maxed || aStep < 1), b: '+' + aStep, span: maxed ? 'MAX' : (aStep > 0 ? fmt(aCost) + 'G' : '골드 부족') });
+  patchCostBtn(document.getElementById('ultBM-' + id), { cost: (maxed ? 0 : cost), locked: maxed, span: maxed ? 'MAX' : '가능' });
+  toggleCls(card, 'maxed', maxed);
+  _v12PatchStats.ult++;
+  return true;
+}
+function patchUltsPanel(){
+  var ok = true;
+  for (var i = 0; i < ULTS.length; i++) ok = patchUltCard(ULTS[i].id) && ok;
+  if (ok && typeof refreshAffordability === 'function') refreshAffordability();
+  return ok;
+}
+
+/* ---------- 원정 → 특성·성물 탭 (원정 특성 5종) ---------- */
+function patchTalentRow(id){
+  var tl = TALENT_BY_ID[id]; if (!tl) return false;
+  var row = document.querySelector('[data-talent-row="' + id + '"]');
+  if (!row) return false;
+  var tlv = talentLv(id), tmax = talentMaxLv(id), tMaxed = tlv >= tmax;
+  var tcst = tMaxed ? 0 : talentCost(id);
+  setNodeText(document.getElementById('talLv-' + id), 'Lv ' + tlv + '/' + tmax);
+  var btn = document.getElementById('talBtn-' + id);
+  if (btn){
+    var lbl = tMaxed ? 'MAX' : '훈장 ' + tcst;
+    if (btn.textContent !== lbl) btn.textContent = lbl;
+    var cs = String(tcst);
+    if (btn.getAttribute('data-cost') !== cs) btn.setAttribute('data-cost', cs);
+    if (tMaxed){
+      if (btn.getAttribute('data-locked') !== '1') btn.setAttribute('data-locked', '1');
+      if (btn.disabled !== true) btn.disabled = true;
+    } else if (btn.getAttribute('data-locked') === '1'){
+      if (typeof btn.removeAttribute === 'function') btn.removeAttribute('data-locked');
+      if (btn.disabled !== false) btn.disabled = false;
+    }
+  }
+  toggleCls(row, 'maxed', tMaxed);
+  setNodeText(document.getElementById('talentHeadCnt'), canUseTalents() ? ('보유 훈장 ' + S.medals + '개') : '윤회 3회 해금');
+  if (typeof refreshAffordability === 'function') refreshAffordability();
+  _v12PatchStats.talent++;
+  return true;
+}

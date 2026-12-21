@@ -1,0 +1,1063 @@
+/* ===== 40-ui : DOM · HUD · 이펙트 · 토스트 · 모달 ===== */
+/* v12 발열 최적화 — HUD DOM dirty-check 캐시.
+   updateHud() 는 약 11Hz 로 돌면서 같은 자리(상단 HUD · HP바 · 쿨타임 등)를 계속 다시 쓴다.
+   마지막으로 쓴 값과 다를 때만 querySelector · DOM 쓰기를 한다. 전체 innerHTML 재렌더 시 resetDomCache(). */
+var _domTextCache = {};
+var _domWidthCache = {};
+var _domHiddenCache = {};
+/* v14 — [data-cost] 버튼 목록 캐시. 강화 연타마다 refreshAffordability 가 문서 전체를
+   querySelectorAll 하지 않고, 패널/모달이 다시 그려질 때만 목록을 새로 찾는다. */
+var _affordNodes = null;
+function resetAffordCache(){ _affordNodes = null; }
+function affordNodes(){
+  if (_affordNodes && _affordNodes.length){
+    var first = _affordNodes[0];
+    if (first && first.parentNode) return _affordNodes;   /* 아직 문서에 붙어 있는 노드면 캐시 재사용 */
+  }
+  _affordNodes = document.querySelectorAll ? document.querySelectorAll('[data-cost]') : [];
+  return _affordNodes;
+}
+function resetDomCache(){
+  _domTextCache = {}; _domWidthCache = {}; _domHiddenCache = {};
+  resetAffordCache();
+  if (typeof resetCountdownCache === 'function') resetCountdownCache();
+}
+function $(sel){ return document.querySelector(sel); }
+function setText(sel, txt){
+  if (_domTextCache[sel] === txt) return;
+  var el = $(sel); if (!el) return;
+  if (el.textContent !== txt) el.textContent = txt;
+  _domTextCache[sel] = txt;
+}
+function setWidth(sel, pctValue){
+  var v = Math.max(0, Math.min(100, pctValue)) + '%';
+  if (_domWidthCache[sel] === v) return;
+  var el = $(sel); if (!el) return;
+  if (el.style.width !== v) el.style.width = v;
+  _domWidthCache[sel] = v;
+}
+function setHidden(sel, on){
+  on = !!on;
+  if (_domHiddenCache[sel] === on) return;
+  var el = $(sel); if (!el) return;
+  if (el.hidden !== on) el.hidden = on;
+  _domHiddenCache[sel] = on;
+}
+function toggleCls(el, cls, on){
+  if (!el || !el.classList) return;
+  on = !!on;
+  if (typeof el.classList.contains === 'function' && el.classList.contains(cls) === on) return;
+  if (on) el.classList.add(cls); else el.classList.remove(cls);
+}
+
+/* ═══════════ v11 — 알림 룬 젬(.dot) 판정 헬퍼 ═══════════
+   · 파티 탭 : 성급·초월 승급 가능한 영웅이 있거나, 무료 모집 준비 / 보유 모집권 > 0 (단순 골드 레벨업은 제외)
+   · 원정 탭 : 보석 광산·황금 유적 입장 가능 || 최초 돌파(마일스톤) 보상 수령 가능 || 특성에 쓸 훈장(SP) > 0
+   · 원정→전투·던전 서브탭 + 보석 광산/황금 유적 카드 : 해당 던전 입장 가능 시
+   · 원정→특성·성물 서브탭 : 특성에 쓸 훈장(SP) > 0
+   · 상단 출석 버튼 : 오늘 출석 보상 미수령 시 */
+function partyDotReady(){
+  try {
+    if (S.tickets > 0) return true;
+    if (typeof freePullReady === 'function' && freePullReady()) return true;
+    var owned = (S.heroes && S.heroes.owned) || {};
+    for (var k in owned){
+      if (owned.hasOwnProperty(k) && typeof canStarUp === 'function' && canStarUp(k)) return true;
+    }
+  } catch (e) {}
+  return false;
+}
+/* 특성에 쓸 수 있는 훈장(SP) > 0 — 윤회 3회 해금 + 실제로 하나 이상 살 수 있을 때만 표시 */
+function talentDotReady(){
+  try {
+    if (typeof canUseTalents !== 'function' || !canUseTalents()) return false;
+    for (var i = 0; i < TALENTS.length; i++){
+      var t = TALENTS[i];
+      if (talentLv(t.id) >= talentMaxLv(t.id)) continue;
+      if (S.medals >= talentCost(t.id)) return true;
+    }
+  } catch (e) {}
+  return false;
+}
+/* 최초 돌파(마일스톤) 보상 수령 가능 — 아직 안 받은 돌파 보상이 남아 있을 때 */
+function mileDotReady(){
+  try {
+    var nx = (typeof nextMilestoneStage === 'function') ? nextMilestoneStage() : 0;
+    if (nx > 0 && S.maxStage >= nx && (S.mile || 0) < nx) return true;
+    if (typeof _pendingChapterReward !== 'undefined' && _pendingChapterReward) return true;
+  } catch (e) {}
+  return false;
+}
+function campTabDotReady(){
+  try {
+    return (typeof dungeonReady === 'function' && dungeonReady())
+      || (typeof gemMineReady === 'function' && gemMineReady())
+      || mileDotReady()
+      || talentDotReady();
+  } catch (e) { return false; }
+}
+
+/* ---- 토스트 ---- */
+var _toastTimer = null;
+function toast(msg){
+  var el = document.getElementById('toast');
+  if (!el) return;
+  el.textContent = String(msg);
+  el.classList.add('on');
+  try { clearTimeout(_toastTimer); } catch (e) {}
+  _toastTimer = setTimeout(function(){ el.classList.remove('on'); }, 2000);
+}
+
+/* ---- 모달 ---- */
+function resetModalScroll(){
+  var bg = document.getElementById('modalBg');
+  var body = document.getElementById('modalBody');
+  var card = (typeof document !== 'undefined' && document.querySelector) ? document.querySelector('#modalBg .modal') : null;
+  if (!card && bg && bg.querySelector) card = bg.querySelector('.modal');
+  if (card){ try { card.scrollTop = 0; } catch (e) {} }
+  if (body){
+    try { body.scrollTop = 0; } catch (e) {}
+    var hero = body.querySelector ? body.querySelector('.hero-modal') : null;
+    if (hero){ try { hero.scrollTop = 0; } catch (e) {} }
+  }
+}
+var _modalKind = '', _lastClosedKind = '';   /* 모달 종류(offline·attendance·intro 등) — 닫힌 뒤 후속 흐름 판단용 */
+function openModal(html, kind){
+  var body = document.getElementById('modalBody');
+  var bg = document.getElementById('modalBg');
+  if (!body || !bg) return;
+  body.innerHTML = html;
+  if (typeof resetAffordCache === 'function') resetAffordCache();   /* 모달 안 data-cost 버튼 새로 찾기 */
+  bg.hidden = false;
+  _modalKind = kind || '';
+  /* 모집 결과는 풀스크린 카드깡 오버레이(#modalBg.gacha-open)로 */
+  var card = (typeof document !== 'undefined' && document.querySelector) ? document.querySelector('#modalBg .modal') : null;
+  if (card && card.classList) toggleCls(card, 'pull-modal', _modalKind === 'pull');
+  if (bg.classList) toggleCls(bg, 'gacha-open', _modalKind === 'pull');
+  /* 모달은 항상 맨 위에서 열린다 — 이전 스크롤 위치(특히 iOS)가 남지 않도록 명시 */
+  resetModalScroll();
+  setTimeout(resetModalScroll, 0);
+}
+function closeModal(){
+  if (typeof pullAutoStop === 'function') pullAutoStop();
+  if (typeof clearPullFlipTimers === 'function') clearPullFlipTimers();
+  if (typeof resetAffordCache === 'function') resetAffordCache();
+  var body = document.getElementById('modalBody');
+  var bg = document.getElementById('modalBg');
+  var card = (typeof document !== 'undefined' && document.querySelector) ? document.querySelector('#modalBg .modal') : null;
+  if (card && card.classList) toggleCls(card, 'pull-modal', false);
+  if (bg && bg.classList) toggleCls(bg, 'gacha-open', false);
+  if (body) body.innerHTML = '';
+  if (bg) bg.hidden = true;
+  _lastClosedKind = _modalKind;
+  _modalKind = '';
+}
+function modalOpen(){
+  var bg = document.getElementById('modalBg');
+  return !!(bg && !bg.hidden);
+}
+
+/* ---- 📊 접이식 PIP 역할별 기여 미터 (아이폰 유튜브 PIP처럼 화살표 손잡이로 접고 펼친다) ----
+   탱커 = 받은 피해(탱킹 · DTPS) · 딜러 = 가한 피해(DPS) · 힐러 = 회복량(HPS).
+   각 행은 평균(메인 굵은 수치) + 실시간 최근 3초 창(서브 수치) 딱 2가지만 보여준다(누적 총량 표기 없음).
+   막대는 세 역할의 평균 수치 중 가장 큰 값을 100%로 둔 상대 크기. */
+var DPS_PIP_ROLES = ['tank', 'dealer', 'healer'];
+function dpsPipOpen(){
+  var pip = document.getElementById('dpsPip');
+  return !!(pip && pip.classList && pip.classList.contains('open'));
+}
+function setDpsPipOpen(on){
+  var pip = document.getElementById('dpsPip');
+  var box = document.getElementById('dpsPipBox');
+  var btn = document.getElementById('dpsPipToggle');
+  var arrow = document.getElementById('dpsPipArrow');
+  toggleCls(pip, 'open', !!on);
+  if (box) box.hidden = !on;
+  if (arrow) arrow.textContent = on ? '▶' : '◀';
+  if (btn && btn.setAttribute){
+    btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+    btn.setAttribute('aria-label', on ? '역할별 기여도 접기' : '역할별 기여도 열기');
+  }
+  if (on) renderDpsPip();
+  return !!on;
+}
+function toggleDpsPip(){
+  return setDpsPipOpen(!dpsPipOpen());
+}
+function renderDpsPip(){
+  if (typeof B === 'undefined' || !B || !B.meter) return;
+  var avg = {tank: 0, dealer: 0, healer: 0}, live = {tank: 0, dealer: 0, healer: 0};
+  for (var i = 0; i < DPS_PIP_ROLES.length; i++){
+    var role = DPS_PIP_ROLES[i];
+    avg[role] = meterAvgRate(role);
+    live[role] = meterLiveRate(role);
+  }
+  var maxV = Math.max(avg.tank, avg.dealer, avg.healer, 1);
+  function pctOf(v){ return Math.max(0, Math.min(100, Math.round((v / maxV) * 100))); }
+  /* 메인 굵은 수치 — 평균 DTPS / DPS / HPS */
+  setText('#dpsPipAvgTank', fmt(Math.round(avg.tank)));
+  setText('#dpsPipAvgDealer', fmt(Math.round(avg.dealer)));
+  setText('#dpsPipAvgHealer', fmt(Math.round(avg.healer)));
+  /* 서브 수치 — 실시간 최근 3초 창 DTPS / DPS / HPS */
+  setText('#dpsPipLiveTank', fmt(Math.round(live.tank)));
+  setText('#dpsPipLiveDealer', fmt(Math.round(live.dealer)));
+  setText('#dpsPipLiveHealer', fmt(Math.round(live.healer)));
+  setWidth('#dpsPipBarTank', pctOf(avg.tank));
+  setWidth('#dpsPipBarDealer', pctOf(avg.dealer));
+  setWidth('#dpsPipBarHealer', pctOf(avg.healer));
+}
+/* 아레나 탭(지휘 강타)과 PIP 버튼 클릭이 겹치지 않도록 — PIP 내부 노든지 판별 */
+function inDpsPip(node){
+  var n = node, guard = 0;
+  while (n && guard < 14){
+    if (n.id === 'dpsPip') return true;
+    if (n.getAttribute && n.getAttribute('data-act') === 'dpsPipToggle') return true;
+    n = n.parentNode; guard++;
+  }
+  return false;
+}
+/* 아레나 안쪽의 버튼 오버레이(교전 중 배너 등 data-act 컨트롤)인지 — 탭 강타 예외용 */
+function inArenaControl(node){
+  var n = node, guard = 0;
+  while (n && guard < 14){
+    if (n.id === 'stageLoopBanner') return true;
+    if (n.getAttribute && n.getAttribute('data-act')) return true;
+    n = n.parentNode; guard++;
+  }
+  return false;
+}
+
+/* ---- 이펙트 ---- */
+/* iOS WKWebView 메모리 보호 — 동시에 살아 있는 이펙트 DOM 상한.
+   FX_LIMIT(전체 절대 상한) + FX_TEXT_LIMIT(동시 데미지 숫자·타격 문구) + FX_PARTICLE_LIMIT(파티클·힐표시 종류별)
+   연타·오토 전투에서 DOM·레이어가 순간적으로 폭증하지 않도록 pushFx 한 곳에서 안전하게 막는다. */
+var FX_LIMIT = 90;
+var FX_TEXT_LIMIT = 16;
+var FX_PARTICLE_LIMIT = 16;
+var FX_TEXT_CLASSES = { 'dmg':1, 'fx-hitword':1 };
+var FX_PARTICLE_CLASSES = { 'fx-skillname':1 };
+/* 스킬 이펙트 토글 (S.fx, 기본 ON) — OFF 면 화려한 이펙트·화면 흔들림만 끄고 데미지 숫자·전투 모션은 유지 */
+function fxEnabled(){ return !S || S.fx !== false; }
+function fxLayer(){ return document.getElementById('fx'); }
+function countFx(){
+  var l = fxLayer(); if (!l) return 0;
+  return l.childNodes ? l.childNodes.length : 0;
+}
+function fxClassTokens(el){
+  var c = (el && el.className) ? String(el.className) : '';
+  c = c.replace(/^\s+|\s+$/g, '');
+  return c ? c.split(/\s+/) : [];
+}
+function isFxTextEl(el){
+  var t = fxClassTokens(el);
+  for (var i = 0; i < t.length; i++){ if (FX_TEXT_CLASSES[t[i]]) return true; }
+  return false;
+}
+function fxParticleFamily(el){
+  var t = fxClassTokens(el);
+  for (var i = 0; i < t.length; i++){ if (FX_PARTICLE_CLASSES[t[i]]) return t[i]; }
+  return '';
+}
+function pushFx(el, force){
+  var l = fxLayer(); if (!l) return null;
+  var list = l.childNodes || [];
+  if (list.length >= FX_LIMIT) return null;      /* 전체 절대 상한 — force 여부와 무관 */
+  if (isFxTextEl(el)){
+    var tc = 0;
+    for (var i = 0; i < list.length; i++){ if (isFxTextEl(list[i])) tc++; }
+    if (tc >= FX_TEXT_LIMIT) return null;        /* 동시 플로팅 텍스트 상한 */
+  } else {
+    var fam = fxParticleFamily(el);
+    if (fam){
+      var pc = 0;
+      for (var j = 0; j < list.length; j++){ if (fxParticleFamily(list[j]) === fam) pc++; }
+      if (pc >= FX_PARTICLE_LIMIT) return null;  /* 파티클 종류별 동시 상한 */
+    }
+  }
+  l.appendChild(el);
+  return el;
+}
+function fxText(text, cls, xPct, yPct, color){
+  var d = document.createElement('div');
+  d.className = 'dmg ' + (cls || '');
+  d.textContent = text;
+  d.style.left = xPct.toFixed(1) + '%';
+  d.style.top = yPct.toFixed(1) + '%';
+  if (color) d.style.color = color;
+  if (!pushFx(d)) return;
+  setTimeout(function(){ if (d.parentNode) d.parentNode.removeChild(d); }, 820);
+}
+/* 화면 왼쪽부터 힐러(후위) → 딜러(중위) → 탱커(전위) — 탱커가 적 바로 앞 */
+function unitPos(role){
+  if (role === 'healer') return {x: 12, y: 58};
+  if (role === 'dealer') return {x: 29, y: 60};
+  return {x: 46, y: 62};
+}
+function enemyPos(){ return {x: 78, y: 52}; }
+
+function fxDamage(amount, kind, o){
+  o = o || {};
+  var v = Math.max(1, Math.round(amount));
+  var txt = fmt(v);
+  if (kind === 'enemy'){
+    var p = enemyPos();
+    var cls = o.ult ? 'ult' : (o.tap ? 'tap' : (o.skill ? 'skill' : ''));
+    if (o.crit) cls += ' crit';
+    fxText(txt, cls, p.x + randBetween(-5, 5), p.y + randBetween(-8, 8), o.color);
+  } else if (kind === 'party'){
+    var up = unitPos(o.unit ? o.unit.role : 'tank');
+    fxText('-' + txt, 'party', up.x + randBetween(-4, 4), up.y + randBetween(-6, 2));
+  } else if (kind === 'heal'){
+    var hp = unitPos(o.unit ? o.unit.role : 'healer');
+    fxText('+' + txt, 'heal', hp.x + randBetween(-4, 4), hp.y + randBetween(-4, 4));
+  } else if (kind === 'gold'){
+    fxText('+' + txt + ' G', 'gold', enemyPos().x + randBetween(-4, 4), enemyPos().y - 14);
+  }
+}
+
+/* ===== 고유 스킬 · 원소 연계 이펙트 — 32-fxcanvas.js 텍스처 이펙트로 통합 (2026-12-21) =====
+   구버전 CSS 도형/SVG DOM 이펙트(fx-arc·fx-cross·fx-proj·fx-dome·fx-bolt·fx-nova·fx-hexcircle·fx-spike·
+   fx-pillar·fx-ring·fx-vortex·fx-drain·fx-stun·fx-buff·fx-spear·fx-crescent·fx-wing·fx-abyss-core… )는
+   전부 제거됐다. 텍스트/드롭/흔들림(fxDamage·fxSkillName·fxHitWord·fxElementPopup·fxRain·shakeArena)만
+   DOM 을 쓰고, 시각 연출은 32-fxcanvas.js 의 8종 VFX 텍스처(fire·ice·thunder·light·dark·slash·shield·heal)
+   기반 fxc* 연출이 전담한다. 아래 함수들은 옛 호출부(35-skills.js · 30-battle.js) 호환용 라우팅 래퍼다. */
+
+/* 기본 평타 참격은 fxcHeroStrike, 지휘 강타는 fxcTapStrike 가 캔버스에 그린다 */
+function fxSlash(crit){}
+function fxBurst(){}
+function fxShield(){}
+/* 치유 '+' 텍스트(숫자 레이어)만 남긴다 */
+function fxHeal(){
+  if (!fxEnabled()) return;
+  for (var i = 0; i < 3; i++){
+    var u = B.units[i];
+    if (!u || !u.alive) continue;
+    var p = unitPos(u.role);
+    fxText('+', 'heal', p.x + randBetween(-3, 3), p.y - 6);
+  }
+}
+function fxDrop(d, ms){ setTimeout(function(){ if (d.parentNode) d.parentNode.removeChild(d); }, ms); }
+function fxSkillName(u, name, color){
+  if (!fxEnabled()) return;
+  var p = unitPos(u.role);
+  var d = document.createElement('div');
+  d.className = 'fx-skillname';
+  d.textContent = name;
+  d.style.left = p.x.toFixed(1) + '%';
+  d.style.top = (p.y - 17).toFixed(1) + '%';
+  if (color) d.style.color = color;
+  if (!pushFx(d)) return;
+  fxDrop(d, 980);
+}
+/* 색 → 캔버스 속성 매핑 (모르는 색은 fallback 속성) */
+function fxElemOfColor(color, fallback){
+  if (typeof fxcElemByColor === 'function'){
+    var e = fxcElemByColor(color);
+    if (e) return e;
+  }
+  return fallback || 'light';
+}
+function fxSparkBurst(xPct, yPct, color, n, spread){
+  if (!fxEnabled()) return;
+  if (typeof fxcElemBurst === 'function') fxcElemBurst(fxElemOfColor(color, 'light'), null, 0.85 + 0.25 * (spread || 0.6));
+}
+/* 날카로운 베기 궤적 — v9 무기·스킬 성격별 라우팅:
+   claw→vfx_claw 할퀴기 · hammer→vfx_hammer 대지 충격파 · holy→vfx_holy_ray 빛기둥 · arrow→vfx_arrow 화살(착탄) · 기본→vfx_slash 교차 참격 */
+function fxSlashArc(color, idx, heavy, vfx){
+  if (!fxEnabled()) return;
+  var kind = vfx || '';
+  var useSlash = (typeof fxcSlashBurst === 'function');
+  if (kind === 'claw'){
+    if (typeof fxcClawBurst === 'function') fxcClawBurst(color || '#ff5b6e', {idx: idx || 0, heavy: !!heavy, delay: (idx || 0) * 0.04});
+    return;
+  }
+  if (kind === 'hammer'){
+    if (typeof fxcHammerBurst === 'function') fxcHammerBurst('enemy', color || '#ffb04a', {heavy: !!heavy, delay: (idx || 0) * 0.04});
+    return;
+  }
+  if (kind === 'holy'){
+    if (typeof fxcHolyBurst === 'function') fxcHolyBurst(color || '#ffe08e', {role: 'enemy', heavy: !!heavy, delay: 0.04});
+    if (typeof fxcElemBurst === 'function') fxcElemBurst('light', null, heavy ? 1.15 : 0.95, 0.04, !!heavy);
+    return;
+  }
+  if (kind === 'arrow'){
+    if (typeof fxcArrowBurst === 'function') fxcArrowBurst(color || '#ff9c40', {idx: idx || 0, heavy: !!heavy});
+    if (typeof fxcElemBurst === 'function') fxcElemBurst(fxElemOfColor(color, 'light'), null, heavy ? 1.1 : 0.85, 0.16, !!heavy);
+    return;
+  }
+  if (useSlash) fxcSlashBurst(color, {idx: idx || 0, heavy: !!heavy});
+}
+/* 아군 → 적 투사체 — fxcHeroCast 궤적 + 캔버스 속성 폭발로 통합 */
+function fxProjectile(kind, src, dst, ms, color){
+  if (!fxEnabled()) return null;
+  if (typeof fxcElemBurst === 'function') fxcElemBurst(fxElemOfColor(color, kind === 'fire' ? 'fire' : 'light'), null, 1.0);
+  return null;
+}
+/* 아군 반투명 방패 돔 — 캔버스 방패 텍스처(vfx_shield) */
+function fxShieldDome(xPct, yPct, color){
+  if (!fxEnabled()) return;
+  if (typeof fxcShieldBurst === 'function') fxcShieldBurst('tank', color || '#7fb8ff', 1.0);
+}
+/* 떠오르는 빛 입자 — 캔버스 성광 폭발로 통합 */
+function fxHealMotes(xPct, yPct, color, n){
+  if (!fxEnabled()) return;
+  if (typeof fxcElemBurst === 'function') fxcElemBurst('light', null, 0.9);
+}
+/* 번개 낙뢰 — 캔버스 천둥 텍스처 폭발 */
+function fxLightning(idx){
+  if (!fxEnabled()) return;
+  if (typeof fxcElemBurst === 'function') fxcElemBurst('thunder', null, 1.1, (idx || 0) * 0.05, false);
+}
+/* 화염 폭풍 — 캔버스 화염 폭발 + 착탄 링 */
+function fxFireStorm(){
+  if (!fxEnabled()) return;
+  if (typeof fxcElemBurst === 'function') fxcElemBurst('fire', null, 1.3, 0, true);
+}
+function fxNova(color){
+  if (!fxEnabled()) return;
+  if (typeof fxcElemBurst === 'function') fxcElemBurst(fxElemOfColor(color, 'light'), null, 1.25, 0, true);
+}
+function fxIceShards(){
+  if (!fxEnabled()) return;
+  if (typeof fxcElemBurst === 'function') fxcElemBurst('ice', null, 1.3, 0, true);
+}
+/* 떠오르는 힐 십자 — 캔버스 성광 연출로 통합 */
+function fxHealRise(xPct, yPct, color, n, big){
+  if (!fxEnabled()) return;
+  if (typeof fxcElemBurst === 'function') fxcElemBurst('light', null, big ? 1.0 : 0.8);
+}
+function fxHealPillar(role, color){
+  if (!fxEnabled()) return;
+  if (typeof fxcElemOnRole === 'function') fxcElemOnRole('light', role || 'healer', 1.0, 0, false);
+}
+function fxShieldRing(role, color){
+  if (!fxEnabled()) return;
+  var c = color || '#7fb8ff';
+  if (typeof fxcShieldBurst !== 'function') return;
+  if (role){ fxcShieldBurst(role, c, 1.0); }
+  else { for (var i = 0; i < ROLE_ORDER.length; i++) fxcShieldBurst(ROLE_ORDER[i], c, 0.9); }
+}
+function fxDrain(role, color){
+  if (!fxEnabled()) return;
+  if (typeof fxcDrainFx === 'function') fxcDrainFx(role, color || '#ff5b6e');
+  else if (typeof fxcElemBurst === 'function') fxcElemBurst('dark', null, 1.15);
+}
+function fxStun(){
+  if (!fxEnabled()) return;
+  if (typeof fxcElemBurst === 'function') fxcElemBurst('thunder', null, 1.0);
+}
+function fxBuff(color){
+  if (!fxEnabled()) return;
+  if (typeof fxcElemOnRole !== 'function') return;
+  for (var i = 0; i < 3; i++){
+    var u = B.units[i];
+    if (!u || !u.alive) continue;
+    fxcElemOnRole(fxElemOfColor(color, 'light'), u.role, 0.75, i * 0.05, false);
+  }
+}
+
+/* ===== 등급별 스킬 이펙트 · 원소 연계 · 신화 기믹 (텍스트 + 캔버스 라우팅) ===== */
+function fxElementPopup(text, color, cls){
+  var p = enemyPos();
+  if (fxEnabled()) fxHitWord(text, p.x, p.y - 15, color || '#ffb054', cls || '');
+  else fxText(text, 'popup', p.x, p.y - 10, color || '#ffb054');
+}
+function fxElementBurst(kind){
+  if (!fxEnabled()) return;
+  if (typeof fxcElemBurst === 'function') fxcElemBurst(kind === 'ice' ? 'ice' : 'fire', null, 1.2, 0, true);
+}
+/* 등급별 이펙트 스케일 — g0·g1 기본 / g2 2겹 / g3 콤보 / g4 최상위 (전부 캔버스 텍스처) */
+function fxGradeLayer(h, sk, col, role){
+  if (!fxEnabled() || !h) return;
+  var p = enemyPos();
+  var elem = fxElemOfColor(col, 'light');
+  if (h.grade === 2){
+    if (typeof fxcElemBurst === 'function') fxcElemBurst(elem, null, 0.95, 0, false);
+  } else if (h.grade === 3){
+    if (h.id === 't4' || h.id === 'd3') fxChainStorm(col);
+    else if (h.id === 'd4' || h.id === 'd8') fxSpearBarrage(col);
+    else fxMoonWave(col);
+    var word3 = (h.id === 't4' || h.id === 'd3') ? '연쇄 낙뢰!' : ((h.id === 'd4' || h.id === 'd8') ? '창 폭격!' : '달빛 파동!');
+    fxHitWord(word3, p.x - 2, p.y - 16, col || '#ffe08e', 'grade3');
+  } else if (h.grade === 4){
+    if (typeof fxcElemBurst === 'function') fxcElemBurst(elem, null, 1.4, 0, true);
+    if (typeof fxcElemBurst === 'function') fxcElemBurst('light', null, 1.0, 0.06, false);
+    /* v9 신화 전용 레이어 — 성광(t5·t8)은 천상의 빛기둥, 혈검·공허(d5·d9)는 3줄기 할퀴기 */
+    if (h.id === 't5' || h.id === 't8'){
+      if (typeof fxcHolyBurst === 'function') fxcHolyBurst('#ffe08e', {role: 'enemy', scale: 1.25, heavy: true, delay: 0.05});
+    } else if (h.id === 'd5' || h.id === 'd9'){
+      if (typeof fxcClawBurst === 'function'){
+        fxcClawBurst('#ff5b6e', {idx: 0, heavy: true, scale: 1.25, delay: 0.05});
+        fxcClawBurst('#ff5b6e', {idx: 1, heavy: true, scale: 1.08, delay: 0.12});
+      }
+    }
+    var word4 = h.id === 't5' ? '성광 방벽!' : (h.id === 't8' ? '광휘 심판!' : (h.id === 'd5' ? '혈검 폭풍!' : (h.id === 'd9' ? '공허의 손아귀!' : '천상의 빛기둥!')));
+    fxHitWord(word4, p.x - 2, p.y - 17, col || '#ffe08e', 'mythic');
+  }
+}
+function fxChainStorm(col){
+  if (!fxEnabled()) return;
+  if (typeof fxcElemBurst !== 'function') return;
+  for (var i = 0; i < 3; i++) fxcElemBurst('thunder', null, 1.1, i * 0.06, false);
+}
+function fxSpearBarrage(col){
+  if (!fxEnabled()) return;
+  if (typeof fxcSlashBurst === 'function') fxcSlashBurst(col || '#ffd76a', {heavy: false, elem: fxElemOfColor(col, 'light')});
+  if (typeof fxcElemBurst === 'function') fxcElemBurst(fxElemOfColor(col, 'light'), null, 1.15, 0, true);
+}
+function fxMoonWave(col){
+  if (!fxEnabled()) return;
+  if (typeof fxcElemBurst === 'function') fxcElemBurst(fxElemOfColor(col, 'ice'), null, 1.1, 0, false);
+  if (typeof fxcSlashBurst === 'function') fxcSlashBurst(col || '#bfe1ff', {idx: 1, elem: fxElemOfColor(col, 'ice')});
+}
+/* t5 성기사 오르텐 — 파티 전체 성광 방벽 (캔버스 방패+성광) */
+function fxHolyBarrier(){
+  if (!fxEnabled()) return;
+  for (var hb = 0; hb < ROLE_ORDER.length; hb++){
+    if (typeof fxcElemOnRole === 'function') fxcElemOnRole('light', ROLE_ORDER[hb], 0.7, hb * 0.05, false);
+    if (typeof fxcShieldBurst === 'function') fxcShieldBurst(ROLE_ORDER[hb], '#ffe08e', 0.85);
+  }
+}
+function fxReflectBurst(){
+  if (!fxEnabled()) return;
+  if (typeof fxcElemBurst === 'function') fxcElemBurst('light', null, 0.85);
+}
+/* t8 광휘의 탈린 — 빛의 날개 심판 (캔버스 성광 폭발 + 참격 + v9 천상의 빛기둥) */
+function fxLightWing(source){
+  if (!fxEnabled()) return;
+  if (typeof fxcElemBurst === 'function') fxcElemBurst('light', null, 1.1, 0, true);
+  if (typeof fxcSlashBurst === 'function') fxcSlashBurst('#ffe08e', {idx: 0, heavy: true, role: 'tank'});
+  if (typeof fxcHolyBurst === 'function') fxcHolyBurst('#ffe08e', {role: 'enemy', scale: 1.15, heavy: true, delay: 0.04});
+}
+/* d5 암혈검사 카인 — 붉은 혈검 폭풍 (v9: 3줄기 혈검 할퀴기 vfx_claw + 심연 폭발) */
+function fxBloodStorm(){
+  if (!fxEnabled()) return;
+  if (typeof fxcElemBurst === 'function') fxcElemBurst('dark', null, 1.35, 0, true);
+  if (typeof fxcClawBurst === 'function'){
+    for (var i = 0; i < 3; i++) fxcClawBurst('#ff5b6e', {idx: i, heavy: true, scale: 1.18 - i * 0.06, delay: i * 0.06});
+  }
+  if (typeof fxcSlashBurst === 'function') fxcSlashBurst('#ff5b6e', {idx: 2, heavy: true, elem: 'dark'});
+}
+/* d9 심연술사 녹스 — 공허 저주 스택 표시 → 심연 대폭발 */
+function fxVoidCurse(stack){
+  var p = enemyPos();
+  fxText('공허 저주 ' + stack + '/' + ELEM.voidCurseMax, 'popup curse', p.x, p.y + 14, '#c9a8ff');
+  if (!fxEnabled()) return;
+  if (typeof fxcElemBurst === 'function') fxcElemBurst('dark', null, 0.75);
+}
+function fxAbyssExplosion(){
+  if (!fxEnabled()) return;
+  if (typeof fxcElemBurst === 'function') fxcElemBurst('dark', null, 1.7, 0, true);
+  if (typeof fxcElemBurst === 'function') fxcElemBurst('dark', null, 1.1, 0.08, false);
+  var p = enemyPos();
+  fxHitWord('심연 대폭발!', p.x - 2, p.y - 18, '#c9a8ff', 'mythic');
+  shakeArena('soft');
+}
+/* h5 빛의 대현자 솔렘 — 천상의 빛기둥 (성광 룬 + v9 vfx_holy_ray 수직 빛기둥) */
+function fxCelestialPillar(role, color){
+  if (!fxEnabled()) return;
+  if (typeof fxcElemOnRole === 'function') fxcElemOnRole('light', role || 'healer', 1.15, 0, true);
+  if (typeof fxcHolyBurst === 'function') fxcHolyBurst(color || '#ffe08e', {role: role || 'healer', scale: 1.05, delay: 0});
+}
+/* ===== 궁극기 전용 이펙트 ===== */
+function fxHitWord(text, xPct, yPct, color, cls){
+  if (!fxEnabled()) return;
+  var d = document.createElement('div');
+  d.className = 'fx-hitword' + (cls ? ' ' + cls : '');
+  d.textContent = text;
+  d.style.left = xPct.toFixed(1) + '%';
+  d.style.top = yPct.toFixed(1) + '%';
+  if (color) d.style.color = color;
+  if (!pushFx(d, true)) return;
+  fxDrop(d, 900);
+}
+/* ===== 구버전 DOM/SVG 궁극기 이펙트 — 정리 완료(2026-12-21) =====
+   유성 낙하 운석 SVG(fx-meteor/fx-crater) · 방패 돌진 방패 SVG(fx-ult-shield/fx-ult-vwave) ·
+   전체 치유 성광 마법진 SVG(fx-ult-circle) · 깃털(fx-feather) 은 제거됐다.
+   궁극기 3종의 시각 연출은 32-fxcanvas.js 의 고퀄 텍스처 캔버스 이펙트(fxcUltFx)가 전담하며,
+   화면 흔들림(shakeArena)은 castUlt(30-battle.js)에서 그대로 유지한다.
+   아래 래퍼는 옛 호출부 호환용 안전한 빈 함수(아무 DOM 도 만들지 않는다). */
+function fxUltMeteor(){}
+function fxUltShield(){}
+function fxUltHeal(){}
+/* 던전 클리어 — 보석/골드가 우르르 쏟아지는 연출 */
+function fxRain(kind, killed){
+  var color = kind === 'gold' ? '#f2c14e' : '#5ee1e8';
+  var glyph = kind === 'gold' ? '●' : '◆';
+  var n = killed ? 30 : 14;
+  for (var i = 0; i < n; i++){
+    var d = document.createElement('div');
+    d.className = 'fx-rain ' + kind;
+    d.textContent = glyph;
+    d.style.left = randBetween(6, 94).toFixed(1) + '%';
+    d.style.top = '-4%';
+    d.style.setProperty('--d', (i * 0.045).toFixed(2) + 's');
+    d.style.setProperty('--dur', randBetween(0.8, 1.3).toFixed(2) + 's');
+    d.style.color = color;
+    if (!pushFx(d, true)) break;
+    setTimeout(function(el){ return function(){ if (el.parentNode) el.parentNode.removeChild(el); }; }(d), 1700);
+  }
+}
+function shakeRemove(a){
+  if (!a || !a.classList) return;
+  a.classList.remove('shake'); a.classList.remove('soft'); a.classList.remove('hard');
+}
+function shakeArena(power){
+  if (!fxEnabled()) return;
+  var a = document.getElementById('arena');
+  if (!a) return;
+  shakeRemove(a);
+  /* 리플로우 없이 애니메이션 재시작 */
+  void a.offsetWidth;
+  a.classList.add('shake');
+  if (power === 'soft' || power === 'hard') a.classList.add(power);
+  setTimeout(function(){ shakeRemove(a); }, power === 'hard' ? 300 : 240);
+}
+function flashUnit(role, cls){
+  var map = {tank: 'unitTank', dealer: 'unitDealer', healer: 'unitHealer'};
+  var el = document.getElementById(map[role] || 'unitTank');
+  if (!el || !el.classList) return;
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+  var ms = cls === 'cast' ? 560 : (cls === 'healed' ? 480 : 240);
+  setTimeout(function(){ el.classList.remove(cls); }, ms);
+}
+/* 적 피격(붉은 플래시) · 적 공격(전진) · 쓰러짐 연출 */
+function flashEnemy(cls){
+  var el = document.getElementById('enemyBox');
+  if (!el || !el.classList) return;
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+  var ms = cls === 'dying' ? 280 : (cls === 'atk' ? 230 : 210);
+  setTimeout(function(){ el.classList.remove(cls); }, ms);
+}
+
+/* ---- 아레나 렌더 ---- */
+/* 스테이지 구간(10스테이지 챕터, 6종 순환)에 따라 아레나 배경 전환 */
+var _arenaBgIdx = 0;
+function arenaBgIdx(stage){
+  var s = Math.max(1, Math.floor(stage || 1));
+  return Math.floor((s - 1) / 10) % 6 + 1;   /* bandOf(stage) + 1 과 동일 */
+}
+function renderArenaBg(force){
+  var el = document.getElementById('arena');
+  if (!el || !el.style) return;
+  var idx = arenaBgIdx(S ? S.stage : 1);
+  if (!force && _arenaBgIdx === idx) return;
+  var swapped = _arenaBgIdx !== 0 && _arenaBgIdx !== idx;
+  _arenaBgIdx = idx;
+  var bg = "url('assets/arena_bg_" + idx + ".jpg')";
+  if (el.style.setProperty) el.style.setProperty('--arena-bg', bg);
+  else el.style.backgroundImage = bg;
+  if (swapped && el.classList){
+    el.classList.remove('bg-swap');
+    void el.offsetWidth;
+    el.classList.add('bg-swap');
+    setTimeout(function(){ if (el.classList) el.classList.remove('bg-swap'); }, 520);
+  }
+}
+function renderEnemy(force){
+  renderArenaBg();
+  var wrap = document.getElementById('enemyWrap');
+  var box = document.getElementById('enemyBox');
+  var nm = document.getElementById('enemyName');
+  var arena = document.getElementById('arena');
+  var info, sig, isFinal = false;
+  if (B.dungeon){
+    var dg = DUNGEONS[B.dungeon.kind];
+    info = {kind:'dungeon', name:dg.target, art:dg.art, boss:true};
+    sig = 'dg|' + B.dungeon.kind + '|' + B.dungeon.tier;
+    toggleCls(arena, 'dg-gem', B.dungeon.kind === 'gem');
+    toggleCls(arena, 'dg-gold', B.dungeon.kind === 'gold');
+  } else {
+    info = stageEnemyInfo(B.stage);
+    sig = B.stage + '|' + info.artId + '|' + info.kind;
+    isFinal = isFinalBossStage(B.stage);
+    toggleCls(arena, 'dg-gem', false);
+    toggleCls(arena, 'dg-gold', false);
+  }
+  var cyc = cycleOf(B.stage);
+  /* 제2 순환 이상: 아레나 배경 테두리에 은은한 붉은 혈월 오라 */
+  toggleCls(arena, 'bloodmoon', !B.dungeon && cyc >= 2);
+  var bossLike = info.kind === 'boss' || info.kind === 'mid' || info.kind === 'dungeon';
+  toggleCls(wrap, 'boss', bossLike && info.kind !== 'mid');
+  toggleCls(wrap, 'mid', info.kind === 'mid');
+  toggleCls(wrap, 'elite', info.kind === 'elite');
+  toggleCls(wrap, 'dungeon', info.kind === 'dungeon');
+  toggleCls(wrap, 'final-boss', isFinal && !B.dungeon);
+  if (force || B.artistSig !== sig){
+    B.artistSig = sig;
+    if (box) box.innerHTML = '<img class="enemy-img' + (bossLike ? ' boss-img' : '') + '" src="' + info.art + '" alt="" draggable="false" decoding="async">';
+    if (nm){
+      var nmTxt = info.name + (info.kind === 'elite' ? ' · 정예' : (info.kind === 'normal' ? '  Lv' + B.stage : ''));
+      /* 제2 순환 이상: 적 이름 앞에 [순환 II] · [순환 III] … */
+      if (!B.dungeon && cyc >= 2) nmTxt = '[순환 ' + romanOf(cyc) + '] ' + nmTxt;
+      nm.textContent = nmTxt;
+    }
+    if (box && box.classList){
+      box.classList.remove('spawn');
+      if (!bossLike){
+        void box.offsetWidth;
+        box.classList.add('spawn');
+        setTimeout(function(){ box.classList.remove('spawn'); }, 320);
+      }
+    }
+  }
+  refreshEnrageUi();
+}
+
+/* 보스 광폭화 UI — 적 슬롯 .enraged 맥동 + 「💢 광폭화」 배지 */
+function refreshEnrageUi(){
+  var active = !!(B && B.enraged === true && !B.dungeon && (B.kind === 'mid' || B.kind === 'boss') && B.hp > 0);
+  toggleCls(document.getElementById('enemyWrap'), 'enraged', active);
+  var badge = document.getElementById('enrageBadge');
+  if (badge && badge.hidden !== !active) badge.hidden = !active;
+}
+function fxEnrage(){
+  var p = enemyPos();
+  if (fxEnabled()){
+    fxHitWord('💢 광폭화!', p.x, p.y - 15, '#ff6b7a', 'enrage');
+    if (typeof fxcElemBurst === 'function') fxcElemBurst('fire', null, 1.0, 0, true);
+  } else {
+    fxText('💢 광폭화!', 'enrage', p.x, p.y - 10, '#ff6b7a');
+  }
+}
+
+function renderPartyArt(){
+  for (var i = 0; i < ROLE_ORDER.length; i++){
+    var role = ROLE_ORDER[i];
+    var id = S.heroes.party[role];
+    var hero = HERO_BY_ID[id];
+    var art = document.getElementById('art' + cap(role));
+    if (art) art.innerHTML = heroArt(hero);
+    var nm = document.getElementById('name' + cap(role));
+    if (nm) nm.textContent = hero ? hero.name : '-';
+    var unit = document.getElementById('unit' + cap(role));
+    if (unit && unit.style && hero) unit.style.setProperty('--hero-c', GRADE_COLOR[hero.grade]);
+    if (unit && unit.classList && hero){
+      for (var g = 0; g < 5; g++) unit.classList.remove('hg' + g);
+      unit.classList.add('hg' + hero.grade);          /* 영웅 등급 이상(hg2~4): 아우라 + 시전 모션 */
+    }
+  }
+  B.artistSig = '';
+}
+function cap(s){ return s.charAt(0).toUpperCase() + s.slice(1); }
+
+/* ---- HUD ---- */
+var _panelDirty = true;
+function markPanelDirty(){ _panelDirty = true; }
+
+/* ===== v12 — 실시간 카운트다운 (무료 모집 · 보석 광산 · 황금 유적) =====
+   updateHud() 에서 매번 호출되지만 마지막으로 쓴 값과 다를 때만 DOM 을 건드린다.
+   · 카운트다운 숫자는 1초에 한 번만 갱신 (hhmmss 값이 바뀌는 순간)
+   · 00:00 도달 순간 버튼 disabled 해제 · cyan 강조 · 입장 가능 문구 · 던전 카드 ◆has-dot 전환
+   · 탭/서브탭 ◆ 마크는 updateHud 의 기존 판정(partyDotReady · campTabDotReady)이 매 틱 반영 */
+var _cdCache = { freeTxt:'', freeReady:null, gemTxt:'', gemReady:null, gemDis:null, gemProg:-1, goldTxt:'', goldReady:null, goldDis:null, goldProg:-1 };
+var _cdSentinel = true;
+function resetCountdownCache(){
+  _cdCache = { freeTxt:'', freeReady:null, gemTxt:'', gemReady:null, gemDis:null, gemProg:-1, goldTxt:'', goldReady:null, goldDis:null, goldProg:-1 };
+  _cdSentinel = true;
+}
+function _cdSetText(el, txt){
+  if (el && el.textContent !== txt) el.textContent = txt;
+}
+/* 카운트다운 표시 — 남은 시간을 올림 초로 보여줘서 "0:00" 은 실제로 입장 가능한 순간에만 나온다 */
+function cdClock(ms){
+  ms = Math.max(0, ms || 0);
+  return hhmmss(Math.ceil(ms / 1000) * 1000);
+}
+/* 던전 카드 상태 (보석 광산 'gem' / 황금 유적 'gold') — 초기 렌더와 실시간 패치가 같은 계산을 공유 */
+function dungeonCardState(kind){
+  var inDungeon = !!(typeof B !== 'undefined' && B && B.dungeon);
+  var ready = kind === 'gem' ? gemMineReady() : dungeonReady();
+  var cd = kind === 'gem' ? GEM_MINE_CD : DUNGEON_CD;
+  var at = kind === 'gem' ? ((S && S.gemMineAt) || 0) : ((S && S.dungeonAt) || 0);
+  var left = ready ? 0 : Math.max(0, cd - (nowMs() - at));
+  return {
+    ready: ready, inDungeon: inDungeon, left: left,
+    txt: inDungeon ? '전투 중' : (ready ? '전투 입장' : '입장까지 ' + cdClock(left)),
+    disabled: !(ready && !inDungeon),
+    prog: ready ? 100 : Math.max(0, Math.min(100, Math.round((1 - left / cd) * 100)))
+  };
+}
+function updateCountdowns(){
+  if (!S) return;
+  /* 1) 파티 탭 — 무료 모집 */
+  var freeReady = (typeof freePullReady === 'function') ? freePullReady() : false;
+  var freeTxt = freeReady ? '지금 가능' : cdClock(freePullLeft());
+  if (_cdSentinel || _cdCache.freeTxt !== freeTxt){
+    _cdCache.freeTxt = freeTxt;
+    _cdSetText(document.getElementById('freePullTxt'), freeTxt);
+  }
+  if (_cdSentinel || _cdCache.freeReady !== freeReady){
+    _cdCache.freeReady = freeReady;
+    var fBtn = document.getElementById('freePullBtn');
+    if (fBtn){
+      if (fBtn.disabled !== !freeReady) fBtn.disabled = !freeReady;
+      toggleCls(fBtn, 'cyan', freeReady);
+      if (fBtn.setAttribute){
+        var fAria = freeReady ? '무료 모집 — 지금 가능' : '무료 모집';
+        if (!fBtn.getAttribute || fBtn.getAttribute('aria-label') !== fAria) fBtn.setAttribute('aria-label', fAria);
+      }
+    }
+  }
+  /* 2) 원정 → 전투·던전 — 보석 광산 / 황금 유적 */
+  for (var ci = 0; ci < 2; ci++){
+    var k = ci === 0 ? 'gem' : 'gold';
+    var st = dungeonCardState(k);
+    var tKey = k + 'Txt', rKey = k + 'Ready', dKey = k + 'Dis', pKey = k + 'Prog';
+    var btn = document.getElementById(k === 'gem' ? 'dgBtnGem' : 'dgBtnGold');
+    if (_cdSentinel || _cdCache[tKey] !== st.txt){
+      _cdCache[tKey] = st.txt;
+      _cdSetText(btn, st.txt);
+    }
+    if (_cdSentinel || _cdCache[rKey] !== st.ready || _cdCache[dKey] !== st.disabled){
+      _cdCache[rKey] = st.ready; _cdCache[dKey] = st.disabled;
+      if (btn && btn.disabled !== st.disabled) btn.disabled = st.disabled;
+      toggleCls(document.getElementById(k === 'gem' ? 'dgCardGem' : 'dgCardGold'), 'has-dot', st.ready);
+    }
+    if (_cdSentinel || _cdCache[pKey] !== st.prog){
+      _cdCache[pKey] = st.prog;
+      var bar = document.getElementById(k === 'gem' ? 'dgProgGem' : 'dgProgGold');
+      if (bar && bar.style){
+        var w = st.prog + '%';
+        if (bar.style.width !== w) bar.style.width = w;
+      }
+    }
+    if (typeof adSyncDungeonButton === 'function') adSyncDungeonButton(k, st);   /* 🎬 광고 즉시입장 버튼 표시 동기화 */
+  }
+  _cdSentinel = false;
+}
+
+function updateHud(){
+  if (!S) return;
+  setText('#stageVal', String(S.stage));
+  var cyc = cycleOf(S.stage);
+  /* 제2 순환 이상: 상단 헤더에 제2 순환 뱃지 */
+  setHidden('#cycleBadge', cyc < 2);
+  if (cyc >= 2) setText('#cycleBadge', '제' + cyc + ' 순환');
+  var finalStage = !B.dungeon && isFinalBossStage(S.stage);
+  setHidden('#stageBossTag', !isBossStage(S.stage) || finalStage);
+  setText('#goldVal', fmt(S.gold));
+  setText('#gemVal', fmt(S.gems));
+  setText('#soulVal', fmt(soulTotal()));
+  setText('#ticketVal', fmt(S.tickets));
+  /* 상단 HUD 구역 헤더 — 제N 구역 · 지역명 (던전 전투 중에는 원정 표기) */
+  if (B.dungeon){
+    var zdg = DUNGEONS[B.dungeon.kind];
+    setText('#zoneNo', '원정');
+    setText('#zoneName', zdg.name + ' Tier ' + B.dungeon.tier);
+  } else {
+    var zband = bandOf(S.stage);
+    setText('#zoneNo', '제' + (zband + 1) + ' 구역');
+    setText('#zoneName', REGIONS[zband]);
+  }
+
+  /* 교전 중 배너 — 아레나 안쪽 상단(#stageLoopBanner) 고정 오버레이. 뜨고 사라져도 화면 높이가 변하지 않는다
+     보스 교전 중에는 '보스 포기'(data-act=bossAbandon) 로 활성화된다. */
+  var st = bossButtonState();
+  var btn = document.getElementById('bossBtn');
+  if (btn){
+    btn.hidden = (st.mode === 'hidden' || st.mode === 'dungeon');
+    if (btn.textContent !== st.label) btn.textContent = st.label;
+    toggleCls(btn, 'retry', st.mode === 'retry' || st.mode === 'advance');
+    toggleCls(btn, 'busy', false);
+    toggleCls(btn, 'abandon', st.mode === 'fighting');
+    var bAct = st.mode === 'fighting' ? 'bossAbandon' : 'bossChallenge';
+    if (btn.getAttribute && btn.getAttribute('data-act') !== bAct) btn.setAttribute('data-act', bAct);
+    var bAria = st.mode === 'fighting' ? '보스전 포기하고 일반 사냥으로 복귀' : st.label;
+    if (btn.setAttribute && (!btn.getAttribute || btn.getAttribute('aria-label') !== bAria)) btn.setAttribute('aria-label', bAria);
+    setHidden('#stageLoopBanner', btn.hidden);
+  }
+  /* 📅 출석 버튼 — 오늘 아직 안 받았으면 붉은 알림 점(.dot) */
+  var attBtn = document.getElementById('attendanceBtn');
+  if (attBtn){
+    var attPend = (typeof attendancePendingToday === 'function') ? attendancePendingToday() : false;
+    toggleCls(attBtn, 'pending', attPend);
+    var attAria = attPend ? '7일 출석체크 — 오늘 보상 받기' : '7일 출석체크';
+    if (attBtn.setAttribute && (!attBtn.getAttribute || attBtn.getAttribute('aria-label') !== attAria)) attBtn.setAttribute('aria-label', attAria);
+  }
+
+  /* 아레나 정보 */
+  var info;
+  if (B.dungeon){
+    var dg = DUNGEONS[B.dungeon.kind];
+    info = dg.name + ' Tier ' + B.dungeon.tier + ' · ' + dg.target;
+  } else {
+    var region = REGIONS[bandOf(S.stage)];
+    var kindTag = isChapterBoss(S.stage) ? ' · 챕터 대보스' : (isMidBoss(S.stage) ? ' · 중간보스' : (isEliteStage(S.stage) ? ' · 정예 구역' : ' · 다음 보스 ' + nextBossStage(S.stage)));
+    info = region + kindTag;
+  }
+  /* 60의 배수 최종 보스: 일반 보스 태그 대신 붉은 오라 배지 */
+  var finalNow = !B.dungeon && isFinalBossStage(S.stage);
+  setHidden('#arenaInfo', finalNow);
+  var fb = document.getElementById('finalBossBadge');
+  if (fb){
+    fb.hidden = !finalNow;
+    if (finalNow){
+      var fbTxt = '🔥 제' + cyc + '순환 최종 보스 · 심연의 마왕';
+      if (fb.textContent !== fbTxt) fb.textContent = fbTxt;
+    }
+  }
+  if (!finalNow) setText('#arenaInfo', info);
+  renderArenaBg();
+  var timerEl = document.getElementById('bossTimer');
+  toggleCls(timerEl, 'dg', !!B.dungeon);
+  setHidden('#bossTimer', !(B.boss && B.hp > 0 && B.wipeT <= 0));
+  if (B.boss && B.hp > 0) setText('#bossTimerTxt', Math.max(0, B.bossTimer).toFixed(1) + 's');
+  refreshEnrageUi();
+
+  /* 적 HP */
+  var ep = B.maxHp > 0 ? (B.hp / B.maxHp) * 100 : 0;
+  setWidth('#enemyHpFill', ep);
+  setText('#enemyHpText', fmt(Math.max(0, B.hp)) + ' / ' + fmt(B.maxHp));
+
+  /* 아군 HP · 고유 스킬 쿨타임 바 */
+  for (var i = 0; i < B.units.length; i++){
+    var u = B.units[i];
+    var p = u.maxHp > 0 ? (u.hp / u.maxHp) * 100 : 0;
+    setWidth('#hp-' + u.role, p);
+    var el = document.getElementById('unit' + cap(u.role));
+    toggleCls(el, 'dead', !u.alive);
+    var hero = HERO_BY_ID[u.id];
+    var sk = hero && hero.skill;
+    if (sk){
+      /* 성급 진화(Lv.1~4)로 줄어든 실제 쿨타임 기준으로 게이지 계산 */
+      var skCd = (typeof skillCdOf === 'function') ? skillCdOf(u.id, sk) : sk.cd;
+      var prog = clamp(1 - (u.skAt || 0) / skCd, 0, 1) * 100;
+      setWidth('#sk-' + u.role, prog);
+      toggleCls(document.getElementById('skb-' + u.role), 'ready', prog >= 85);
+      toggleCls(document.getElementById('skb-' + u.role), 'casting', (u.skAt || 0) > skCd - 0.4 && (u.skAt || 0) <= skCd);
+    }
+  }
+
+  /* 재정비 표시 */
+  var wp = document.getElementById('wipeNote');
+  if (wp){
+    wp.hidden = B.wipeT <= 0;
+    if (B.wipeT > 0) wp.textContent = '재정비 ' + Math.ceil(B.wipeT) + '초';
+  }
+
+  /* 궁극기 칩 */
+  for (var j = 0; j < ULTS.length; j++){
+    var ult = ULTS[j];
+    var chip = document.getElementById('ult-' + ult.id);
+    var cooling = B.cd[ult.id] > 0;
+    toggleCls(chip, 'cooling', cooling);
+    toggleCls(chip, 'ready', !cooling);
+    setText('#cd_' + ult.id, cooling ? Math.ceil(B.cd[ult.id]) : '');
+  }
+  setText('#autoMiniTxt', S.autoSkill ? 'ON' : 'OFF');
+  toggleCls(document.getElementById('autoMini'), 'on', S.autoSkill);
+  /* v11 알림 룬 젬(.dot) — 하단 탭(파티·원정) · 원정 서브탭(전투·던전 / 특성·성물) · 던전 카드 */
+  var campDot = (typeof campTabDotReady === 'function') ? campTabDotReady() :
+    ((typeof dungeonReady === 'function' && dungeonReady())
+      || (typeof gemMineReady === 'function' && gemMineReady()));
+  toggleCls(document.getElementById('tabCamp'), 'has-dot', !!campDot);
+  toggleCls(document.getElementById('tabParty'), 'has-dot', (typeof partyDotReady === 'function') ? !!partyDotReady() : false);
+  /* ⚔ 원정 → 전투 · 던전 서브탭 + 각 던전 카드(보석 광산 / 황금 유적) — 해당 던전 입장 가능 시 */
+  var campSubDot = (typeof dungeonReady === 'function' && dungeonReady())
+    || (typeof gemMineReady === 'function' && gemMineReady());
+  toggleCls(document.getElementById('campSubTabMain'), 'has-dot', !!campSubDot);
+  var gemCard = document.getElementById('dgCardGem');
+  if (gemCard) toggleCls(gemCard, 'has-dot', (typeof gemMineReady === 'function') && gemMineReady());
+  var goldCard = document.getElementById('dgCardGold');
+  if (goldCard) toggleCls(goldCard, 'has-dot', (typeof dungeonReady === 'function') && dungeonReady());
+  /* 🏺 원정 → 특성 · 성물 서브탭 — 특성에 쓸 훈장(SP) > 0 */
+  toggleCls(document.getElementById('campSubTabRelic'), 'has-dot', (typeof talentDotReady === 'function') ? !!talentDotReady() : false);
+  /* 📅 상단 출석 버튼(.pending)은 바로 위 출석 블록에서 attendancePendingToday() 로 갱신된다 */
+
+  /* 📊 접이식 PIP 딜미터기 — 펼쳐져 볼 때만 렌더 (접힌 기본 상태에서는 11Hz 로 헛일하지 않는다).
+     펼침(setDpsPipOpen)은 열 때 renderDpsPip 을 직접 호출한다. */
+  if (typeof dpsPipOpen === 'function' ? dpsPipOpen() : true) renderDpsPip();
+
+  /* 원정 → 전투·던전 탭의 '보스 원정' 카드 버튼도 같은 상태로 갱신 (패널을 다시 그리지 않아도 반영) */
+  var campBoss = document.getElementById('campBossBtn');
+  if (campBoss){
+    var cLabel = st.mode === 'fighting' ? '보스 포기' : (st.mode === 'dungeon' ? '던전 전투 중…' : (st.mode === 'retry' ? '보스 재도전' : (st.mode === 'advance' ? (S.stage + 1) + ' 스테이지 도전' : '자동 진행 중')));
+    if (campBoss.textContent !== cLabel) campBoss.textContent = cLabel;
+    toggleCls(campBoss, 'boss-abandon', st.mode === 'fighting');
+    var cAct = st.mode === 'fighting' ? 'bossAbandon' : 'bossChallenge';
+    if (campBoss.getAttribute && campBoss.getAttribute('data-act') !== cAct) campBoss.setAttribute('data-act', cAct);
+    var cDis = (st.mode === 'hidden' || st.mode === 'dungeon');
+    if (campBoss.disabled !== cDis) campBoss.disabled = cDis;
+  }
+
+
+  /* BGM 토글 버튼 상태 (⚙️ 설정 모달 안) */
+  if (typeof bgmSyncBtn === 'function') bgmSyncBtn();
+  else {
+    var bgmBtn = document.getElementById('bgmBtn');
+    if (bgmBtn){
+      var bgmOn = S.bgm !== false;
+      toggleCls(bgmBtn, 'on', bgmOn);
+      toggleCls(bgmBtn, 'off', !bgmOn);
+      bgmBtn.setAttribute('aria-label', bgmOn ? '배경음악 끄기' : '배경음악 켜기');
+    }
+  }
+
+  if (_panelDirty){ _panelDirty = false; renderPanel(); }
+  /* v12 — 현재 보이는 모든 카운트다운(무료 모집 · 보석 광산 · 황금 유적) 실시간 갱신.
+     내부 dirty-check 로 텍스트는 1초에 한 번, 상태 전환(00:00 → 입장 가능) 시에만 버튼/◆ 마크를 바꿔준다. */
+  if (typeof updateCountdowns === 'function') updateCountdowns();
+  _affordT -= 0.08;
+  if (_affordT <= 0){ _affordT = 0.4; refreshAffordability(); }
+}
+
+var _affordT = 0.4;
+
+/* ---- 값이 바뀌어도 innerHTML을 다시 그리지 않고 구매 버튼만 갱신 ---- */
+function refreshAffordability(){
+  var nodes = affordNodes();
+  if (!nodes || !nodes.length) return;
+  for (var i = 0; i < nodes.length; i++){
+    var el = nodes[i];
+    if (el.getAttribute('data-locked')) continue;   /* MAX · 잠금 버튼은 잠금 상태를 유지 */
+    var raw = el.getAttribute('data-cost');
+    var c = parseInt(raw, 10);
+    if (raw === null || !isFinite(c)) continue;
+    var kind = el.getAttribute('data-cost-kind') || 'gold';
+    var have = kind === 'gem' ? S.gems : (kind === 'medal' ? S.medals : (kind === 'free' ? 1 : S.gold));
+    var can = have >= c;
+    if (el.disabled !== !can) el.disabled = !can;
+  }
+}
+
+/* ---- 메인 루프 ---- */
+var _lastTs = 0, _acc = 0, _hudAcc = 0, _running = false;
+function loop(ts){
+  if (!_running) return;
+  if (!_lastTs) _lastTs = ts;
+  var dt = (ts - _lastTs) / 1000;
+  _lastTs = ts;
+  if (!isFinite(dt) || dt < 0) dt = 0;
+  dt = Math.min(0.3, dt);
+  /* 타이틀 화면 · 새 챕터 스토리 팝업 · 윤회 진입 카드가 열려 있으면 전투를 멈추고 닫은 뒤 재개한다 */
+  if ((typeof titleOpen === 'function' && titleOpen()) || (typeof chapterOpen === 'function' && chapterOpen()) || (typeof cycleOpen === 'function' && cycleOpen())){
+    _acc = 0;
+    _hudAcc += dt;
+    if (_hudAcc >= 0.09){ _hudAcc = 0; updateHud(); }
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(loop);
+    return;
+  }
+  _acc += dt;
+  var guard = 0;
+  while (_acc >= 0.1 && guard < 24){
+    stepBattle(0.1);
+    _acc -= 0.1;
+    guard++;
+  }
+  if (guard >= 24) _acc = 0;
+  _hudAcc += dt;
+  if (_hudAcc >= 0.09){ _hudAcc = 0; updateHud(); }
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(loop);
+}
+function startLoop(){
+  if (_running) return;
+  _running = true;
+  _lastTs = 0; _acc = 0; _hudAcc = 0;
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(loop);
+}
+function stopLoop(){ _running = false; }

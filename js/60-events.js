@@ -1,0 +1,1945 @@
+/* ===== 60-events : 입력 처리 · 모달 흐름 · 이탈 저장 ===== */
+function nodeAct(node){
+  var n = node, guard = 0;
+  while (n && guard < 14){
+    if (n.getAttribute){
+      var a = n.getAttribute('data-act');
+      if (a) return n;
+    }
+    n = n.parentNode; guard++;
+  }
+  return null;
+}
+
+/* v14 — 강화·조작 액션은 handleAct 안에서 자기 효과음(upgrade/levelup/deny 등)을 이미 낸다.
+   예전에는 onDocClick 이 매 탭마다 'click' 을 먼저 내고 액션 소리까지 겹쳐서
+   한 번 누를 때 <audio> 재생 요청이 2배(연타 시 1초 30~40회)로 폭주했다. */
+function actHasOwnSfx(act){
+  return act === 'levelUp' || act === 'relic' || act === 'ultUp' || act === 'talent' || act === 'starUp'
+      || act === 'deploy' || act === 'cast' || act === 'claimAttendance' || act === 'sfxToggle'
+      || act === 'saveSlot' || act === 'deleteSlotGo' || act === 'importSaveGo';
+}
+
+function onDocClick(e){
+  var t = e.target;
+  var node = nodeAct(t);
+  if (!node) return;
+  var act = node.getAttribute('data-act');
+  if (!actHasOwnSfx(act) && typeof sfxPlay === 'function') sfxPlay('click');
+  handleAct(act, node);
+}
+
+/* ---- 영웅 상세 모달 (출전 슬롯 · 용병 목록 카드 공통 / 미보유는 도감 상세) ---- */
+var _heroModalId = null;
+function showHeroModal(id){
+  var hero = HERO_BY_ID[id];
+  if (!hero) return;
+  _heroModalId = id;
+  openModal(heroModalHtml(hero));
+  if (typeof refreshAffordability === 'function') refreshAffordability();
+}
+function refreshHeroModal(forceFull){
+  if (!_heroModalId || !modalOpen()) return;
+  var body = document.getElementById('modalBody');
+  if (!body || body.innerHTML.indexOf('hero-modal') < 0) return;
+  var hero = HERO_BY_ID[_heroModalId];
+  if (!hero) return;
+  /* v12 — 레벨업 연타 시 모달 전체(일러스트 <img> 포함)를 재생성하지 않고 숫자·버튼만 패치한다.
+     구조가 바뀌는 경우(forceFull: 첫 레벨업 초기화 버튼 등장 · 상한 도달 · 승급 · 편성 · 초기화)만 전체 재렌더.
+     브라우저 실 DOM 이 아니면(테스트 shim 등) patchHeroModal 이 false 를 돌려주어 전체 렌더로 폴백한다. */
+  if (!forceFull && typeof patchHeroModal === 'function' && patchHeroModal()) return;
+  openModal(heroModalHtml(hero));
+  if (typeof refreshAffordability === 'function') refreshAffordability();
+}
+/* 히어로 상세 모달 경량 패치 — hmLv · hmAtk · hmHp 스팬과 강화 버튼 4개의 비용/잠금만 갱신 (일러스트 <img> 유지) */
+function patchHeroModal(){
+  if (!_heroModalId || !modalOpen()) return false;
+  var body = document.getElementById('modalBody');
+  if (!isLiveDom(body)) return false;              /* 테스트 shim 등 비실제 DOM → 전체 렌더 폴백 */
+  if (!body.innerHTML || body.innerHTML.indexOf('hero-modal') < 0) return false;
+  var id = _heroModalId, hero = HERO_BY_ID[id], o = hero && S.heroes.owned[id];
+  if (!hero || !o) return false;
+  var lvEl = document.getElementById('hmLv-' + id);
+  if (!lvEl) return false;
+  var maxed = o.lv >= LV_MAX;
+  setNodeHtml(lvEl, 'Lv <b>' + o.lv + '</b>');
+  setNodeHtml(document.getElementById('hmAtk-' + id), '공격력 <b>' + fmt(heroAtkBase(id) * atkMul()) + '</b>');
+  setNodeHtml(document.getElementById('hmHp-' + id), '체력 <b>' + fmt(heroHpBase(id) * hpMul()) + '</b>');
+  var c1 = maxed ? 0 : lvCost(id), c10 = maxed ? 0 : lvCostTotal(id, 10);
+  var aStepM = maxed ? 0 : adaptiveUnitStep('hero', id);
+  var aCostM = maxed ? 0 : lvCostTotal(id, aStepM);
+  patchCostBtn(document.getElementById('hmB1-' + id), { cost: c1, locked: maxed, span: maxed ? 'MAX' : fmt(c1) + 'G' });
+  patchCostBtn(document.getElementById('hmB10-' + id), { cost: c10, locked: maxed, span: maxed ? 'MAX' : fmt(c10) + 'G' });
+  patchCostBtn(document.getElementById('hmBA-' + id), { cost: aCostM, step: aStepM, locked: (maxed || aStepM < 1), text: 'Lv+' + aStepM + ' ', span: maxed ? 'MAX' : (aStepM > 0 ? fmt(aCostM) + 'G' : '골드 부족') });
+  patchCostBtn(document.getElementById('hmBM-' + id), { cost: 0, locked: maxed });
+  /* 이미 존재하는 레벨 초기화 버튼의 환급액만 갱신 (Lv 1→2 첫 레벨업은 forceFull 로 새로 그림) */
+  var rh = document.getElementById('hmReset-' + id);
+  if (rh && typeof rh.querySelector === 'function'){
+    var costEl = rh.querySelector('.cost');
+    var rtxt = '+' + fmt(heroRefundGold(id)) + 'G';
+    if (costEl && costEl.textContent !== rtxt) costEl.textContent = rtxt;
+  }
+  if (typeof refreshAffordability === 'function') refreshAffordability();
+  _v12PatchStats.heroModal++;
+  return true;
+}
+/* 강화 성공 직후 — 현재 탭 패널과 영웅 모달을 경량 패치. 구조에 변화가 있으면 전체 렌더 폴백 */
+function patchAfterHeroGrowth(id, structChanged){
+  if (activeTab === 'party'){
+    if (structChanged || !patchPartyPanels()){
+      _v12PatchStats.fullFallback++;
+      markPanelDirty();
+    }
+    patchHeroRoster(id);
+  }
+}
+
+function handleAct(act, node){
+  var id = node.getAttribute('data-id') || '';
+  var mode = node.getAttribute('data-mode') || '';
+  var kind = node.getAttribute('data-kind') || '';
+  switch (act){
+    case 'tab':
+      switchTab(node.getAttribute('data-tab') || id);
+      break;
+
+    case 'campSubTab':
+      setCampSubTab(node.getAttribute('data-sub') || '');
+      break;
+
+    case 'lore':
+      showLoreModal();
+      break;
+
+    case 'attendance':
+      showAttendanceModal();
+      break;
+
+    case 'dpsPipToggle':
+      toggleDpsPip();
+      break;
+
+    case 'pullSkip':
+      pullSkipFlips();
+      break;
+
+    case 'pullAuto':
+      togglePullAuto();
+      break;
+
+    case 'pullAutoCond':
+      setPullAutoCond(node.getAttribute('data-cond') || '');
+      break;
+
+    case 'pullAutoStart':
+      startPullAutoFromPanel('gem', 10);
+      break;
+
+    case 'pullAgain':
+      pullAgain();
+      break;
+
+    case 'claimAttendance': {
+      var ar = claimAttendance();
+      if (!ar.ok){
+        toast(ar.msg || '오늘은 이미 출석 보상을 받았습니다');
+        showAttendanceModal();
+        break;
+      }
+      if (typeof sfxPlay === 'function') sfxPlay(ar.legend ? (ar.legend.grade >= 4 ? 'gachaBig' : 'gachaGood') : 'upgrade');
+      markPanelDirty();
+      showAttendanceModal(ar);
+      updateHud();
+      /* 1일차(또는 보상 후) 기본 3인 · 보석 270+ 이면 10뽑 안내 토스트, 아니면 수령 요약 토스트 */
+      if (!tenPullGuideToastOnce()) toast('📅 ' + ar.day + '일차 출석 보상: ' + attendanceRewardText(ar));
+      break;
+    }
+
+    case 'titleStart':
+      titleEnter();
+      break;
+
+    case 'titleSlots':
+      showSettingsModal();
+      scrollToSaveSlots();
+      break;
+
+    case 'titleLoreGuide':
+      showTitleLoreGuideModal();
+      break;
+
+    case 'titleSettings':
+      showSettingsModal();
+      break;
+
+    case 'titleOpen':
+      closeModal();
+      showTitleScreen(false);
+      break;
+
+    case 'introReplay':
+      closeModal();
+      showIntroOverlay(true);
+      break;
+
+    case 'introClose':
+      closeIntroOverlay();
+      break;
+
+    case 'chapterClose':
+      closeChapterOverlay();
+      break;
+
+    case 'cycleClose':
+      closeCycleOverlay();
+      break;
+
+    case 'chapterReplay': {
+      var cn = parseInt(id, 10) || 1;
+      showChapterOverlay(cn, true);
+      break;
+    }
+
+    case 'guide':
+      showGuideModal();
+      break;
+
+    case 'settings':
+      showSettingsModal();
+      break;
+
+    case 'bgmToggle':
+      bgmToggle();
+      break;
+
+    case 'sfxToggle': {
+      S.sfx = !sfxOn();
+      if (typeof saveAudioPref === 'function') saveAudioPref(S.bgm !== false, S.sfx !== false);
+      saveGame('flag');
+      if (S.sfx && typeof sfxPlay === 'function') sfxPlay('select');
+      toast('효과음 ' + (S.sfx ? 'ON' : 'OFF'));
+      refreshSettingsModal();
+      markPanelDirty();
+      break;
+    }
+
+    case 'openHero': {
+      showHeroModal(id);
+      break;
+    }
+
+    case 'deploy': {
+      var d = deployHero(id);
+      toast(d.ok ? (HERO_BY_ID[id].name + ' 편성 완료') : d.msg);
+      renderPartyArt();
+      markPanelDirty();
+      if (d.ok){
+        if (typeof sfxPlay === 'function') sfxPlay('select');
+        refreshHeroModal(true);
+      } else if (typeof sfxPlay === 'function') sfxPlay('deny');
+      break;
+    }
+
+    case 'levelUp': {
+      var prevLv = heroLv(id);
+      var lv = doLevelUp(id, mode);
+      toast(lv.ok ? ('Lv ' + lv.lv + ' 달성 (+' + lv.n + ')') : lv.msg);
+      if (lv.ok){
+        if (typeof sfxPlay === 'function') sfxPlay('levelup');
+        var lvStruct = (prevLv <= 1 || lv.lv >= LV_MAX);   /* 첫 레벨업(초기화 버튼 등장) · 상한 MAX 도달만 전체 렌더 */
+        patchAfterHeroGrowth(id, lvStruct);
+        refreshHeroModal(lvStruct);
+      } else if (typeof sfxPlay === 'function') sfxPlay('deny');
+      break;
+    }
+
+    case 'starUp': {
+      var su = doStarUp(id);
+      toast(su.ok ? ('★' + su.star + ' 성급 승급!') : su.msg);
+      if (su.ok){
+        if (typeof sfxPlay === 'function') sfxPlay('upgrade');
+        markPanelDirty(); refreshHeroModal(true);
+      } else if (typeof sfxPlay === 'function') sfxPlay('deny');
+      break;
+    }
+
+    case 'resetHero': {
+      var rh = doResetHero(id);
+      toast(rh.ok ? (HERO_BY_ID[id].name + ' Lv ' + rh.before + ' → 1 · ' + fmt(rh.refund) + ' G 환급') : rh.msg);
+      if (rh.ok){ markPanelDirty(); refreshHeroModal(true); }
+      break;
+    }
+
+    case 'partyFilter':
+      partyRoleFilter = node.getAttribute('data-role') || 'all';
+      renderParty();
+      break;
+
+    case 'partyOwned':
+      partyOwnedOnly = !partyOwnedOnly;
+      renderParty();
+      break;
+
+    case 'pull': {
+      var cnt = parseInt(id, 10) || 1;
+      var res = pullHeroes(kind, cnt);
+      if (!res.ok){ toast(res.msg); break; }
+      showPullResult(res);
+      markPanelDirty();
+      break;
+    }
+
+    case 'freePull': {
+      var fr = doFreePull();
+      if (!fr.ok){ toast(fr.msg); break; }
+      showPullResult(fr);
+      markPanelDirty();
+      break;
+    }
+
+    case 'autoStar':
+      S.autoStar = !S.autoStar;
+      saveGame('flag');
+      toast('자동 승급 ' + (S.autoStar ? 'ON' : 'OFF'));
+      markPanelDirty();
+      break;
+
+    case 'autoSkill':
+      S.autoSkill = !S.autoSkill;
+      saveGame('flag');
+      toast('오토 스킬 ' + (S.autoSkill ? 'ON' : 'OFF'));
+      markPanelDirty();
+      break;
+
+    case 'fxToggle':
+      S.fx = !fxEnabled();
+      saveGame('flag');
+      toast('스킬 이펙트 ' + (S.fx ? 'ON' : 'OFF'));
+      refreshSettingsModal();
+      markPanelDirty();
+      break;
+
+    case 'cast': {
+      var c = castUlt(id, false);
+      if (!c.ok && c.msg) toast(c.msg);
+      break;
+    }
+
+    case 'ultUp': {
+      var uCnt = mode === 'max' ? 'max' : (mode === '10' ? 10 : (mode === 'adaptive' ? 'adaptive' : 1));
+      var uu = upUlt(id, uCnt);
+      toast(uu.ok ? (ULT_BY_ID[id].name + ' Lv ' + uu.lv + (uu.n > 1 ? ' (+' + uu.n + ')' : '')) : uu.msg);
+      if (uu.ok){
+        if (typeof sfxPlay === 'function') sfxPlay('upgrade');
+        /* v12 — 궁극기 연타: 카드 전체 재렌더 대신 해당 카드 숫자·비용·버튼만 패치 (상한 MAX 도달 시만 전체 렌더) */
+        if (uu.maxed) markPanelDirty();
+        else if (!(activeTab === 'skills' && patchUltsPanel())) markPanelDirty();
+      } else if (typeof sfxPlay === 'function') sfxPlay('deny');
+      break;
+    }
+
+    case 'relic': {
+      var rb = buyRelic(id, mode);
+      toast(rb.ok ? (RELIC_BY_ID[id].name + ' Lv ' + rb.lv + ' (+' + rb.n + ')') : rb.msg);
+      if (rb.ok){
+        if (typeof sfxPlay === 'function') sfxPlay('upgrade');
+        /* v12 — 유물 연타: innerHTML 통째 재생성 제거, 6개 카드 숫자·비용·버튼만 국소 패치 */
+        if (rb.maxed) markPanelDirty();
+        else if (!(activeTab === 'relics' && patchRelicsPanel())) markPanelDirty();
+      } else if (typeof sfxPlay === 'function') sfxPlay('deny');
+      break;
+    }
+
+    case 'bossChallenge': {
+      var bc = bossTapAction();
+      if (!bc.ok && bc.msg) toast(bc.msg);
+      markPanelDirty();
+      break;
+    }
+
+    case 'bossAbandon': {
+      /* 🚪 보스전 포기 — 교전 중인 보스를 버리고 직전 일반 사냥으로 복귀 */
+      var ba = abandonBoss();
+      if (!ba.ok && ba.msg) toast(ba.msg);
+      markPanelDirty();
+      break;
+    }
+
+    case 'adDungeon':            /* 🎬 광고 보고 던전 즉시 입장 */
+      if (typeof handleAdDungeon === 'function') handleAdDungeon(kind);
+      break;
+
+    case 'adOfflineDouble':      /* 🎬 광고 보고 오프라인 보상 2배 */
+      if (typeof handleAdOfflineDouble === 'function') handleAdOfflineDouble();
+      break;
+
+    case 'adBonusPull':          /* 🎬 광고 보고 보너스 고급 모집 1회 */
+      if (typeof handleAdBonusPull === 'function') handleAdBonusPull();
+      break;
+
+    case 'dungeon': {
+      var dg = startDungeon('gold');
+      if (dg.ok) toast('황금 유적 Tier ' + dg.tier + ' 전투 시작! 13초 안에 처치!');
+      else toast(dg.msg);
+      if (dg.ok) markPanelDirty();
+      break;
+    }
+
+    case 'gemMine': {
+      var gm = startDungeon('gem');
+      if (gm.ok) toast('보석 광산 Tier ' + gm.tier + ' 전투 시작! 13초 안에 처치!');
+      else toast(gm.msg);
+      if (gm.ok) markPanelDirty();
+      break;
+    }
+
+    case 'ticketPull': {
+      var tp = pullWithTicket();
+      if (!tp.ok){ toast(tp.msg); break; }
+      showPullResult(tp);
+      markPanelDirty();
+      break;
+    }
+
+    case 'soulUp': {
+      var su2 = useSoulShard(id);
+      var suHero = HERO_BY_ID[id];
+      toast(su2.ok ? (suHero.name + ' 중복 +1 (' + GRADE_NAME[suHero.grade] + ' 영혼 파편 ' + soulCount(suHero.grade) + ' 남음)') : su2.msg);
+      if (su2.ok){ markPanelDirty(); refreshHeroModal(true); }
+      break;
+    }
+
+    case 'talent': {
+      var tb = buyTalent(id);
+      toast(tb.ok ? (TALENT_BY_ID[id].name + ' Lv ' + tb.lv) : tb.msg);
+      if (tb.ok){
+        if (typeof sfxPlay === 'function') sfxPlay('upgrade');
+        /* v12 — 특성 연타: 특성 카드 5종 전체 재렌더 대신 해당 행만 패치 (상한 MAX 도달 시만 전체 렌더) */
+        if (tb.maxed) markPanelDirty();
+        else if (!(activeTab === 'camp' && campSubTab === 'relic' && patchTalentRow(id))) markPanelDirty();
+      } else if (typeof sfxPlay === 'function') sfxPlay('deny');
+      break;
+    }
+
+    case 'save':
+      saveGame('manual');
+      toast('저장되었습니다');
+      break;
+
+    case 'saveSlot': {
+      var sn = parseInt(id, 10);
+      var sw = switchSaveSlot(sn);
+      if (!sw.ok){
+        if (!sw.same) toast(sw.msg || '슬롯을 전환하지 못했습니다');
+        break;
+      }
+      if (typeof sfxPlay === 'function') sfxPlay('select');
+      toast(sw.msg);
+      refreshSettingsModal();
+      syncTitleAfterSlotChange(sw.fresh);
+      /* 인게임(타이틀 닫힘)에서 인트로 미시청 새 회차 슬롯으로 전환하면
+         모달을 닫고 오프닝 인트로를 바로 이어서 띄운다 */
+      if (!titleOpen() && typeof introEligible === 'function' && introEligible()){
+        closeModal();
+        if (!S.loaded) saveGame('new');
+        showIntroOverlay(false);
+        markPanelDirty();
+      }
+      break;
+    }
+
+    case 'deleteSlot':
+      showDeleteSlotModal(parseInt(id, 10));
+      break;
+
+    case 'deleteSlotCancel':
+      showSettingsModal();
+      break;
+
+    case 'deleteSlotGo': {
+      var dn = parseInt(id, 10);
+      var ds = deleteSaveSlot(dn);
+      if (!ds.ok){
+        toast(ds.msg || '슬롯을 삭제하지 못했습니다');
+        showSettingsModal();
+        break;
+      }
+      var wasTitle = titleOpen();
+      if (typeof sfxPlay === 'function') sfxPlay('select');
+      toast(ds.msg);
+      markPanelDirty();
+      if (wasTitle){
+        showSettingsModal();
+      } else {
+        /* 인게임에서 슬롯을 삭제하면 모달을 닫고 타이틀 화면으로 강제 이동 */
+        closeModal();
+        showTitleScreen(!!ds.freshReset);
+      }
+      syncTitleAfterSlotChange(!!ds.freshReset);
+      break;
+    }
+
+    case 'exportSave': {
+      var ex = exportSaveCode();
+      _saveUi.exportCode = ex.code || '';
+      _saveUi.importOpen = false;
+      _saveUi.importMsg = '';
+      _saveUi.importErr = false;
+      _saveUi.importText = '';
+      _saveUi.exportCopied = false;
+      var copied = copyTextClipboard(_saveUi.exportCode);
+      if (!copied) _saveUi.exportMsg = '아래 코드를 길게 눌러 복사하세요';
+      else if (!_saveUi.exportCopied) _saveUi.exportMsg = '복사 버튼을 누르거나 코드를 길게 눌러 복사하세요';
+      refreshSettingsModal();
+      toast('세이브 코드를 생성했습니다');
+      break;
+    }
+
+    case 'copySaveCode': {
+      if (!_saveUi.exportCode){ toast('먼저 코드를 내보내 주세요'); break; }
+      if (copyTextClipboard(_saveUi.exportCode)){
+        if (!_saveUi.exportCopied){
+          _saveUi.exportMsg = '복사 버튼을 누르거나 코드를 길게 눌러 복사하세요';
+          refreshSettingsModal();
+        }
+      } else {
+        var cbox = document.getElementById('saveCodeBox');
+        if (cbox && typeof cbox.focus === 'function'){ try { cbox.focus(); if (typeof cbox.select === 'function') cbox.select(); } catch (e) {} }
+        _saveUi.exportMsg = '아래 코드를 길게 눌러 복사하세요';
+        refreshSettingsModal();
+        toast('코드를 길게 눌러 전체 선택 후 복사하세요');
+      }
+      break;
+    }
+
+    case 'selectSaveCode': {
+      var sbox = document.getElementById('saveCodeBox');
+      if (sbox && typeof sbox.focus === 'function'){ try { sbox.focus(); if (typeof sbox.select === 'function') sbox.select(); } catch (e) {} }
+      break;
+    }
+
+    case 'importSaveAsk':
+      _saveUi.importOpen = true;
+      _saveUi.importText = '';
+      _saveUi.importMsg = '';
+      _saveUi.importErr = false;
+      _saveUi.exportCode = '';
+      _saveUi.exportMsg = '';
+      refreshSettingsModal();
+      break;
+
+    case 'importSaveCancel':
+      _saveUi.importOpen = false;
+      _saveUi.importText = '';
+      _saveUi.importMsg = '';
+      _saveUi.importErr = false;
+      refreshSettingsModal();
+      break;
+
+    case 'importSaveGo': {
+      var ibox = document.getElementById('saveImportBox');
+      var codeTxt = (ibox && typeof ibox.value === 'string') ? ibox.value : '';
+      _saveUi.importText = codeTxt;
+      var ir = importSaveCode(codeTxt);
+      if (!ir.ok){
+        _saveUi.importMsg = ir.msg || '세이브 코드를 불러오지 못했습니다';
+        _saveUi.importErr = true;
+        toast(_saveUi.importMsg);
+        refreshSettingsModal();
+        break;
+      }
+      _saveUi.importOpen = false;
+      _saveUi.importText = '';
+      _saveUi.importMsg = '';
+      _saveUi.importErr = false;
+      _saveUi.exportCode = '';
+      _saveUi.exportMsg = '';
+      if (typeof sfxPlay === 'function') sfxPlay('select');
+      closeModal();
+      toast('세이브 코드를 불러왔습니다');
+      syncTitleAfterSlotChange(false);
+      break;
+    }
+
+    case 'rebirthAsk':
+      showRebirthModal();
+      break;
+
+    case 'rebirthGo': {
+      var rr = doRebirth();
+      if (!rr.ok){ toast(rr.msg); break; }
+      renderPartyArt();
+      markPanelDirty();
+      toast(rr.relic ? ('윤회 · ' + rr.relic.relic.name + (rr.relic.isNew ? ' 획득!' : ' Lv ' + rr.relic.level + '!')) : ('윤회 · 훈장 +' + rr.medals));
+      showRebirthResultModal(rr);
+      break;
+    }
+
+    case 'resetAsk':
+      showResetModal();
+      break;
+
+    case 'resetGo':
+      hardReset();
+      syncTitleAfterSlotChange(true);
+      break;
+
+    case 'claimOffline':
+      if (_pendingOffline){
+        claimOffline(_pendingOffline);
+        toast('+' + fmt(_pendingOffline.gold) + ' G 수령');
+        _pendingOffline = null;
+      }
+      closeModal();
+      markPanelDirty();
+      /* 오프라인 보상 모달을 닫은 뒤 오늘 출석 모달을 이어서 띄운다 */
+      maybeOpenAttendanceModal();
+      break;
+
+    case 'closeModal':
+      _heroModalId = null;
+      closeModal();
+      markPanelDirty();
+      /* 첫 실행 안내 모달을 닫으면 이어서 오늘 출석 모달 */
+      if (_lastClosedKind === 'intro') maybeOpenAttendanceModal();
+      break;
+
+    default:
+      break;
+  }
+}
+
+/* ---- 모집 결과 — 🃏 풀스크린 다크 판타지 카드깡 오버레이 ----
+   · 화면 전체(#modalBg.gacha-open)를 쓰는 오버레이. 10연차는 3-4-3 진열, 1연차는 중앙에 크게(single).
+   · 뒷면 스포일러 없음: 뽑힌 등급과 무관하게 모든 카드가 같은 assets/card_back.png 뒷면(.gcard.back)으로 시작.
+     (등급 예고 테두리 빛 없음 — 10장 모두 같은 뒷면)
+   · 뒤집히는 순간: 전설(.flip-legend) 금빛 아우라 · 신화(.flip-mythic) 크림슨 심연 아우라
+     + 왕관 크레스트(.oc-crest) + sfxPlay('mythic') + 「신화 강림」 배너(#pullMythicBanner) 폭발.
+   · ⚡ 자동 연속 뽑기: 지금 뽑기 방식(보석/골드/모집권/무료)으로 다음 뽑기를 계속 회전하다가
+     ① 전설 이상(전설·신화) 획득 ② 재화/티켓 부족 ③ ⏸ 중지 또는 닫기 시 안전하게 정지 + 타이머 전부 정리.
+     버튼을 누르면 기존 화면(이전 회차)의 전설/신화 결과와 무관하게 즉시 다음 회차를 실행하고,
+     새 회차의 카드 공개가 끝난 시점에 전설 이상 여부를 판정한다.
+   · GPU 경량: transform · opacity · box-shadow 만 사용. */
+var PULL_FLIP_STEP_MS = 90;
+var PULL_FLIP_SINGLE_MS = 120;
+var PULL_AUTO_DELAY_MS = 1100;
+var _pullFlipSeq = 0;
+var _pullFlipTimers = [];
+var _pullFlipCards = [];
+var _pullFlipDone = true;
+var _pullState = null;        /* 마지막 뽑기 방식 {currency, count} — 다시 뽑기 · 자동 연속의 기반 */
+var _pullAuto = false;
+var _pullAutoTimer = null;
+/* 자동 연속 뽑기 중지 조건 — none: 제한 없이 · mythic: 신화 멈춤 · legend: 전설+ 멈춤(기본) */
+var PULL_AUTO_CONDS = ['none', 'mythic', 'legend'];
+var _pullAutoCond = 'legend';
+
+function cancelPullFlipTimers(){
+  _pullFlipSeq++;
+  for (var i = 0; i < _pullFlipTimers.length; i++){
+    try { clearTimeout(_pullFlipTimers[i]); } catch (e) {}
+  }
+  _pullFlipTimers = [];
+}
+function clearPullFlipTimers(){
+  cancelPullFlipTimers();
+  _pullFlipCards = [];
+  _pullFlipDone = true;
+}
+function pullAutoActive(){ return !!_pullAuto; }
+function cancelPullAutoTimer(){
+  if (_pullAutoTimer){
+    try { clearTimeout(_pullAutoTimer); } catch (e) {}
+    _pullAutoTimer = null;
+  }
+}
+/* 자동 연속 뽑기 정지 — 타이머 정리 + 버튼/라벨 원복. reason 이 있으면 토스트로 알린다 */
+function pullAutoStop(reason){
+  var was = _pullAuto;
+  _pullAuto = false;
+  cancelPullAutoTimer();
+  syncPullAutoUi();
+  if (was && reason && typeof toast === 'function') toast(reason);
+  return false;
+}
+function syncPullAutoUi(){
+  var lbl = document.getElementById('pullAutoLabel');
+  if (lbl && lbl.textContent !== (_pullAuto ? '⏸ 자동 중지' : '자동 연속 뽑기')) lbl.textContent = _pullAuto ? '⏸ 자동 중지' : '자동 연속 뽑기';
+  toggleCls(document.getElementById('pullAutoBtn'), 'on', !!_pullAuto);
+  var again = document.getElementById('pullAgainBtn');
+  if (again) again.hidden = (!!_pullAuto || !_pullFlipDone);
+  try {
+    if (typeof document !== 'undefined' && document.querySelectorAll){
+      var segs = document.querySelectorAll('#pullAutoSeg button');
+      for (var si = 0; si < segs.length; si++){
+        var cb = segs[si];
+        var on = !!(cb && cb.getAttribute && cb.getAttribute('data-cond') === _pullAutoCond);
+        if (cb && cb.classList) cb.classList.toggle('on', on);
+        if (cb && cb.setAttribute) cb.setAttribute('aria-pressed', on ? 'true' : 'false');
+      }
+    }
+  } catch (e) {}
+}
+function pullAutoCondValue(){ return _pullAutoCond; }
+function setPullAutoCond(cond){
+  if (PULL_AUTO_CONDS.indexOf(cond) < 0) return false;
+  _pullAutoCond = cond;
+  syncPullAutoUi();
+  return true;
+}
+function pullAutoSegHtml(){
+  var opts = [
+    ['none', '🔁 제한 없이'],
+    ['mythic', '🔥 신화 멈춤'],
+    ['legend', '🌟 전설+ 멈춤']
+  ];
+  var h = '<div class="auto-seg" id="pullAutoSeg" role="group" aria-label="자동 연속 뽑기 중지 조건">';
+  for (var i = 0; i < opts.length; i++){
+    var on = _pullAutoCond === opts[i][0];
+    h += '<button type="button" data-act="pullAutoCond" data-cond="' + opts[i][0] + '" class="' + (on ? 'on' : '') + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + opts[i][1] + '</button>';
+  }
+  h += '</div>';
+  return h;
+}
+function _pullFlipEls(){
+  try {
+    if (typeof document !== 'undefined' && document.querySelectorAll){
+      var list = document.querySelectorAll('#modalBody .gcard');
+      if (list && list.length) return list;
+    }
+  } catch (e) {}
+  return null;
+}
+function finishPullFlipUi(){
+  _pullFlipDone = true;
+  var n = _pullFlipCards.length;
+  setText('#pullTitle', n === 1 ? '1명 획득' : (n + '명 획득'));
+  var skip = document.getElementById('pullSkipBtn');
+  if (skip){
+    skip.hidden = true;
+    if (skip.classList) skip.classList.add('off');
+  }
+  var cf = document.getElementById('pullConfirmBtn');
+  if (cf && cf.classList) cf.classList.add('emph');
+  var sums = document.getElementById('pullSums');
+  if (sums) sums.hidden = false;
+  var scr = document.getElementById('pullScreen');
+  if (scr && scr.classList) scr.classList.add('opened');
+  var grid = document.getElementById('pullGrid');
+  if (grid && grid.classList) grid.classList.add('all-open');
+  syncPullAutoUi();
+  maybeAutoPullNext();
+}
+function pullCardStatus(r, hero){
+  var g = hero ? hero.grade : 0;
+  if (r.isNew) return {cls:'new', txt:'NEW'};
+  if (r.soul) return {cls:'', txt:(GRADE_NAME[g] + ' 영혼 파편 +' + r.soul)};
+  if (r.upgraded) return {cls:'gold', txt:(r.star > 5 ? ('초월 ★' + r.star) : ('★' + r.star + ' 승급'))};
+  return {cls:'', txt:'중복 +1'};
+}
+function showMythicBanner(c){
+  var ban = document.getElementById('pullMythicBanner');
+  if (!ban) return;
+  var nm = document.getElementById('pullMythicName');
+  if (nm) nm.innerHTML = c.heroName + ' <em>' + c.statusTxt + '</em>';
+  ban.hidden = false;
+}
+function flipPullCard(i){
+  var c = _pullFlipCards[i];
+  if (!c || c.flipped) return false;
+  c.flipped = true;
+  var node = c.node;
+  if (node && node.classList){
+    node.classList.remove('back');
+    node.classList.add('open');
+    node.classList.add(GRADE_CLS[c.grade]);
+    node.classList.add('flip-in');
+    if (c.grade === 3) node.classList.add('flip-legend');
+    if (c.grade === 4) node.classList.add('flip-mythic');
+    if (c.grade >= 3) node.classList.add('hi');
+  }
+  if (c.grade === 4){
+    if (node && node.classList) node.classList.add('mythic-impact');
+    var scr = null;
+    try { scr = document.getElementById('pullScreen'); } catch (e) {}
+    if (scr && scr.classList){
+      scr.classList.remove('mythic-shake');
+      try { void scr.offsetWidth; } catch (e) {}
+      scr.classList.add('mythic-shake');
+    }
+    if (typeof sfxPlay === 'function') sfxPlay('mythic');
+    showMythicBanner(c);
+  }
+  var all = true;
+  for (var k = 0; k < _pullFlipCards.length; k++){
+    if (!_pullFlipCards[k].flipped){ all = false; break; }
+  }
+  if (all) finishPullFlipUi();
+  return true;
+}
+function pullSkipFlips(){
+  if (_pullFlipDone) return false;
+  cancelPullFlipTimers();
+  for (var i = 0; i < _pullFlipCards.length; i++) flipPullCard(i);
+  finishPullFlipUi();
+  return true;
+}
+function startPullFlip(results){
+  _pullFlipCards = [];
+  var n = (results && results.length) ? results.length : 0;
+  for (var i = 0; i < n; i++){
+    var r = results[i] || {}, hero = HERO_BY_ID[r.id] || null;
+    var st = pullCardStatus(r, hero);
+    _pullFlipCards.push({ grade: hero ? hero.grade : 0, pity: !!r.pity, flipped: false, node: null,
+      heroName: hero ? hero.name : '', statusTxt: st.txt });
+  }
+  _pullFlipDone = _pullFlipCards.length === 0;
+  cancelPullFlipTimers();
+  var nodes = _pullFlipEls();
+  if (nodes){
+    for (var k = 0; k < _pullFlipCards.length && k < nodes.length; k++) _pullFlipCards[k].node = nodes[k];
+  }
+  if (_pullFlipDone){ finishPullFlipUi(); return; }
+  var seq = _pullFlipSeq;
+  for (var j = 0; j < n; j++){
+    var delay = n === 1 ? PULL_FLIP_SINGLE_MS : PULL_FLIP_STEP_MS * (j + 1);
+    (function(idx, d, s){
+      var tid = setTimeout(function(){
+        if (s !== _pullFlipSeq) return;        /* 닫힘·스킵·다음 뽑기로 취소된 뒤의 잔여 콜백 무시 */
+        flipPullCard(idx);
+      }, d);
+      _pullFlipTimers.push(tid);
+    })(j, delay, seq);
+  }
+}
+
+/* ---- ⚡ 자동 연속 뽑기 · 🔁 다시 뽑기 ---- */
+function pullRows(n){
+  if (n <= 1) return [[0]];
+  if (n === 10) return [[0, 1, 2], [3, 4, 5, 6], [7, 8, 9]];   /* 3-4-3 진열 */
+  var rows = [], i = 0;
+  while (i < n){
+    var len = Math.min(3, n - i), row = [];
+    for (var k = 0; k < len; k++) row.push(i + k);
+    rows.push(row);
+    i += len;
+  }
+  return rows;
+}
+function pullCurrencyPillHtml(cur){
+  if (cur === 'ticket') return '<img src="assets/gui/ic_ticket_s.webp" alt=""><b>' + fmt(S.tickets) + '</b>';
+  if (cur === 'gold') return '<img src="assets/gui/ic_coin_s.webp" alt=""><b>' + fmt(S.gold) + '</b>';
+  return '<img src="assets/gui/ic_gem_s.webp" alt=""><b>' + fmt(S.gems) + '</b>';
+}
+function pullOddsHtml(cur){
+  var high = (cur === 'gem' || cur === 'ticket' || cur === 'ad');
+  var rates = high ? RATE_GEM : RATE_GOLD;
+  var h = '<div class="odds" id="pullOdds">'
+    + '<div class="odds-h"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-relic"/></svg><b>등급별 확률</b>'
+    + '<span>' + (high ? '고급 모집 · 보석/모집권' : '일반 모집 · 골드') + '</span></div>'
+    + '<div class="odds-row">';
+  for (var g = 4; g >= 0; g--){
+    var pct = Math.round(rates[g] * 1000) / 10;
+    h += '<span class="oc-chip ' + GRADE_CLS[g] + '">' + GRADE_NAME[g] + '<b>' + pct + '%</b></span>';
+  }
+  h += '</div></div>';
+  return h;
+}
+function pullPityHtml(cur){
+  if (cur !== 'gem' && cur !== 'ticket' && cur !== 'ad') return '';
+  var n = Math.max(0, Math.min(PITY_MAX, Math.floor(S.pity || 0)));
+  var left = Math.max(0, PITY_MAX - n);
+  var pct = Math.round((n / PITY_MAX) * 100);
+  return '<div class="pity" id="pullPity">'
+    + '<div class="pity-top"><span class="pt-l"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-clock"/></svg>천장까지 <b>' + left + '</b>회</span>'
+    + '<span class="pt-r">' + PITY_MAX + '회째 전설 ' + Math.round(RATE_PITY[3] * 100) + '% · 신화 ' + Math.round(RATE_PITY[4] * 100) + '% 확정</span></div>'
+    + '<div class="pity-bar"><i style="width:' + pct + '%"></i><span></span></div>'
+    + '</div>';
+}
+function pullCardHtml(r, idx){
+  var hero = HERO_BY_ID[r.id];
+  if (!hero) return '';
+  var g = hero.grade;
+  var st = pullCardStatus(r, hero);
+  var roleIc = hero.role === 'tank' ? 'ic-shield' : (hero.role === 'dealer' ? 'ic-sword' : 'ic-heal');
+  var roleBg = hero.role === 'tank' ? '#1c4570' : (hero.role === 'dealer' ? '#6b2416' : '#14512f');
+  var h = '<div class="gcard back" data-idx="' + idx + '">'
+    + '<img class="cb" src="assets/card_back.png" alt="" draggable="false" decoding="async">'
+    + '<i class="sheen" aria-hidden="true"></i>'
+    + '<div class="oc">'
+    + '<div class="oc-glow"></div>'
+    + (g >= 3 ? '<div class="oc-sigil"></div><i class="cnr tl"></i><i class="cnr tr"></i><i class="cnr bl"></i><i class="cnr br"></i>' : '')
+    + '<span class="oc-grade">' + GRADE_NAME[g] + '</span>'
+    + '<span class="oc-role" style="background:' + roleBg + '"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#' + roleIc + '"/></svg></span>'
+    + '<div class="oc-art">' + (hero.art ? '<img src="' + hero.art + '" alt="" draggable="false" loading="lazy" decoding="async">' : '') + '</div>'
+    + '<div class="oc-foot"><span class="oc-name">' + hero.name + '</span><span class="oc-st' + (st.cls ? ' ' + st.cls : '') + '">' + st.txt + '</span></div>'
+    + (r.pity ? '<span class="oc-pity">🎯 천장</span>' : '')
+    + '</div>'
+    + (g === 4 ? '<span class="oc-crest"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-crown"/></svg></span>' : '')
+    + (g === 4 ? '<i class="mw w1" aria-hidden="true"></i><i class="mw w2" aria-hidden="true"></i>' : '')
+    + '</div>';
+  return h;
+}
+function showPullResult(res, keepAuto){
+  res = res || {};
+  var results = res.results || [];
+  var n = results.length;
+  var cur = res.currency || 'gem';
+  if (!keepAuto && _pullAuto) pullAutoStop();
+  cancelPullAutoTimer();
+  _pullState = { currency: cur, count: n };
+  var counts = [0, 0, 0, 0, 0], best = 0;
+  for (var j = 0; j < n; j++){
+    var hj = results[j] ? HERO_BY_ID[results[j].id] : null;
+    if (hj){ counts[hj.grade]++; if (hj.grade > best) best = hj.grade; }
+  }
+  var baseTitle = cur === 'gold' ? '일반 모집' : (cur === 'free' ? '무료 모집' : '고급 모집');
+  var costTxt;
+  if (cur === 'ad') costTxt = '<span>광고 보상 무료</span>';
+  else if (cur === 'free') costTxt = '<span>무료</span>';
+  else if (cur === 'ticket') costTxt = '<img src="assets/gui/ic_ticket_s.webp" alt="">' + fmt(res.cost || 1) + ' 모집권';
+  else if (cur === 'gold') costTxt = '<img src="assets/gui/ic_coin_s.webp" alt="">' + fmt(res.cost || 0) + ' G';
+  else costTxt = '<img src="assets/gui/ic_gem_s.webp" alt="">' + fmt(res.cost || 0) + ' 보석';
+  var rows = pullRows(n);
+  var cardsHtml = '';
+  for (var ri = 0; ri < rows.length; ri++){
+    cardsHtml += '<div class="crow">';
+    for (var ci = 0; ci < rows[ri].length; ci++){
+      var idx = rows[ri][ci];
+      cardsHtml += pullCardHtml(results[idx] || {}, idx);
+    }
+    cardsHtml += '</div>';
+  }
+  /* 등급 요약 칩 — 뒤집기가 모두 끝난 뒤(finishPullFlipUi)에만 표시해 스포일러를 막는다 */
+  var sumsHtml = '<div class="grade-sums" id="pullSums" hidden>';
+  for (var sg = 4; sg >= 0; sg--){
+    if (!counts[sg]) continue;
+    sumsHtml += '<span class="gs ' + GRADE_CLS[sg] + '">' + GRADE_NAME[sg] + ' <b>' + counts[sg] + '</b></span>';
+  }
+  sumsHtml += '</div>';
+  var pityHits = 0;
+  for (var pi = 0; pi < n; pi++) if (results[pi] && results[pi].pity) pityHits++;
+  var h = '<div class="gacha-screen" id="pullScreen">'
+    + '<div class="gacha-bg"></div><div class="gacha-lattice"></div>'
+    + '<svg class="summon-circle" viewBox="0 0 400 400" aria-hidden="true"><g fill="none" stroke="#d8b15c" stroke-width="1"><circle cx="200" cy="200" r="192" opacity=".14"/><circle cx="200" cy="200" r="180" opacity=".3" stroke-dasharray="2 7"/><circle cx="200" cy="200" r="152" opacity=".12"/><circle cx="200" cy="200" r="120" opacity=".24" stroke-dasharray="14 6"/><circle cx="200" cy="200" r="86" opacity=".12"/></g><g stroke="#c2293c" stroke-width="1" opacity=".55"><path d="M200 4v22M200 374v22M4 200h22M374 200h22"/><path d="M56 56l16 16M344 56l-16 16M56 344l16-16M344 344l-16-16"/></g></svg>'
+    + '<div class="gacha-frame" aria-hidden="true"><img class="gc tl" src="assets/gui/corner.webp" alt=""><img class="gc tr" src="assets/gui/corner.webp" alt=""><img class="gc bl" src="assets/gui/corner.webp" alt=""><img class="gc br" src="assets/gui/corner.webp" alt=""></div>'
+    + '<div class="gacha-inner">'
+    + '<header class="g-top"><div class="g-brand"><span class="crest sm" aria-hidden="true"><img class="crest-img" src="assets/gui/moon_eye_icon.webp" alt="" draggable="false"></span><div><span class="k">CRIMSON ARENA</span><b>용병 모집</b></div></div>'
+    + '<div class="g-tr"><span class="cur-pill" id="pullCurPill">' + pullCurrencyPillHtml(cur) + '</span>'
+    + '<button class="x-btn" type="button" data-act="closeModal" aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-x"/></svg></button></div></header>'
+    + '<div class="g-ribbon' + (n === 1 ? ' small' : '') + '"><img src="assets/gui/ribbon_s.webp" alt=""><h1 id="pullTitle">' + baseTitle + '</h1></div>'
+    + '<img class="g-divider" src="assets/gui/divider_s.webp" alt="">'
+    + '<div class="g-sub"><span>' + (n === 1 ? '1회 소환' : n + '회 연속 소환') + '</span><i>◆</i><span class="cost">' + costTxt + '</span></div>'
+    + sumsHtml
+    + '<div class="cgrid' + (n === 1 ? ' single' : '') + '" id="pullGrid">' + cardsHtml + '</div>'
+    + '<div class="mythic-banner" id="pullMythicBanner" hidden><img src="assets/gui/ribbon_s.webp" alt=""><div class="mb"><b>신화 강림</b><span id="pullMythicName"></span></div></div>'
+    + (pityHits ? '<div class="m-note pity-note">🎯 ' + PITY_MAX + '회 천장 발동! ' + GRADE_NAME[3] + ' ' + Math.round(RATE_PITY[3] * 100) + '% · ' + GRADE_NAME[4] + ' ' + Math.round(RATE_PITY[4] * 100) + '% 확정 추첨 · 카운트 리셋</div>' : '')
+    + pullPityHtml(cur)
+    + pullOddsHtml(cur)
+    + '<footer class="g-foot">'
+    + '<button class="fbtn tc big" type="button" data-act="pullSkip" id="pullSkipBtn"><svg class="fi" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-skip"/></svg>전체 스킵</button>'
+    + pullAutoSegHtml()
+    + '<div class="frow">'
+    + '<button class="fbtn tg" type="button" data-act="pullAuto" id="pullAutoBtn"><svg class="fi" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-bolt"/></svg><span id="pullAutoLabel">자동 연속 뽑기</span></button>'
+    + '<button class="fbtn tg" type="button" data-act="pullAgain" id="pullAgainBtn" hidden><svg class="fi" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-repeat"/></svg><span id="pullAgainLabel">' + n + '회 다시 뽑기</span></button>'
+    + '</div>'
+    + '<button class="fbtn tv big" type="button" data-act="closeModal" id="pullConfirmBtn">확인</button>'
+    + '</footer>'
+    + '</div></div>';
+  if (typeof sfxPlay === 'function') sfxPlay(best >= 3 ? 'gachaBig' : (best >= 2 ? 'gachaGood' : 'gacha'));
+  openModal(h, 'pull');
+  startPullFlip(results);
+  syncPullAutoUi();
+}
+/* 현재 뽑기 방식 그대로 한 번 더 */
+function repeatPullFromState(){
+  var st = _pullState;
+  if (!st) return {ok:false, msg:'다시 뽑을 수 없습니다'};
+  if (st.currency === 'gem') return pullHeroes('gem', st.count);
+  if (st.currency === 'gold') return pullHeroes('gold', st.count);
+  if (st.currency === 'ticket') return pullWithTicket();
+  if (st.currency === 'free') return doFreePull();
+  if (st.currency === 'ad') return {ok:false, msg:'광고 보상 모집은 파티 탭의 광고 버튼에서 다시 이용할 수 있습니다'};
+  return {ok:false, msg:'다시 뽑을 수 없습니다'};
+}
+function pullAgain(){
+  if (!_pullState) return false;
+  if (_pullAuto) pullAutoStop();
+  cancelPullAutoTimer();
+  var res = repeatPullFromState();
+  if (!res || !res.ok){
+    if (typeof toast === 'function') toast((res && res.msg) || '재화가 부족합니다');
+    return false;
+  }
+  if (typeof markPanelDirty === 'function') markPanelDirty();
+  showPullResult(res);
+  return true;
+}
+function pullAutoHasLegend(){
+  for (var i = 0; i < _pullFlipCards.length; i++){
+    if (_pullFlipCards[i].grade >= 3) return true;
+  }
+  return false;
+}
+/* 선택한 중지 조건(제한 없이 / 신화 멈춤 / 전설+ 멈춤)에 해당하는 카드가 있으면 그 종류를 반환 */
+function pullAutoStopHit(){
+  if (_pullAutoCond === 'none') return '';
+  for (var i = 0; i < _pullFlipCards.length; i++){
+    var g = _pullFlipCards[i].grade;
+    if (_pullAutoCond === 'mythic' && g >= 4) return 'mythic';
+    if (_pullAutoCond === 'legend' && g >= 3) return 'legend';
+  }
+  return '';
+}
+/* 자동 연속 다음 회차를 실제로 실행한다. immediate=true 면 대기 없이 즉시 실행 (결과 화면 버튼·모집 패널 시작용).
+   이미 화면에 떠 있던 이전 회차의 전설/신화는 판정하지 않고, 새로 뽑은 회차의 공개가 끝난 뒤 maybeAutoPullNext 에서 판정한다. */
+function pullAutoRunNext(immediate){
+  if (!_pullAuto) return false;
+  if (!modalOpen()){ pullAutoStop(); return false; }
+  cancelPullAutoTimer();
+  var res = repeatPullFromState();
+  /* ② 재화/티켓 부족 → 정지 */
+  if (!res || !res.ok){ pullAutoStop((res && res.msg) ? res.msg : '재화가 부족해 자동 연속 뽑기를 중지했습니다'); return false; }
+  if (typeof markPanelDirty === 'function') markPanelDirty();
+  showPullResult(res, true);
+  return true;
+}
+function maybeAutoPullNext(){
+  if (!_pullAuto) return false;
+  if (!_pullFlipDone) return false;
+  /* ① 방금 공개가 끝난 '새 회차'가 선택한 중지 조건에 해당 → 정지 */
+  var hit = pullAutoStopHit();
+  if (hit){ pullAutoStop(hit === 'mythic' ? '신화 획득 — 자동 연속 뽑기 중지' : '전설 이상 획득 — 자동 연속 뽑기 중지'); return false; }
+  if (_pullAutoTimer) return false;
+  var seq = _pullFlipSeq;
+  _pullAutoTimer = setTimeout(function(){
+    _pullAutoTimer = null;
+    if (seq !== _pullFlipSeq || !_pullAuto || !modalOpen()) return;
+    pullAutoRunNext(false);
+  }, PULL_AUTO_DELAY_MS);
+  return true;
+}
+function togglePullAuto(){
+  /* ③ 유저가 ⏸ 중지 → 정지 */
+  if (_pullAuto){ pullAutoStop(); return false; }
+  _pullAuto = true;
+  syncPullAutoUi();
+  /* 기존 결과 화면에 전설/신화가 이미 떠 있더라도 무시하고 즉시 다음 회차를 실행한다 */
+  return pullAutoRunNext(true);
+}
+/* 모집 패널의 ⚡ 자동 연속 버튼 — 결과 화면을 거치지 않고 바로 첫 회차(고급 10회)부터 자동 연속 시작 */
+function startPullAutoFromPanel(kind, count){
+  if (_pullAuto) pullAutoStop();
+  cancelPullAutoTimer();
+  var k = kind === 'gold' ? 'gold' : 'gem';
+  var n = count || 10;
+  var res = pullHeroes(k, n);
+  if (!res || !res.ok){
+    if (typeof toast === 'function') toast((res && res.msg) || '재화가 부족합니다');
+    return false;
+  }
+  _pullAuto = true;
+  if (typeof markPanelDirty === 'function') markPanelDirty();
+  showPullResult(res, true);
+  syncPullAutoUi();
+  return true;
+}
+/* ---- 던전 미니 전투 결과 ---- */
+function showDungeonResult(res){
+  var isGem = res.kind === 'gem';
+  var h = '<h2>' + res.name + (res.killed ? ' 돌파!' : ' 전투 종료') + '</h2>';
+  h += '<div class="m-sub">' + res.target + ' · Tier ' + res.tier + ' · '
+    + (res.killed ? ('제한시간 내 처치 성공 (' + res.timeUsed.toFixed(1) + '초)') : ('누적 피해 ' + pctText(res.ratio) + ' 달성')) + '</div>';
+  h += '<div class="m-big">'
+    + (isGem ? ('보석 +' + fmt(res.gems)) : ('+' + fmt(res.gold) + ' G'))
+    + '<small>처치 보상 ' + (isGem ? ('보석 +' + fmt(res.fullGems)) : ('+' + fmt(res.fullGold) + ' G')) + '</small></div>';
+  /* 황금 유적은 골드 전용 던전 — 보석 보상 없음 */
+  if (res.killed && res.nextTier){
+    h += '<div class="m-note dg-next-note">Tier ' + res.nextTier + ' 해금! 다음 보상이 ' + dungeonTierRewardText(res.kind) + '배로 늘어납니다.</div>';
+  } else if (res.killed && res.tierLocked){
+    h += '<div class="m-note">Tier ' + (res.tier + 1) + '는 윤회 ' + DUNGEON_TIER_REBIRTH + '회 후 해금됩니다.</div>';
+  } else if (!res.killed){
+    h += '<div class="m-note">처치하면 전액 보상과 다음 Tier 해금! 제한시간 13초 안에 ' + res.target + '을 탭해 지휘 강타를 넣으세요.</div>';
+  }
+  h += '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">확인</button></div>';
+  openModal(h);
+}
+
+/* ---- 최초 돌파 마일스톤 보상 ---- */
+function showMilestoneReward(rw){
+  if (!rw || !rw.modal) return;
+  showMilestoneModal(rw);
+}
+/* 스토리 팝업이 뜨는 구간의 챕터 대보스 최초 돌파 보상은 별도 모달 대신
+   다음 챕터 스토리 카드(하단)에 합쳐 표시하도록 대기시킨다. */
+var _pendingChapterReward = null;
+function queueChapterReward(rw){
+  _pendingChapterReward = rw || null;
+  return _pendingChapterReward;
+}
+function milestoneRewardLine(rw){
+  if (!rw) return '';
+  var t = '🎁 최초 돌파 보상 · 보석 +' + fmt(rw.gems);
+  if (rw.gold) t += ' · 골드 +' + fmt(rw.gold);
+  if (rw.tickets) t += ' · 모집권 +' + rw.tickets;
+  return t;
+}
+function showMilestoneModal(rw){
+  /* Stage 60(6챕터 심연의 제단 대보스) 돌파 — 흑막 「붉은 눈의 관측 의회」 조우 연출 */
+  var council = (rw.stage % 60 === 0);
+  var h = '<h2>Stage ' + rw.stage + ' 최초 돌파!</h2>'
+    + '<div class="m-sub">' + (rw.kind === 'chapter' ? '챕터 대보스를 격파했습니다.' : '중간보스를 격파했습니다.') + '</div>';
+  if (council && typeof COUNCIL_EYE_SVG !== 'undefined'){
+    h += '<div class="council-encounter">' + COUNCIL_EYE_SVG
+      + '<b>붉은 눈의 관측 의회</b>'
+      + '<span>열세 개의 붉은 눈이 이번 윤회의 기록을 내려다본다.<br>되감기는 모래시계가 다시 뒤집히기 시작한다…</span></div>';
+  }
+  h += '<div class="m-big">보석 +' + fmt(rw.gems) + '<small>골드 +' + fmt(rw.gold) + (rw.tickets ? (' · 모집권 +' + rw.tickets) : '') + '</small></div>'
+    + '<div class="m-note">최초 돌파 보상은 스테이지당 1회 지급됩니다.</div>'
+    + '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">확인</button></div>';
+  openModal(h);
+}
+
+/* ---- 윤회 결과 (성물 소환) ---- */
+function showRebirthResultModal(rr){
+  if (typeof sfxPlay === 'function') sfxPlay('relic');
+  var h = '<h2>윤회 완료</h2>';
+  h += '<div class="m-sub">훈장 +' + rr.medals + ' (누적 ' + rr.total + ') · ' + rr.startStage + '스테이지에서 재출발</div>';
+  if (rr.relic){
+    var rc = SANCTUM_RARITIES[rr.relic.rarity];
+    h += '<div class="relic-summon-title">성물 소환 결과</div>';
+    h += '<div class="relic-pull" style="--sc:' + rc.color + '">'
+      + '<span class="rp-rarity">' + rc.name + '</span>'
+      + '<b>' + rr.relic.relic.name + (rr.relic.isNew ? ' <em>NEW!</em>' : ' <em>Lv ' + rr.relic.level + ' +1</em>') + '</b>'
+      + '<span>' + rr.relic.relic.desc + '</span>'
+      + '</div>';
+  }
+  if (rr.unlocked && rr.unlocked.length){
+    h += '<div class="m-note">새 해금: ' + rr.unlocked.map(function(u){ return u.name; }).join(', ') + '</div>';
+  }
+  h += '<div class="m-note">🔄 초기화: 영웅Lv·유물·궁극기·스테이지 · ✅ 유지: 영웅·성물·특성·보석·특전</div>';
+  h += '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">확인</button></div>';
+  openModal(h);
+}
+
+/* ---- 오프라인 방치 보상 ---- */
+function showOfflineModal(rew){
+  var h = '<h2>원정에서 돌아왔습니다</h2>'
+    + '<div class="m-sub">용병단이 ' + durationText(rew.ms) + ' 동안 자동으로 사냥했습니다.</div>'
+    + '<div class="m-big">+' + fmt(rew.gold) + ' G<small>Stage ' + S.stage + ' 방치 보상</small></div>'
+    + '<div class="m-note">최대 ' + Math.round(offlineCapMs() / 3600000) + '시간까지 쌓입니다.</div>'
+    + '<div class="m-actions m-stack">'
+    + '<button class="btn ad-btn ad-offline" type="button" data-act="adOfflineDouble">🎬 광고 보고 2배 받기<small>+' + fmt(rew.gold * 2) + ' G</small></button>'
+    + '<button class="btn gold" type="button" data-act="claimOffline">수령하기</button></div>';
+  openModal(h, 'offline');
+}
+
+/* ---- 📅 7일 순환 출석체크 모달 ----
+   7일차에는 전설~신화 영웅 1명이 확정 지급된다. (화면 문구에는 확률 퍼센트를 표기하지 않는다) */
+function attendanceRewardText(ar){
+  var parts = [];
+  if (ar.gems > 0) parts.push('보석 +' + fmt(ar.gems));
+  if (ar.gold > 0) parts.push('골드 +' + fmt(ar.gold));
+  if (ar.tickets > 0) parts.push('고급 모집권 +' + ar.tickets + '장');
+  if (ar.legend){
+    parts.push('[' + ar.legend.gradeName + '] ' + ar.legend.name + (ar.legend.isNew ? ' 획득!' : ' 확정'));
+    parts.push('전설~신화 영웅 확정');
+  }
+  return parts.join(' · ');
+}
+function attendanceRewardCell(dayIdx){
+  var rw = attendanceRewardFor(dayIdx);
+  var parts = [];
+  if (rw.gems > 0) parts.push('보석 +' + fmt(rw.gems));
+  if (rw.gold > 0) parts.push('골드 +' + fmt(rw.gold));
+  if (rw.tickets > 0) parts.push('모집권 ×' + rw.tickets);
+  var icon = rw.legend ? '👑' : ((rw.tickets > 0 && !rw.gems) ? '🎫' : '💎');
+  var txt = parts.join(' + ');
+  if (rw.legend) txt += ' + 전설~신화 영웅 확정';
+  return {icon: icon, txt: txt};
+}
+function showAttendanceModal(result){
+  var claimedToday = attendanceClaimedToday();
+  var curIdx = attendanceDayIndex();
+  var just = (result && result.ok) ? result : null;
+  var h = '<div class="att-modal">';
+  h += '<h2>📅 7일 출석체크</h2>';
+  h += '<div class="m-sub">매일 1회 출석 보상! 7일차에는 <b>전설~신화 영웅 1명</b>이 확정 지급되고, 7일 후 다시 1일차부터 순환합니다.</div>';
+  h += '<div class="att-progress">';
+  if (just) h += '✅ ' + just.day + '일차 출석 완료!<small>다음 출석은 내일</small>';
+  else if (claimedToday) h += '✅ 오늘 출석 완료!<small>내일 다시 만나요 · 다음 ' + (curIdx + 1) + '일차</small>';
+  else h += '🎁 오늘은 ' + (curIdx + 1) + '일차 보상!<small>하루 1회 · 이번 순환 ' + curIdx + ' / 7 완료</small>';
+  h += '</div>';
+  h += '<div class="att-grid">';
+  for (var i = 0; i < 7; i++){
+    var cell = attendanceRewardCell(i);
+    var state;
+    if (just){
+      state = (i === just.dayIdx) ? 'just' : ((i < just.dayIdx) ? 'done' : 'up');
+    } else if (claimedToday){
+      state = (i < curIdx) ? 'done' : 'up';
+    } else {
+      state = (i < curIdx) ? 'done' : (i === curIdx ? 'today' : 'up');
+    }
+    h += '<div class="att-day d' + (i + 1) + ' ' + state + '">'
+      + '<span class="ad-num">' + (i + 1) + '일차' + (i === 6 ? ' · 확정' : '') + '</span>'
+      + '<span class="ad-ico">' + cell.icon + '</span>'
+      + '<span class="ad-txt">' + cell.txt + '</span>'
+      + '<span class="ad-mark">✓ 수령</span>'
+      + '</div>';
+  }
+  h += '</div>';
+  if (just){
+    h += '<div class="att-result"><b>🎉 ' + just.day + '일차 출석 보상 수령!</b>';
+    h += '<span class="att-result-line">' + attendanceRewardText(just) + '</span>';
+    if (just.legend){
+      var lg = just.legend;
+      var statusTxt = lg.isNew ? '새 영웅이 용병단에 합류했습니다!'
+        : (lg.soul ? ('최대 성급 중복 → ' + GRADE_NAME[lg.grade] + ' 영혼 파편 +' + lg.soul) : ('중복 +1' + (lg.upgraded ? ' · ★' + lg.star + ' 승급!' : '')));
+      h += '<div class="att-legend ' + GRADE_CLS[lg.grade] + '">'
+        + '<b>[' + lg.gradeName + '] ' + lg.name + (lg.isNew ? '<em>NEW!</em>' : (lg.upgraded ? '<em>★' + lg.star + ' 승급!</em>' : '')) + '</b>'
+        + '<span>' + statusTxt + '</span>'
+        + '</div>';
+    }
+    h += '</div>';
+  } else if (claimedToday){
+    h += '<div class="m-note">오늘 출석 보상을 이미 받았습니다. 내일 다시 받을 수 있어요.</div>';
+  }
+  h += '<div class="att-prob">7일차 확정 추첨: 전설~신화 영웅 1명 확정 · 7일 후 1일차부터 다시 순환</div>';
+  if (just || claimedToday){
+    h += '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">확인</button></div>';
+  } else {
+    h += '<div class="att-sub-btns">'
+      + '<button class="btn" type="button" data-act="closeModal">나중에</button>'
+      + '<button class="btn gold" type="button" data-act="claimAttendance">🎁 ' + (curIdx + 1) + '일차 보상 받기</button>'
+      + '</div>';
+  }
+  h += '</div>';
+  openModal(h, 'attendance');
+}
+/* 입장 후 오늘 출석을 아직 안 받았으면 출석 모달 자동 오픈 — 다른 모달·오버레이가 떠 있으면 양보 */
+function maybeOpenAttendanceModal(){
+  if (!S) return false;
+  if (typeof attendancePendingToday === 'function' && !attendancePendingToday()) return false;
+  if (modalOpen()) return false;
+  if (typeof introOpen === 'function' && introOpen()) return false;
+  if (typeof chapterOpen === 'function' && chapterOpen()) return false;
+  if (typeof cycleOpen === 'function' && cycleOpen()) return false;
+  if (typeof titleOpen === 'function' && titleOpen()) return false;
+  showAttendanceModal();
+  return true;
+}
+
+/* ---- 첫 실행 안내 ---- */
+function showIntroModal(){
+  var h = '<h2>크림슨 아레나: 무한 윤회</h2>'
+    + '<div class="m-sub">크림슨 용병단이 잿빛 들판에 도착했습니다.</div>'
+    + '<ul class="camp-list" style="margin-top:12px">'
+    + '<li><span>전투</span><b>화면을 탭하면 지휘 강타</b></li>'
+    + '<li><span>성장</span><b>파티 · 스킬 · 유물 · 원정</b></li>'
+    + '<li><span>방치</span><b>닫아도 최대 12시간 보상</b></li>'
+    + '</ul>'
+    + '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">출발</button></div>';
+  openModal(h, 'intro');
+}
+
+/* ---- 윤회 확인 ---- */
+function showRebirthModal(){
+  var gain = rebirthMedalGain();
+  if (!canRebirth()){ toast('Stage ' + REBIRTH_MIN + ' 이상에서만 가능합니다'); return; }
+  var h = '<h2>윤회</h2>'
+    + '<div class="m-sub">용병단이 모래시계를 뒤집고 첫 걸음으로 되돌아갑니다.</div>'
+    + '<div class="m-big">+' + gain + ' 훈장<small>보유 ' + S.medals + ' → ' + (S.medals + gain) + ' · 누적 ' + (S.medalTotal + gain) + '</small></div>'
+    + '<div class="m-note">영구 효과 · 피해 +' + pctText(0.12 * (S.medalTotal + gain)) + ' · 골드 +' + pctText(0.08 * (S.medalTotal + gain)) + '</div>'
+    + '<div class="kept-rows">'
+    + '<p class="kept-row keep-row"><span class="keep">✅ 유지</span> 영웅·성급·성물·특성·보석·특전·던전Tier</p>'
+    + '<p class="kept-row reset-row"><span class="reset">🔄 초기화</span> 영웅Lv·유물·궁극기·스테이지(' + fastStartStage() + '부터)·골드</p>'
+    + '</div>'
+    + '<div class="m-note">성물 소환 1회 (희귀~전설 · 중복 시 Lv+1)</div>'
+    + '<div class="m-actions"><button class="btn" type="button" data-act="closeModal">돌아가기</button>'
+    + '<button class="btn gold" type="button" data-act="rebirthGo">윤회</button></div>';
+  openModal(h);
+}
+
+/* ---- 세이브 슬롯 삭제 확인 (슬롯 1·2·3 공통) ---- */
+function showDeleteSlotModal(n){
+  var slot = parseInt(n, 10);
+  if (!(slot === 1 || slot === 2 || slot === 3)){
+    toast('잘못된 슬롯 번호입니다');
+    showSettingsModal();
+    return;
+  }
+  var active = (slot === activeSlot);
+  var other = 0;
+  if (active){
+    for (var k = 1; k <= 3; k++){ if (k !== slot && slotSummary(k).exists){ other = k; break; } }
+  }
+  var h = '<h2>🗑️ 세이브 슬롯 삭제</h2>'
+    + '<div class="m-sub">슬롯 ' + slot + ' 데이터를 완전히 삭제하고 빈 슬롯으로 비울까요? (다른 슬롯은 안전)</div>'
+    + (active
+        ? (other
+            ? '<div class="m-note">지금 사용 중인 슬롯입니다. 삭제하면 남아 있는 슬롯 ' + other + '로 자동 전환됩니다.</div>'
+            : '<div class="m-note">지금 사용 중인 유일한 슬롯입니다. 삭제하면 새 회차로 시작합니다.</div>')
+        : '<div class="m-note">이 슬롯의 용병 · 유물 · 훈장 기록이 모두 사라지며 되돌릴 수 없습니다.</div>')
+    + '<div class="m-actions"><button class="btn" type="button" data-act="deleteSlotCancel">취소</button>'
+    + '<button class="btn crimson" type="button" data-act="deleteSlotGo" data-id="' + slot + '">🗑️ 삭제</button></div>';
+  openModal(h);
+}
+
+/* ---- 기록 초기화 (슬롯 1 본캐 전용) ---- */
+function showResetModal(){
+  var h = '<h2>기록 초기화</h2>'
+    + '<div class="m-sub">슬롯 1(본캐)의 모든 용병 · 유물 · 훈장 기록이 사라집니다. 되돌릴 수 없습니다.</div>'
+    + '<div class="m-note">처음부터 다시 키우려면 아래 버튼을 눌러 주세요. 슬롯 2·3은 안전합니다.</div>'
+    + '<div class="m-actions"><button class="btn" type="button" data-act="closeModal">취소</button>'
+    + '<button class="btn crimson" type="button" data-act="resetGo">초기화</button></div>';
+  openModal(h);
+}
+
+function hardReset(){
+  try {
+    var keys = ['stats', 'heroes', 'relics', 'ults', 'flags', 'meta'];
+    var p = slotPrefix(activeSlot);           /* 현재 슬롯의 키만 지운다 (다른 슬롯 보존) */
+    for (var i = 0; i < keys.length; i++) localStorage.removeItem(p + keys[i]);
+  } catch (e) {}
+  _saveCache = {};
+  S = defaultState();
+  B.cd = {shield:0, meteor:0, heal:0};
+  B.wipeT = 0; B.spawnT = 0; B.tapCd = 0; B.guardT = 0; B.guardRed = 0;
+  if (typeof resetBattleBuffs === 'function') resetBattleBuffs();
+  B.dungeon = null;
+  B.lastDungeon = null;
+  buildUnits(true);
+  startStage(1);
+  activeTab = 'party';
+  if (typeof campSubTab !== 'undefined') campSubTab = 'main';
+  renderPartyArt();
+  renderTabs();
+  closeModal();
+  saveGame('reset');
+  if (typeof bgmSyncBtn === 'function') bgmSyncBtn();
+  /* 초기화로 기본값(BGM ON)이 되면 이어서 재생 */
+  if (typeof bgmOn === 'function' && bgmOn() && typeof bgmRetryNow === 'function') bgmRetryNow();
+  markPanelDirty();
+  toast('기록을 초기화했습니다');
+}
+
+/* ---- 페이지 전환 ---- */
+function onVisibility(){
+  var hidden = (typeof document.hidden === 'boolean') ? document.hidden : false;
+  if (hidden){
+    stopLoop();
+    /* v12 — 예약된 디바운스 저장이 있으면 즉시 flush (숨김 순간까지 연타한 내역 보존) */
+    if (typeof flushScheduledSave === 'function') flushScheduledSave('hide'); else saveGame('hide');
+    if (typeof bgmPause === 'function') bgmPause();
+    _bgmNeedRetry = true;             /* 돌아오면 다시 재생 시도 */
+  } else {
+    startLoop();
+    if (typeof sfxResume === 'function') sfxResume();
+    if (typeof bgmOnReturn === 'function') bgmOnReturn();
+    if (!modalOpen()){
+      var rew = offlineReward(S.lastSavedAt);
+      if (rew){ _pendingOffline = rew; showOfflineModal(rew); }
+    }
+  }
+}
+
+function bindEvents(){
+  document.addEventListener('click', onDocClick);
+  var arena = document.getElementById('arena');
+  if (arena) arena.addEventListener('click', function(e){
+    if (modalOpen()) return;
+    /* 아레나 위 오버레이 컨트롤(PIP 딜미터기 · 교전 중 배너 버튼) 클릭은 지휘 강타(tapStrike)로 새지 않게 예외 처리 */
+    var t = e && e.target;
+    if (t && typeof t.closest === 'function' && (t.closest('#dpsPip') || t.closest('#stageLoopBanner'))) return;
+    if (inDpsPip(t) || inArenaControl(t)) return;
+    tapStrike();
+  });
+  var bg = document.getElementById('modalBg');
+  if (bg) bg.addEventListener('click', function(e){
+    if (e.target === bg && !bg.getAttribute('data-lock')){
+      closeModal();
+      /* 오프라인 보상 모달을 바깥 터치로 닫은 경우에도 이어서 오늘 출석 모달 */
+      if (_lastClosedKind === 'offline' && typeof maybeOpenAttendanceModal === 'function') maybeOpenAttendanceModal();
+    }
+  });
+  document.addEventListener('visibilitychange', onVisibility);
+  /* 모바일 자동재생 정책 — 첫 사용자 터치/클릭에 BGM · SFX 재생 시작 */
+  var unlockBgm = function(){ if (typeof bgmStartOnGesture === 'function') bgmStartOnGesture(); };
+  document.addEventListener('pointerdown', unlockBgm, {passive:true});
+  document.addEventListener('touchstart', unlockBgm, {passive:true});
+  document.addEventListener('click', unlockBgm);
+  document.addEventListener('keydown', unlockBgm);
+  if (typeof window !== 'undefined' && window.addEventListener){
+    window.addEventListener('pagehide', function(){
+      if (typeof flushScheduledSave === 'function') flushScheduledSave('pagehide'); else saveGame('pagehide');
+    });
+    /* 채팅창 등으로 나갔다 돌아올 때: 포커스/페이지 복귀마다 BGM 재생 재시도 */
+    window.addEventListener('focus', function(){ if (typeof bgmOnReturn === 'function') bgmOnReturn(); });
+    window.addEventListener('pageshow', function(){ if (typeof bgmOnReturn === 'function') bgmOnReturn(); });
+  }
+}
+
+/* ---- 배경음악(BGM) 토글 · 첫 터치 재생 · 복귀 시 재언락 ---- */
+var _bgmUnlocked = false;
+var _bgmNeedRetry = false;    /* 숨김/차단 뒤 다시 재생이 필요한 상태 */
+var _bgmBlocked = false;      /* Autoplay blocked 판정 */
+var _bgmRetryArmed = false;   /* 1회성 언락 리스너 등록 여부 */
+var _bgmRetryFn = null;
+function bgmEl(){ return document.getElementById('bgmAudio'); }
+function bgmOn(){ return !S || S.bgm !== false; }
+function bgmSyncBtn(){
+  var btn = document.getElementById('bgmBtn');
+  if (!btn) return;
+  if (btn.classList){
+    if (bgmOn()){ btn.classList.add('on'); btn.classList.remove('off'); }
+    else { btn.classList.remove('on'); btn.classList.add('off'); }
+  }
+  btn.setAttribute('aria-label', bgmOn() ? '배경음악 끄기' : '배경음악 켜기');
+  if (btn.getAttribute && btn.getAttribute('data-act') === 'bgmToggle' && 'textContent' in btn){
+    btn.textContent = bgmOn() ? 'ON' : 'OFF';
+  }
+}
+function bgmPlay(){
+  var a = bgmEl();
+  if (!a || !bgmOn()) return false;
+  try {
+    if (typeof a.play === 'function'){
+      a.volume = 0.55;
+      var pr = a.play();
+      if (pr && typeof pr.then === 'function'){
+        pr.then(function(){
+          _bgmBlocked = false; _bgmNeedRetry = false; bgmDisarmRetry();
+        }, function(){
+          /* Autoplay blocked — 한 번만 터치하면 바로 이어지도록 1회성 언락 리스너를 무장 */
+          _bgmBlocked = true; _bgmNeedRetry = true; bgmArmRetry();
+        });
+      } else {
+        _bgmBlocked = false; _bgmNeedRetry = false; bgmDisarmRetry();
+      }
+      return true;
+    }
+  } catch (e) {
+    _bgmBlocked = true; _bgmNeedRetry = true; bgmArmRetry();
+  }
+  return false;
+}
+function bgmPause(){
+  var a = bgmEl();
+  if (a && typeof a.pause === 'function'){ try { a.pause(); } catch (e) {} }
+}
+function bgmArmRetry(){
+  if (_bgmRetryArmed) return;
+  if (typeof document === 'undefined' || !document.addEventListener) return;
+  _bgmRetryArmed = true;
+  _bgmRetryFn = function(){ bgmRetryNow(); };
+  document.addEventListener('pointerdown', _bgmRetryFn, {passive:true});
+  document.addEventListener('touchstart', _bgmRetryFn, {passive:true});
+  document.addEventListener('click', _bgmRetryFn);
+}
+function bgmDisarmRetry(){
+  if (!_bgmRetryArmed) return;
+  _bgmRetryArmed = false;
+  var fn = _bgmRetryFn;
+  _bgmRetryFn = null;
+  if (fn && typeof document !== 'undefined' && document.removeEventListener){
+    document.removeEventListener('pointerdown', fn, {passive:true});
+    document.removeEventListener('touchstart', fn, {passive:true});
+    document.removeEventListener('click', fn);
+  }
+}
+/* 1회성 언락 리스너가 터치를 받으면 호출 — 한 번의 터치로 즉시 BGM 재생 */
+function bgmRetryNow(){
+  bgmDisarmRetry();
+  if (!S) return false;
+  _bgmUnlocked = true;
+  if (typeof sfxUnlock === 'function') sfxUnlock();
+  if (!bgmOn()) return false;
+  return bgmPlay();
+}
+/* 숨겼다 돌아오거나 focus/pageshow 될 때 */
+function bgmOnReturn(){
+  if (!S || !bgmOn() || !_bgmUnlocked) return false;
+  if (_bgmRetryArmed) return false;      /* 이미 터치 대기 중 — 중복 시도하지 않는다 */
+  return bgmPlay();
+}
+function bgmStartOnGesture(){
+  if (typeof sfxUnlock === 'function') sfxUnlock();
+  if (!S) return;
+  if (_bgmRetryArmed) return;             /* 무장된 1회성 리스너가 처리 */
+  var first = !_bgmUnlocked;
+  _bgmUnlocked = true;
+  if (!bgmOn()) return;
+  if (first || _bgmNeedRetry || _bgmBlocked) bgmPlay();
+}
+function bgmToggle(){
+  if (!S) return;
+  S.bgm = !bgmOn();
+  _bgmUnlocked = true;
+  if (typeof saveAudioPref === 'function') saveAudioPref(S.bgm !== false, S.sfx !== false);
+  saveGame('flag');
+  if (S.bgm){ _bgmNeedRetry = true; bgmPlay(); }
+  else { bgmPause(); _bgmNeedRetry = false; _bgmBlocked = false; bgmDisarmRetry(); }
+  bgmSyncBtn();
+  toast('배경음악 ' + (S.bgm ? 'ON' : 'OFF'));
+  markPanelDirty();
+  if (typeof refreshSettingsModal === 'function') refreshSettingsModal();
+}
+
+/* ---- 세계관 해금 규칙 (스포일러 방지 — 진행도 단계별 공개) ----
+   6대 구역: 챕터 입구 Stage 1 · 11 · 21 · 31 · 41 · 51 도달 시 해금
+   의회 비밀: 1 기본 / 2 환생 1회 또는 Stage 30 / 3 환생 3회 또는 Stage 50 / 4 환생 7회 또는 Stage 60 */
+var LORE_REGION_GATES = [1, 11, 21, 31, 41, 51];
+var LORE_SECRET_RULES = [
+  null,
+  {rb:1, stage:30, lock:'🔒 잠긴 기록 — 윤회 1회 이상 또는 Stage 30 돌파'},
+  {rb:3, stage:50, lock:'🔒 잠긴 기록 — 윤회 3회 이상 또는 Stage 50 돌파'},
+  {rb:7, stage:60, lock:'🔒 잠긴 기록 — 윤회 7회 이상 또는 Stage 60 돌파'}
+];
+function loreMaxStage(){ return (S && S.maxStage) ? S.maxStage : 1; }
+function loreRebirths(){ return (S && S.rebirths) ? S.rebirths : 0; }
+function loreRegionGate(i){ return LORE_REGION_GATES[i] || (1 + i * 10); }
+function loreRegionUnlocked(i){ return loreMaxStage() >= loreRegionGate(i); }
+function loreSecretRule(i){ return LORE_SECRET_RULES[i] || null; }
+function loreSecretUnlocked(i){
+  if (i <= 0) return true;                      /* 비밀 1: 기본 해금 */
+  var r = loreSecretRule(i);
+  if (!r) return false;
+  return loreRebirths() >= r.rb || loreMaxStage() >= r.stage;
+}
+function loreEpilogueUnlocked(){ return loreMaxStage() >= LORE_REGION_GATES[5]; }
+
+/* ---- 세계관 모달 : 붉은 달에 갇힌 차원 투기장 × 붉은 눈의 관측 의회 ---- */
+function showLoreModal(){
+  var w = WORLDVIEW;
+  var uR = 0, uS = 0;
+  for (var u = 0; u < w.regions.length; u++) if (loreRegionUnlocked(u)) uR++;
+  for (var v = 0; v < w.council.secrets.length; v++) if (loreSecretUnlocked(v)) uS++;
+  var h = '<div class="lore-modal">';
+  h += '<h2>📜 크림슨 아레나: 무한 윤회</h2>';
+  h += '<div class="m-sub">' + w.title + ' — ' + w.sub + '</div>';
+  h += '<div class="lore-progress">최고 Stage <b>' + fmt(loreMaxStage()) + '</b> · 구역 기록 <b>' + uR + ' / ' + w.regions.length + '</b> · 의회 비밀 <b>' + uS + ' / ' + w.council.secrets.length + '</b></div>';
+  h += '<div class="lore-hero"><b>프롤로그 — 붉은 달이 뜨는 밤</b>';
+  for (var i = 0; i < w.prologue.length; i++) h += '<p>' + w.prologue[i] + '</p>';
+  h += '</div>';
+  h += '<div class="lore-council"><b>🩸 ' + w.council.name + '</b>';
+  h += '<span class="lore-tag">' + w.council.tagline + '</span>';
+  h += '<p style="font-size:11.5px;color:#b9a8d9;line-height:1.6;margin-top:6px">' + w.council.intro + '</p>';
+  for (var s = 0; s < w.council.secrets.length; s++){
+    if (loreSecretUnlocked(s)){
+      h += '<div class="lore-secret"><b>' + w.council.secrets[s].title + '</b><p>' + w.council.secrets[s].text + '</p></div>';
+    } else {
+      var rule = loreSecretRule(s);
+      h += '<div class="lore-secret locked"><b>🔒 미해금 비밀 ' + (s + 1) + '</b><p>' + (rule ? rule.lock : '🔒 잠긴 기록 — 진행도 부족') + '</p></div>';
+    }
+  }
+  h += '</div>';
+  h += '<div class="lore-section-title">🗺️ 6개 구역 관측 기록 <small>붉은 달이 지켜보는 시련의 땅</small></div>';
+  for (var r = 0; r < w.regions.length; r++){
+    var rg = w.regions[r];
+    if (loreRegionUnlocked(r)){
+      h += '<div class="lore-region"><b>' + rg.name + ' <em>' + rg.sub + '</em></b><p>' + rg.record + '</p>'
+        + '<button class="btn small lore-replay" type="button" data-act="chapterReplay" data-id="' + (r + 1) + '">📜 구역 기록 연출 보기</button></div>';
+    } else {
+      h += '<div class="lore-region locked"><b>🔒 미개방 구역 <em>' + rg.sub + '</em></b><p>🔒 미개방 구역 · Stage ' + loreRegionGate(r) + ' 도달 시 해금</p></div>';
+    }
+  }
+  if (loreEpilogueUnlocked()){
+    h += '<p class="lore-epilogue">' + w.epilogue + '</p>';
+  } else {
+    h += '<p class="lore-epilogue locked">🔒 최종 기록 — Stage ' + LORE_REGION_GATES[5] + ' 도달 시 해금</p>';
+  }
+  h += '<div class="m-actions"><button class="btn" type="button" data-act="introReplay">🎬 인트로 다시 보기</button><button class="btn gold" type="button" data-act="closeModal">닫기</button></div>';
+  h += '</div>';
+  openModal(h);
+}
+
+/* ---- 메인 타이틀 화면 (#titleScreen) — 앱을 열면 전투 화면 위로 풀스크린 ---- */
+var _titleBootPending = false;
+
+function titleOpen(){
+  var el = document.getElementById('titleScreen');
+  return !!(el && !el.hidden);
+}
+function titleSlotText(){
+  var slot = (typeof activeSlot === 'number') ? activeSlot : 1;
+  if (!S || !S.loaded) return '슬롯 ' + slot + ' · 새 회차';
+  return '슬롯 ' + slot + ' · Stage ' + fmt(S.stage) + ' · 윤회 ' + (S.rebirths || 0) + '회';
+}
+function titleStartLabel(){
+  if (!S || !S.loaded) return '전투 입장';
+  if ((S.maxStage || 1) > 1 || (S.rebirths || 0) > 0 || (S.stage || 1) > 1) return '이어하기';
+  return '전투 입장';
+}
+function renderTitleScreen(){
+  /* 키 아트 배경의 붉은 달의 눈이 로고 상단에 그대로 드러난다 (별도 SVG 심볼 없음) */
+  var chip = document.getElementById('titleSlotChip');
+  if (chip) chip.textContent = titleSlotText();
+  var btn = document.getElementById('titleStartBtn');
+  var btnTxt = document.getElementById('titleStartTxt');
+  if (btnTxt) btnTxt.textContent = titleStartLabel();
+  else if (btn) btn.textContent = titleStartLabel();
+  moonEyeLayout();
+}
+/* 슬롯 전환·삭제·초기화·불러오기 직후 — 타이틀이 열려 있으면 칩·버튼 라벨을 즉시 갱신하고,
+   새 회차 슬롯이면 입장 시 오프닝 인트로(titlePostEntry)가 이어지도록 _titleBootPending 을 세팅한다 */
+function syncTitleAfterSlotChange(freshRun){
+  if (!titleOpen()) return;
+  var newRun = !!freshRun || !S || !S.loaded
+    || (typeof introEligible === 'function' && introEligible())
+    || (typeof titleStartLabel === 'function' && titleStartLabel() === '전투 입장');
+  _titleBootPending = newRun;
+  renderTitleScreen();
+}
+/* 붉은 달의 눈 위치 — #titleScreen 실제 크기로 cover + center 14px 기준을 직접 계산해 px로 세팅
+   (iOS WKWebView에서 calc(max(100vw, 56.25vh)) + 중첩 keyframe이 무시되는 문제를 우회).
+   .title-bg 는 위에서 14px 내려 배치돼 있고 transform-origin:50% 0 으로 scale(1.02~1.04) 확대된다. */
+function moonEyeLayout(){
+  var el = document.getElementById('titleScreen');
+  var eye = document.querySelector('#titleScreen .moon-eye');
+  if (!el || !eye) return;
+  var w = el.clientWidth || (typeof window !== 'undefined' && window.innerWidth) || 0;
+  var h = el.clientHeight || (typeof window !== 'undefined' && window.innerHeight) || 0;
+  if (!w || !h) return;
+  /* 키아트 720×1280 (9:16) — background-size:cover */
+  var tw = Math.max(w, h * 0.5625);
+  var th = Math.max(h, w * 1.7777778);
+  /* background-position: center 14px → 이미지 상단 y0 (상단 기준 scale 1.02~1.04 의 중간값 1.03 로 보정) */
+  var y0 = 14;
+  var sc = 1.03;
+  eye.style.top = ((y0 + th * 0.22854) * sc).toFixed(1) + 'px';
+  eye.style.width = ((tw * 0.3194) * sc).toFixed(1) + 'px';
+  eye.style.height = ((th * 0.0906) * sc).toFixed(1) + 'px';
+}
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function'){
+  window.addEventListener('resize', function(){ if (titleOpen()) moonEyeLayout(); });
+}
+function showTitleScreen(fromBoot){
+  var el = document.getElementById('titleScreen');
+  _titleBootPending = !!fromBoot;
+  /* 타이틀 이동 시 보스 광폭화 상태 초기화 */
+  if (typeof clearBossEnrage === 'function') clearBossEnrage();
+  /* 📊 PIP 딜미터기 — 타이틀 복귀 시 전투 메모리 초기화 */
+  if (typeof resetMeter === 'function') resetMeter();
+  renderTitleScreen();
+  if (!el) return false;
+  /* 타이틀 키아트 배경 복구 — hideTitleScreen 에서 해제한 GPU 이미지 메모리를 다시 연결 */
+  var bg = (el.querySelector ? el.querySelector('.title-bg') : null);
+  if (bg && bg.style) bg.style.backgroundImage = '';
+  el.hidden = false;
+  if (el.classList){
+    el.classList.remove('show');
+    void el.offsetWidth;
+    el.classList.add('show');
+  }
+  moonEyeLayout();
+  return true;
+}
+function hideTitleScreen(){
+  var el = document.getElementById('titleScreen');
+  if (el){
+    el.hidden = true;
+    /* 타이틀 키아트(title_keyart.jpg, 디코딩 ≈3.5MB)를 GPU 메모리에서 즉시 해제 — 전투 중 메모리 확보.
+       showTitleScreen() 에서 backgroundImage = '' 로 다시 복구한다. */
+    var bg = (el.querySelector ? el.querySelector('.title-bg') : null);
+    if (bg && bg.style) bg.style.backgroundImage = 'none';
+  }
+}
+/* [⚔️ 전투 입장/이어하기] — 타이틀을 닫고, 첫 터치로 BGM(ON일 때)을 즉시 언락·재생 */
+function titleEnter(){
+  if (!titleOpen()) return false;
+  hideTitleScreen();
+  if (typeof bgmStartOnGesture === 'function') bgmStartOnGesture();
+  var fromBoot = _titleBootPending;
+  _titleBootPending = false;
+  if (fromBoot && typeof titlePostEntry === 'function') titlePostEntry();
+  else if (typeof introEligible === 'function' && introEligible()){
+    /* 타이틀 화면(설정 → 🏠 타이틀 화면으로, 슬롯 삭제/전환 후 등)을 거쳐 다시 입장해도
+       아직 오프닝 인트로를 보지 않은 새 회차라면 인트로를 이어서 띄운다 */
+    if (!S.loaded) saveGame('new');
+    showIntroOverlay(false);
+    markPanelDirty();
+  }
+  else {
+    markPanelDirty();
+    /* 기존 회차도 입장 직후 오늘 출석을 아직 안 받았으면 출석 모달 */
+    if (typeof maybeOpenAttendanceModal === 'function') maybeOpenAttendanceModal();
+  }
+  return true;
+}
+/* 출석 보상 수령 후 첫 10뽑 온보딩 토스트 — 보석 270개 이상 + 기본 3인일 때 한 번만 안내.
+   S._tenGuideToasted 는 저장하지 않는 세션 1회 가드(상태를 새로 불러오면 함께 초기화된다). */
+function tenPullGuideToastOnce(){
+  if (typeof tenPullGuideReady !== 'function' || !tenPullGuideReady()) return false;
+  if (S._tenGuideToasted) return false;
+  S._tenGuideToasted = true;
+  toast('🎁 출석 보상 수령! 아래 [고급 10회]로 첫 용병을 뽑아 보세요');
+  return true;
+}
+
+/* 타이틀이 닫힌 뒤의 부팅 후속 흐름 — 인트로 / 첫 안내 / 오프라인 보상 / 오늘 출석 */
+function titlePostEntry(){
+  if (typeof introEligible === 'function' && introEligible()){
+    /* 최초 1회 프롤로그 인트로 — cg:flags.introSeen 없음 + 초반(maxStage<=2 · rebirths 0) */
+    if (!S.loaded){
+      saveGame('new');
+    } else {
+      var rew0 = offlineReward(S.prevSavedAt);
+      if (rew0) _pendingOffline = rew0;
+    }
+    showIntroOverlay(false);
+  } else if (!S.loaded){
+    saveGame('new');
+    showIntroModal();
+    /* 인트로를 안 거치고 바로 들어가는 새 회차 — 오늘 출석을 이미 받은 상태일 때만 지금 안내한다.
+       출석 대기 중이면 [출발]을 닫은 뒤 출석 모달 → 수령 후 10뽑 안내 토스트가 이어진다. */
+    if (!attendancePendingToday()) tenPullGuideToastOnce();
+  } else {
+    var rew = offlineReward(S.prevSavedAt);
+    if (rew){ _pendingOffline = rew; showOfflineModal(rew); }
+    else {
+      if (S.relicRefundPending > 0) toast('유물 상한 조정으로 초과 레벨을 골드 +' + fmt(S.relicRefundPending) + '로 환급했습니다');
+      /* 기존 회차 — 오늘 출석을 아직 안 받았으면 출석 모달 자동 오픈 */
+      maybeOpenAttendanceModal();
+    }
+  }
+}
+function scrollToSaveSlots(){
+  try {
+    var grid = document.querySelector('#modalBg .slot-grid');
+    if (grid && typeof grid.scrollIntoView === 'function') grid.scrollIntoView({block:'center'});
+  } catch (e) {}
+}
+function showTitleLoreGuideModal(){
+  var h = '<div class="title-guide-modal">';
+  h += '<h2>📖 세계관 · 도움말</h2>';
+  h += '<div class="m-sub">크림슨 아레나: 무한 윤회 — 세계관과 초보자 도움말을 확인합니다.</div>';
+  h += '<div class="title-guide-btns">';
+  h += '<button class="btn" type="button" data-act="lore"><b>📜 세계관 보기</b><small>붉은 달 · 관측 의회 · 6개 구역 기록</small></button>';
+  h += '<button class="btn" type="button" data-act="guide"><b>❓ 초보자 도움말</b><small>전투 · 모집 · 시너지 · 던전 · 원정</small></button>';
+  h += '</div>';
+  h += '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">닫기</button></div>';
+  h += '</div>';
+  openModal(h);
+}
+
+/* ---- 최초 1회 프롤로그 인트로 연출 (3줄 순차 페이드인 → [전장으로]) ----
+   cg:flags.introSeen 이 없고, 아직 초반(maxStage <= 2 · rebirths 0)인 경우에만 자동 1회.
+   기존 진행 중인 유저에게는 자동으로 뜨지 않고, 세계관 모달의 "인트로 다시 보기"로만 볼 수 있다. */
+function introEligible(){
+  if (!S) return false;
+  return !S.introSeen && (S.maxStage || 1) <= 2 && (S.rebirths || 0) === 0;
+}
+function showIntroOverlay(replay){
+  var el = document.getElementById('introOverlay');
+  if (!el) return false;
+  var lines = (typeof WORLDVIEW !== 'undefined' && WORLDVIEW.intro) || [];
+  setText('#introTitle', lines[0] || '붉은 달이 하늘을 삼켰다.');
+  for (var i = 0; i < 3; i++) setText('#introLine' + (i + 1), lines[i] || '');
+  if (!replay && S && !S.introSeen){
+    S.introSeen = true;
+    saveGame('intro');
+  }
+  el.hidden = false;
+  if (el.classList){
+    el.classList.remove('play');
+    void el.offsetWidth;
+    el.classList.add('play');
+  }
+  return true;
+}
+function introOpen(){
+  var el = document.getElementById('introOverlay');
+  return !!(el && !el.hidden);
+}
+function closeIntroOverlay(){
+  var el = document.getElementById('introOverlay');
+  if (el) el.hidden = true;
+  if (S && !S.introSeen){ S.introSeen = true; saveGame('flag'); }
+  markPanelDirty();
+  /* 인트로 뒤에 대기 중이던 오프라인 보상 모달 — 닫은 뒤에 출석 모달이 뜨도록 양보 */
+  if (_pendingOffline && !modalOpen()) showOfflineModal(_pendingOffline);
+  else if (!modalOpen()) {
+    /* 인트로를 닫으면 오늘 출석체크 모달 자동 오픈 → 수령 후 10뽑 안내 */
+    if (!maybeOpenAttendanceModal()) tenPullGuideToastOnce();
+  }
+}
+
+/* ---- 새 챕터(10스테이지) 첫 진입 스토리 팝업 오버레이 ----
+   프롤로그 인트로와 같은 어두운 오버레이 + 붉은 테두리 카드로 적안의 서기관 기록을 3줄 페이드인.
+   [⚔ 구역 진입] 버튼으로 닫히면 전투 재개(loop 가 overlay 동안 멈춤). 챕터당 1회 자동, 세계관에서 다시 보기 가능. */
+function chapterInfoFor(chapNo){
+  if (typeof WORLDVIEW === 'undefined' || !WORLDVIEW.chapters || !WORLDVIEW.chapters.length) return null;
+  var n = Math.max(1, Math.floor(chapNo || 1));
+  return WORLDVIEW.chapters[(n - 1) % WORLDVIEW.chapters.length];
+}
+/* 1~6챕터 스토리 카드 전용 배경 6종 — 채도·밝기를 낮추고 다크 그라디언트/비네트를 구운 뒷배경 */
+var STORY_CH_BG = [
+  'assets/gui/story_ch1_bg.webp', 'assets/gui/story_ch2_bg.webp', 'assets/gui/story_ch3_bg.webp',
+  'assets/gui/story_ch4_bg.webp', 'assets/gui/story_ch5_bg.webp', 'assets/gui/story_ch6_bg.webp'
+];
+function showChapterOverlay(chapNo, replay){
+  var el = document.getElementById('chapterOverlay');
+  var c = chapterInfoFor(chapNo);
+  if (!el || !c){
+    /* 스토리 카드를 띄울 수 없으면 대기 중인 돌파 보상은 기존 모달로 대체한다 */
+    if (_pendingChapterReward){
+      var lost = _pendingChapterReward;
+      _pendingChapterReward = null;
+      if (typeof showMilestoneModal === 'function') showMilestoneModal(lost);
+    }
+    return false;
+  }
+  var n = Math.max(1, Math.floor(chapNo || 1));
+  var band = ((n - 1) % 6) + 1;
+  var rn = (WORLDVIEW.regions && WORLDVIEW.regions[band - 1]) ? WORLDVIEW.regions[band - 1].sub : ('제' + band + ' 구역');
+  setText('#chapterEyebrow', '📜 적안의 서기관 기록 · ' + rn + ' · 윤회 ' + n + '번째 기록');
+  setText('#chapterTitle', c.name);
+  for (var i = 0; i < 3; i++) setText('#chapterLine' + (i + 1), c.lines[i] || '');
+  /* 카드 배경에 해당 챕터 전용 스토리 배경(채도·밝기 낮춘 뒷배경)만 깔끔하게 — 배경 위 달 눈알 워터마크/아이콘 없음 */
+  var bgEl = document.getElementById('chapterBg');
+  if (bgEl && bgEl.style && bgEl.style.setProperty) bgEl.style.setProperty('background-image', "url('" + STORY_CH_BG[band - 1] + "')");
+  /* 최초 돌파 보상 통합 — 스토리 팝업이 뜨는 구간의 챕터 대보스 보상은
+     별도 모달 없이 카드 하단 한 줄(🎁 최초 돌파 보상 · 보석 +N)로 함께 표시한다. */
+  var rw = replay ? null : _pendingChapterReward;
+  var rwEl = document.getElementById('chapterReward');
+  if (rwEl){
+    if (rw){
+      rwEl.textContent = milestoneRewardLine(rw);
+      rwEl.hidden = false;
+    } else {
+      rwEl.textContent = '';
+      rwEl.hidden = true;
+    }
+  }
+  /* Stage 60(60의 배수) 최초 격파 — 흑막 「붉은 눈의 관측 의회」 조우 연출도 스토리 카드 안에 합친다 */
+  var ccEl = document.getElementById('chapterCouncil');
+  if (ccEl){
+    if (rw && rw.stage % 60 === 0){
+      ccEl.innerHTML = '<div class="council-encounter"><b>붉은 눈의 관측 의회</b>'
+        + '<span>열세 개의 붉은 눈이 이번 윤회의 기록을 내려다본다.<br>되감기는 모래시계가 다시 뒤집히기 시작한다…</span></div>';
+      ccEl.hidden = false;
+    } else {
+      ccEl.innerHTML = '';
+      ccEl.hidden = true;
+    }
+  }
+  if (rw) _pendingChapterReward = null;
+  el.hidden = false;
+  if (el.classList){
+    el.classList.remove('play');
+    void el.offsetWidth;
+    el.classList.add('play');
+  }
+  return true;
+}
+function chapterOpen(){
+  var el = document.getElementById('chapterOverlay');
+  return !!(el && !el.hidden);
+}
+function closeChapterOverlay(){
+  var el = document.getElementById('chapterOverlay');
+  if (el) el.hidden = true;
+  markPanelDirty();
+}
+
+/* ---- 제N 순환 진입 오버레이 카드 ----
+   Stage 60(60의 배수) 최초 격파 후 Stage 61 진입 시: 「붉은 달의 눈」이 쾅 뜨는 순환 진입 카드.
+   [⚔ 제N 순환으로]로 닫히면 전투 재개. 닫힐 때 대기 중인 챕터 팝업이 있으면 이어서 띄운다. */
+var _pendingChapterOverlay = 0;
+function showCycleOverlay(prevCycle, curCycle){
+  var el = document.getElementById('cycleOverlay');
+  if (!el) return false;
+  var p = Math.max(1, Math.floor(prevCycle || 1));
+  var c = Math.max(2, Math.floor(curCycle || 2));
+  var eyeEl = document.getElementById('cycleEye');
+  var cycEyeHtml = (typeof CYCLE_TOWER_EYE_IMG !== 'undefined') ? CYCLE_TOWER_EYE_IMG : COUNCIL_EYE_SVG;
+  if (eyeEl && typeof cycEyeHtml !== 'undefined' && eyeEl.innerHTML !== cycEyeHtml) eyeEl.innerHTML = cycEyeHtml;
+  setText('#cycleEyebrow', '🩸 제' + p + ' 순환 종료 · 제' + c + ' 순환 시작');
+  setText('#cycleTitle', '붉은 달의 눈이 다시 떠오른다');
+  setText('#cycleLine1', '심연의 마왕이 쓰러졌다. 그러나 붉은 달이 다시 눈을 뜬다.');
+  setText('#cycleLine2', '— 제' + p + ' 순환 종료, 더 짙은 혈월의 제' + c + ' 순환이 시작된다.');
+  setText('#cycleBtn', '⚔ 제' + c + ' 순환으로');
+  el.hidden = false;
+  if (el.classList){
+    el.classList.remove('play');
+    void el.offsetWidth;
+    el.classList.add('play');
+  }
+  return true;
+}
+function cycleOpen(){
+  var el = document.getElementById('cycleOverlay');
+  return !!(el && !el.hidden);
+}
+function closeCycleOverlay(){
+  var el = document.getElementById('cycleOverlay');
+  if (el) el.hidden = true;
+  var pend = _pendingChapterOverlay;
+  _pendingChapterOverlay = 0;
+  if (pend && typeof showChapterOverlay === 'function') showChapterOverlay(pend, false);
+  markPanelDirty();
+}
+
+/* ---- 초보자 도움말 모달 (게임 가이드) ---- */
+var GUIDE_STEPS = [
+  {t:'전투 & 지휘 강타', d:'탱커·딜러·힐러 3인이 자동으로 싸웁니다. <em>화면을 탭</em>하면 지휘 강타로 추가 피해! 궁극기 3종(방패 돌진·유성 낙하·전체 치유)은 쿨타임이 차면 <em>오토 ON</em>으로 자동 발동합니다.'},
+  {t:'용병 모집 & 승급/초월', d:'골드·보석·무료 모집으로 용병을 얻습니다. 같은 용병 중복으로 <em>★1~★5 승급</em>, 윤회 7회 후 <em>★6~★10 초월 각성</em>이 열립니다. ★10 중복은 <em>영혼 파편</em>으로 바뀌어 원하는 용병의 중복 +1과 교환합니다.'},
+  {t:'스킬 & 원소 연계', d:'고유 스킬은 쿨타임마다 자동 발동하며 등급이 높을수록 화려하고 강해집니다. 적에게 화상이 걸렸을 때 <em>비전·화염 스킬</em>이 적중하면 <em>🔥 원소 폭발</em>, 빙결에 <em>물리·철벽·암흑 스킬</em>이 적중하면 <em>❄️ 쇄빙 강타</em>로 추가 피해! 신화 등급은 전용 기믹을 가집니다.'},
+  {t:'10분 던전 — 보석 광산 · 황금 유적', d:'원정 탭에서 10분마다 한 번씩 입장하는 13초 미니 전투입니다. <em>보석 광산</em>은 보석을, <em>황금 유적</em>은 골드를 줍니다(황금 유적의 보석 보상은 보석 광산에 합산). 제한시간 안에 처치하면 전액 보상과 함께 <em>다음 Tier가 해금</em>되어 보상이 커집니다. 실패해도 누적 피해 비율만큼 보상을 받습니다.'},
+  {t:'윤회 & 성물 소환', d:'Stage 30 이상에서 윤회하면 훈장과 함께 귀속 성물을 1종 소환합니다. <em>초기화</em>: 영웅 레벨·유물·궁극기·스테이지·이번 회차 골드. <em>영구 귀속</em>: 보유 영웅(성급·중복)·성물·특성·보석·훈장·모집권·영혼 파편·던전 Tier·최초 돌파 기록.'}
+];
+function showGuideModal(){
+  var h = '<div class="guide-modal">';
+  h += '<h2>❓ 초보자 도움말</h2>';
+  h += '<div class="guide-tip">💡 초반 성장 팁 — 스테이지가 안 밀릴 땐 [원정 → 전투·던전]의 황금 유적(골드) · 보석 광산(보석)을 돌아 용병 뽑기와 유물 단련을 올려 보세요!</div>';
+  h += '<div class="m-sub">크림슨 아레나: 무한 윤회 — 처음 시작했을 때 꼭 알아야 할 5가지만 정리했습니다.</div>';
+  for (var i = 0; i < GUIDE_STEPS.length; i++){
+    h += '<div class="guide-step"><span class="guide-num">' + (i + 1) + '</span><div><b>' + GUIDE_STEPS[i].t + '</b><p>' + GUIDE_STEPS[i].d + '</p></div></div>';
+  }
+  h += '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">확인</button></div>';
+  h += '</div>';
+  openModal(h);
+}
+
+/* ---- ⚙️ 설정 모달 — BGM · 효과음(SFX) · 스킬 이펙트 · 수동 저장 · 기록 초기화 통합 ---- */
+function settingsToggleRow(act, id, icon, title, desc, on, label){
+  return '<div class="set-row">'
+    + '<span class="set-ico" aria-hidden="true">' + icon + '</span>'
+    + '<span class="set-txt"><b>' + title + '</b><span>' + desc + '</span></span>'
+    + '<button class="toggle set-toggle ' + (on ? 'on' : '') + '" id="' + id + '" type="button" data-act="' + act + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + title + ' 전환">' + (label || (on ? 'ON' : 'OFF')) + '</button>'
+    + '</div>';
+}
+function settingsModalHtml(){
+  var bgm = bgmOn(), sfx = sfxOn(), fx = fxEnabled();
+  var h = '<div class="settings-modal">';
+  h += '<h2>⚙️ 설정</h2>';
+  h += '<div class="m-sub">음악 · 효과음 · 연출과 게임 기록을 여기서 관리합니다.</div>';
+  /* 상단 헤더에서 내려온 📜 세계관 · ❓ 초보자 도움말 바로가기 */
+  h += '<div class="set-shortcuts">'
+    + '<button class="btn set-shortcut" type="button" data-act="lore" aria-label="세계관 보기">📜 세계관</button>'
+    + '<button class="btn set-shortcut" type="button" data-act="guide" aria-label="초보자 도움말">❓ 초보자 도움말</button>'
+    + '</div>';
+  h += '<div class="set-list">';
+  h += settingsToggleRow('bgmToggle', 'bgmBtn', '🎵', '배경음악 (BGM)', '전장의 배경 음악을 켜고 끕니다.', bgm, bgm ? 'ON' : 'OFF');
+  h += settingsToggleRow('sfxToggle', 'sfxBtn', '🔊', '효과음 (SFX)', '타격 · 궁극기 · 뽑기 · 돌파 효과음', sfx);
+  h += settingsToggleRow('fxToggle', 'settingsFxBtn', '✨', '스킬 이펙트', '화려한 스킬 연출과 화면 흔들림', fx);
+  h += '</div>';
+  h += '<button class="btn set-save" type="button" data-act="save">💾 수동 저장</button>';
+  h += saveSectionHtml();
+  h += '<button class="btn set-title" type="button" data-act="titleOpen">🏠 타이틀 화면으로</button>';
+  /* 하단 초기화/삭제 위험 영역 없음 — 슬롯 삭제는 각 슬롯 카드 아래 개별 🗑️ 삭제 버튼으로 */
+  h += '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">닫기</button></div>';
+  h += '</div>';
+  return h;
+}
+function showSettingsModal(){
+  openModal(settingsModalHtml());
+}
+/* 설정 모달이 열려 있으면 토글 결과를 즉시 반영해 다시 그린다 */
+function refreshSettingsModal(){
+  if (!S || !modalOpen()) return;
+  var body = document.getElementById('modalBody');
+  if (!body || body.innerHTML.indexOf('settings-modal') < 0) return;
+  openModal(settingsModalHtml());
+}

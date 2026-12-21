@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c0b10">
+<meta name="description" content="크림슨 아레나: 무한 윤회 — 붉은 달 아래, 끝없는 윤회의 투기장. 방치형 다크 판타지 RPG.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="크림슨 아레나">
+<meta name="format-detection" content="telephone=no">
+<title>크림슨 아레나: 무한 윤회</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- ============================================================
+     SVG 엠블럼 · 아이콘 심볼 정의 (GUI 리뉴얼 — 다크 판타지 기호)
+     ============================================================ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="mgA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6a5e"/><stop offset=".5" stop-color="#d92b3c"/><stop offset="1" stop-color="#7c0f20"/></linearGradient>
+    <radialGradient id="mgB" cx=".5" cy=".42" r=".62"><stop offset="0" stop-color="#ffd27a"/><stop offset=".45" stop-color="#ff3b4f"/><stop offset="1" stop-color="#8e0f22"/></radialGradient>
+    <linearGradient id="gGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9a8"/><stop offset=".5" stop-color="#e2b250"/><stop offset="1" stop-color="#96661c"/></linearGradient>
+  </defs>
+  <!-- HUD 아이콘 -->
+  <symbol id="ic-cal" viewBox="0 0 24 24">
+    <rect x="3.4" y="5.2" width="17.2" height="15.4" rx="2" fill="#1a1f30" stroke="#e6c06a" stroke-width="1.5"/>
+    <path d="M3.4 9.4h17.2" stroke="#e6c06a" stroke-width="1.5"/>
+    <path d="M8 3.2v3.4M16 3.2v3.4" stroke="#e6c06a" stroke-width="2" stroke-linecap="round"/>
+    <path d="M12 11.4l2 2.6-2 4.2-2-4.2z" fill="#ff5468" stroke="#ffb3bc" stroke-width=".6"/>
+  </symbol>
+  <symbol id="ic-gear" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="6.3" fill="none" stroke="#e6c06a" stroke-width="5.2" stroke-dasharray="2.7 2.25"/>
+    <circle cx="12" cy="12" r="6.9" fill="#1a1f30" stroke="#e6c06a" stroke-width="1.5"/>
+    <circle cx="12" cy="12" r="2.6" fill="none" stroke="#e6c06a" stroke-width="1.5"/>
+  </symbol>
+  <!-- 역할 · 지표 아이콘 -->
+  <symbol id="ic-shield" viewBox="0 0 24 24">
+    <path d="M12 2.6l8.4 3v6.6c0 4.9-3.3 8.6-8.4 10.2-5.1-1.6-8.4-5.3-8.4-10.2V5.6Z" fill="#14375c" stroke="#7fc0ff" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M12 7v9.4M8.2 10.8h7.6" stroke="#d6ecff" stroke-width="2" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="ic-sword" viewBox="0 0 24 24">
+    <path d="M20.8 3.2l-1 5.8-5.6 1.2-3.8-3.8 1.2-5.6Z" fill="#ffc29c" stroke="#ffd9bd" stroke-width="1.1" stroke-linejoin="round"/>
+    <path d="M21 3L10 14" stroke="#ffe8d4" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M6.4 11.6l6 6" stroke="#e6c06a" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M8.4 16l-3.6 3.6" stroke="#a8783c" stroke-width="3.2" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="ic-heal" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="9.2" fill="#0f3520" stroke="#7ceb9a" stroke-width="1.6"/>
+    <path d="M12 6.6v10.8M6.6 12h10.8" stroke="#c8ffd6" stroke-width="2.6" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="ic-meteor" viewBox="0 0 24 24">
+    <circle cx="15.8" cy="15.4" r="5.6" fill="#ff7a45"/>
+    <circle cx="14.2" cy="13.8" r="2.1" fill="#ffd76a"/>
+    <path d="M10.4 10.6L2.6 4M9.6 13.6L2.4 10.4M13.8 9.4L8.4 2.6" stroke="#ffb066" stroke-width="2.1" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="ic-bars" viewBox="0 0 24 24">
+    <rect x="3.4" y="12.4" width="4.2" height="8.2" rx="1" fill="#ff6b7a"/>
+    <rect x="9.9" y="8" width="4.2" height="12.6" rx="1" fill="#e6c06a"/>
+    <rect x="16.4" y="3.6" width="4.2" height="17" rx="1" fill="#7fc0ff"/>
+  </symbol>
+  <symbol id="ic-clock" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="1.8"/>
+    <path d="M12 7v5.2l3.4 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="ic-crown" viewBox="0 0 24 24">
+    <path d="M3.6 18.4L5 7l4.7 4.6L12 4.6l2.3 7L19 7l1.4 11.4Z" fill="url(#gGold)" stroke="#fff0bf" stroke-width="1.1" stroke-linejoin="round"/>
+    <path d="M5.2 20.4h13.6" stroke="#d8a23c" stroke-width="1.8" stroke-linecap="round"/>
+    <circle cx="12" cy="14.8" r="1.3" fill="#a3162a"/>
+  </symbol>
+  <symbol id="ic-chalice" viewBox="0 0 24 24">
+    <path d="M6.6 3.6h10.8l-1.1 6.2c-.6 3.1-2.6 4.7-4.3 4.7s-3.7-1.6-4.3-4.7Z" fill="url(#gGold)" stroke="#fff0bf" stroke-width="1.1" stroke-linejoin="round"/>
+    <path d="M12 14.5v4.6M8 20.6h8" stroke="#d8a23c" stroke-width="2" stroke-linecap="round"/>
+    <path d="M9.4 6h1.4l-.3 3.2c-.15 1.5-.5 2.6-1 3.3" stroke="#fff6d6" stroke-width="1.1" fill="none" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="ic-orb" viewBox="0 0 24 24">
+    <circle cx="12" cy="13" r="8.2" fill="#3b1f7a" stroke="#9be4ff" stroke-width="1.5"/>
+    <circle cx="12" cy="13" r="5.5" fill="#6a3df0"/>
+    <path d="M8.7 11.2c.9-1.5 2.3-2.4 3.9-2.7" stroke="#e3f7ff" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+    <path d="M18.8 3.4l.7 1.7 1.7.7-1.7.7-.7 1.7-.7-1.7-1.7-.7 1.7-.7Z" fill="#d9f4ff"/>
+  </symbol>
+  <!-- 버튼 아이콘 -->
+  <symbol id="ic-skip" viewBox="0 0 24 24">
+    <path d="M3.4 5.2L11.2 12 3.4 18.8Z" fill="currentColor"/>
+    <path d="M11.8 5.2L19.6 12 11.8 18.8Z" fill="currentColor"/>
+    <rect x="19.7" y="5.2" width="2" height="13.6" rx=".7" fill="currentColor"/>
+  </symbol>
+  <symbol id="ic-bolt" viewBox="0 0 24 24">
+    <path d="M13.4 2.2L4.6 13.4h5.8l-1.5 8.4 9-11.6h-5.8Z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="ic-repeat" viewBox="0 0 24 24">
+    <path d="M5.2 10.4A7.2 7.2 0 0 1 18.6 7.6M18.8 13.6A7.2 7.2 0 0 1 5.4 16.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    <path d="M18.9 3.4v4.4h-4.4M5.1 20.6v-4.4h4.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="ic-gift" viewBox="0 0 24 24">
+    <rect x="4.2" y="10.2" width="15.6" height="9.8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path d="M3 10.2h18M12 6.6V20M12 6.6c-1.5-3-5.5-3.4-5.5-.6 0 1.6 2.4 1.3 5.5.6zm0 0c1.5-3 5.5-3.4 5.5-.6 0 1.6-2.4 1.3-5.5.6z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="ic-x" viewBox="0 0 24 24">
+    <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+  </symbol>
+  <!-- 탭 아이콘 -->
+  <symbol id="ic-party" viewBox="0 0 24 24">
+    <circle cx="12" cy="7" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/>
+    <path d="M5.6 19.6c.4-3.4 3-5.6 6.4-5.6s6 2.2 6.4 5.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+    <circle cx="5.2" cy="9.2" r="2.1" fill="none" stroke="currentColor" stroke-width="1.5"/>
+    <circle cx="18.8" cy="9.2" r="2.1" fill="none" stroke="currentColor" stroke-width="1.5"/>
+    <path d="M2.4 17.4c.3-2.1 1.7-3.4 3.4-3.6M21.6 17.4c-.3-2.1-1.7-3.4-3.4-3.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="ic-skill" viewBox="0 0 24 24">
+    <path d="M12 2.6l2.3 6.6 6.6 2.3-6.6 2.3-2.3 6.6-2.3-6.6L3.1 11.5l6.6-2.3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+    <circle cx="12" cy="11.5" r="1.5" fill="currentColor"/>
+  </symbol>
+  <symbol id="ic-relic" viewBox="0 0 24 24">
+    <path d="M7 4.2h10l4 5.5L12 20.8 3 9.7Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M3 9.7h18M12 9.7v11.1" fill="none" stroke="currentColor" stroke-width="1.4"/>
+  </symbol>
+  <symbol id="ic-camp" viewBox="0 0 24 24">
+    <path d="M6 21V3.4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    <path d="M6 4.2h12.4l-3.2 4.2 3.2 4.2H6Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="ic-save" viewBox="0 0 24 24">
+    <path d="M4.6 5.2h11.2l3.6 3.6v10a1.2 1.2 0 0 1-1.2 1.2H4.6a1.2 1.2 0 0 1-1.2-1.2V6.4a1.2 1.2 0 0 1 1.2-1.2Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M8 5.2v4.2h7.2V5.2M7.4 20v-6.4h9.2V20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="ic-book" viewBox="0 0 24 24">
+    <path d="M12 6.4C10.2 4.9 7.4 4.4 3.6 4.8v13.4c3.8-.4 6.6.1 8.4 1.6 1.8-1.5 4.6-2 8.4-1.6V4.8c-3.8-.4-6.6.1-8.4 1.6Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M12 6.4V19.8" stroke="currentColor" stroke-width="1.6"/>
+  </symbol>
+</svg>
+
+<div id="app">
+
+  <!-- ===== 상단 HUD ===== -->
+  <header id="hud">
+    <div class="hud-main">
+      <span class="crest" aria-hidden="true"><img class="crest-img" src="assets/gui/moon_eye_icon.webp" alt="" draggable="false"></span>
+      <div class="stage-chip" aria-live="polite">
+        <span class="sc-num"><span class="sc-lbl">STAGE</span><b id="stageVal">1</b></span>
+        <span id="stageBossTag" class="sc-boss" hidden>BOSS</span>
+        <span id="cycleBadge" class="sc-cycle" hidden>제2 순환</span>
+      </div>
+      <i class="hud-vline" aria-hidden="true"></i>
+      <div class="hud-zone" aria-live="polite">
+        <span class="hz-k" id="zoneNo">제1 구역</span>
+        <strong id="zoneName">속삭이는 숲 폐허</strong>
+      </div>
+      <span class="grow"></span>
+      <button id="attendanceBtn" class="icon-btn att-btn" type="button" data-act="attendance" aria-label="7일 출석체크" title="7일 출석체크"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-cal"/></svg><span class="dot" id="attDot" aria-hidden="true"></span></button>
+      <button id="settingsBtn" class="icon-btn settings-btn" type="button" data-act="settings" aria-label="설정" title="설정"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-gear"/></svg></button>
+    </div>
+    <div class="res-row">
+      <span class="res gold"><img class="ric" src="assets/gui/ic_coin_s.webp" alt="" draggable="false"><b id="goldVal">0</b></span>
+      <span class="res gem"><img class="ric" src="assets/gui/ic_gem_s.webp" alt="" draggable="false"><b id="gemVal">0</b></span>
+      <span class="res soul"><img class="ric" src="assets/gui/ic_soul_s.webp" alt="" draggable="false"><b id="soulVal">0</b></span>
+      <span class="res ticket"><img class="ric" src="assets/gui/ic_ticket_s.webp" alt="" draggable="false"><b id="ticketVal">0</b></span>
+    </div>
+  </header>
+
+  <!-- ===== 전투 아레나 (항상 보임) ===== -->
+  <section id="arena" class="arena" aria-label="전투 아레나 — 화면을 탭하면 지휘 강타">
+    <div id="fxGround" class="fx-ground" aria-hidden="true"></div>
+    <img class="arena-corner tl" src="assets/gui/corner.webp" alt="" aria-hidden="true" draggable="false">
+    <img class="arena-corner tr" src="assets/gui/corner.webp" alt="" aria-hidden="true" draggable="false">
+    <img class="arena-corner bl" src="assets/gui/corner.webp" alt="" aria-hidden="true" draggable="false">
+    <img class="arena-corner br" src="assets/gui/corner.webp" alt="" aria-hidden="true" draggable="false">
+    <!-- ⚔ 전용 Canvas 2D 스킬·궁극기 이펙트 레이어 — 유닛 위, HUD·딜미터기 아래 -->
+    <canvas id="fxCanvas" class="fx-canvas" aria-hidden="true"></canvas>
+    <div class="arena-top">
+      <span id="arenaInfo" class="arena-info">다음 보스 Stage 10</span>
+      <span id="finalBossBadge" class="final-boss-badge" hidden>🔥 제1순환 최종 보스 · 심연의 마왕</span>
+      <!-- ⚔ 교전 중 배너 — 아레나 안쪽 상단 자리(고정 오버레이: 화면 높이 출렁임 없음 · 우측 상단 📅/⚙️ 버튼과 비겹침) -->
+      <div id="stageLoopBanner" class="arena-loop-banner" hidden>
+        <button id="bossBtn" class="boss-btn" type="button" data-act="bossChallenge">보스 도전</button>
+      </div>
+      <span id="bossTimer" class="boss-timer" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="#ff9da6" stroke-width="2"/><path d="M12 7v5l3.5 2" fill="none" stroke="#ff9da6" stroke-width="2" stroke-linecap="round"/></svg>
+        <b id="bossTimerTxt">60.0s</b>
+      </span>
+    </div>
+
+    <div class="arena-stage">
+      <!-- 왼쪽부터 후위(힐러) → 중위(딜러) → 전위(탱커), 탱커가 적 바로 앞에 선다 -->
+      <div class="party-line">
+        <div class="unit" id="unitHealer">
+          <div class="unit-body"><div class="unit-art" id="artHealer"></div><i class="unit-shadow" aria-hidden="true"></i></div>
+          <div class="unit-hp"><i id="hp-healer"></i></div>
+          <div class="unit-skill" id="skb-healer"><i id="sk-healer"></i></div>
+          <div class="unit-name" id="nameHealer">힐러</div>
+        </div>
+        <div class="unit" id="unitDealer">
+          <div class="unit-body"><div class="unit-art" id="artDealer"></div><i class="unit-shadow" aria-hidden="true"></i></div>
+          <div class="unit-hp"><i id="hp-dealer"></i></div>
+          <div class="unit-skill" id="skb-dealer"><i id="sk-dealer"></i></div>
+          <div class="unit-name" id="nameDealer">딜러</div>
+        </div>
+        <div class="unit" id="unitTank">
+          <div class="unit-body"><div class="unit-art" id="artTank"></div><i class="unit-shadow" aria-hidden="true"></i></div>
+          <div class="unit-hp"><i id="hp-tank"></i></div>
+          <div class="unit-skill" id="skb-tank"><i id="sk-tank"></i></div>
+          <div class="unit-name" id="nameTank">탱커</div>
+        </div>
+      </div>
+      <div class="enemy-wrap" id="enemyWrap">
+        <div class="enemy-name" id="enemyName">몬스터</div>
+        <div class="enrage-badge" id="enrageBadge" hidden>💢 광폭화</div>
+        <div class="enemy-box" id="enemyBox"></div>
+        <div class="enemy-hp"><i id="enemyHpFill"></i><span id="enemyHpText">0 / 0</span></div>
+      </div>
+    </div>
+
+    <!-- 📊 접이식 PIP 역할별 기여도 — 기본은 화살표 손잡이(◀)만, 클릭하면 ▶와 함께 박스가 열린다
+         각 역할은 평균(메인 굵은 수치) + 실시간 최근 3초 창(서브 수치) 딱 2가지만 보여준다 -->
+    <div id="dpsPip" class="dps-pip">
+      <button id="dpsPipToggle" class="dps-pip-tab" type="button" data-act="dpsPipToggle" aria-label="역할별 기여도 열기" aria-expanded="false" title="역할별 기여도 (평균 · 실시간)"><span id="dpsPipArrow" class="dpt-arrow">◀</span><svg class="dpt-ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-bars"/></svg></button>
+      <div id="dpsPipBox" class="dps-pip-box" hidden>
+        <div class="dps-pip-head"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-bars"/></svg><b>역할별 기여도</b><i>평균 · 3초</i></div>
+        <div class="dps-pip-row tank">
+          <div class="dpp-top"><span class="dpp-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#ic-shield"/></svg></span><b>전위 탱커</b><em>DTPS</em></div>
+          <div class="dpp-valrow">
+            <span class="dpp-avgwrap"><em>평균 DTPS</em><strong id="dpsPipAvgTank">0</strong></span>
+            <span class="dpp-livewrap"><em>실시간 DTPS</em><b id="dpsPipLiveTank">0</b></span>
+          </div>
+          <div class="dpp-bar"><i id="dpsPipBarTank"></i></div>
+        </div>
+        <div class="dps-pip-row dealer">
+          <div class="dpp-top"><span class="dpp-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#ic-sword"/></svg></span><b>중위 딜러</b><em>DPS</em></div>
+          <div class="dpp-valrow">
+            <span class="dpp-avgwrap"><em>평균 DPS</em><strong id="dpsPipAvgDealer">0</strong></span>
+            <span class="dpp-livewrap"><em>실시간 DPS</em><b id="dpsPipLiveDealer">0</b></span>
+          </div>
+          <div class="dpp-bar"><i id="dpsPipBarDealer"></i></div>
+        </div>
+        <div class="dps-pip-row healer">
+          <div class="dpp-top"><span class="dpp-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#ic-heal"/></svg></span><b>후위 힐러</b><em>HPS</em></div>
+          <div class="dpp-valrow">
+            <span class="dpp-avgwrap"><em>평균 HPS</em><strong id="dpsPipAvgHealer">0</strong></span>
+            <span class="dpp-livewrap"><em>실시간 HPS</em><b id="dpsPipLiveHealer">0</b></span>
+          </div>
+          <div class="dpp-bar"><i id="dpsPipBarHealer"></i></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="wipeNote" class="wipe-note" hidden>재정비 중…</div>
+    <div id="fx" class="fx" aria-hidden="true"></div>
+    <div class="tap-hint" aria-hidden="true">화면을 탭하면 지휘 강타</div>
+  </section>
+
+  <!-- ===== 궁극기 퀵바 ===== -->
+  <div id="skillBar" role="group" aria-label="파티 궁극기">
+    <button class="ult-chip" id="ult-shield" type="button" data-act="cast" data-id="shield" aria-label="방패 돌진 사용">
+      <span class="ult-med" aria-hidden="true"><i class="m-out"></i><i class="m-in"><img class="ult-img" src="assets/gui/ult_shield.webp" alt="" draggable="false"></i></span>
+      <span class="uc-name">방패 돌진</span>
+      <i class="uc-cd"><span id="cd_shield"></span></i>
+    </button>
+    <button class="ult-chip" id="ult-meteor" type="button" data-act="cast" data-id="meteor" aria-label="유성 낙하 사용">
+      <span class="ult-med" aria-hidden="true"><i class="m-out"></i><i class="m-in"><img class="ult-img" src="assets/gui/ult_meteor.webp" alt="" draggable="false"></i></span>
+      <span class="uc-name">유성 낙하</span>
+      <i class="uc-cd"><span id="cd_meteor"></span></i>
+    </button>
+    <button class="ult-chip" id="ult-heal" type="button" data-act="cast" data-id="heal" aria-label="전체 치유 사용">
+      <span class="ult-med" aria-hidden="true"><i class="m-out"></i><i class="m-in"><img class="ult-img" src="assets/gui/ult_heal.webp" alt="" draggable="false"></i></span>
+      <span class="uc-name">전체 치유</span>
+      <i class="uc-cd"><span id="cd_heal"></span></i>
+    </button>
+    <button id="autoMini" class="auto-chip" type="button" data-act="autoSkill" aria-label="오토 스킬 전환"><span class="sw" aria-hidden="true"><i></i></span><span class="al"><em>AUTO</em><b id="autoMiniTxt">ON</b></span></button>
+  </div>
+
+  <!-- ===== 하단 4탭 ===== -->
+  <nav id="tabs" role="tablist" aria-label="메뉴">
+    <button class="tab on" type="button" role="tab" data-act="tab" data-tab="party" id="tabParty">
+      <span class="dot"></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-party"/></svg>
+      파티
+    </button>
+    <button class="tab" type="button" role="tab" data-act="tab" data-tab="skills">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-skill"/></svg>
+      스킬
+    </button>
+    <button class="tab" type="button" role="tab" data-act="tab" data-tab="relics">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-relic"/></svg>
+      유물
+    </button>
+    <button class="tab" type="button" role="tab" data-act="tab" data-tab="camp" id="tabCamp">
+      <span class="dot"></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-camp"/></svg>
+      원정
+    </button>
+  </nav>
+
+  <main id="panel">
+    <section class="view on" id="v-party" aria-label="파티 편성과 강화"></section>
+    <section class="view" id="v-skills" aria-label="전투 스킬과 시너지"></section>
+    <section class="view" id="v-relics" aria-label="장비와 유물"></section>
+    <section class="view" id="v-camp" aria-label="보스와 원정"></section>
+  </main>
+
+</div>
+
+<!-- 하단 고정 슬림 배너 320×50 (48-ads.js · AD_CONFIG.banner) -->
+<div id="adBottomBanner" class="ad-bottom-banner" role="complementary" aria-label="광고 배너" hidden></div>
+
+<div id="modalBg" class="modal-bg" hidden>
+  <div class="modal" role="dialog" aria-modal="true">
+    <div id="modalBody"></div>
+  </div>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<audio id="bgmAudio" src="assets/bgm.mp3" loop preload="none"></audio>
+<!-- ===== 최초 1회 프롤로그 인트로 ===== -->
+<div id="introOverlay" class="intro-overlay" hidden>
+  <div class="intro-card" role="dialog" aria-modal="true" aria-label="프롤로그">
+    <div class="intro-moon" aria-hidden="true"></div>
+    <div class="intro-eyebrow">📜 프롤로그 · 크림슨 아레나: 무한 윤회</div>
+    <h2 id="introTitle" class="intro-title">붉은 달이 하늘을 삼켰다.</h2>
+    <p class="intro-line" id="introLine1"></p>
+    <p class="intro-line" id="introLine2"></p>
+    <p class="intro-line" id="introLine3"></p>
+    <button id="introBtn" class="btn-gold intro-btn" type="button" data-act="introClose">⚔ 전장으로</button>
+  </div>
+</div>
+<!-- ===== 새 챕터(10스테이지) 첫 진입 스토리 팝업 ===== -->
+<div id="chapterOverlay" class="intro-overlay chapter-overlay" hidden>
+  <div class="intro-card chapter-card" role="dialog" aria-modal="true" aria-label="구역 기록">
+    <div class="chapter-bg" id="chapterBg" aria-hidden="true"></div>
+    <div class="intro-eyebrow" id="chapterEyebrow">📜 적안의 서기관 기록</div>
+    <h2 id="chapterTitle" class="intro-title">구역</h2>
+    <p class="intro-line" id="chapterLine1"></p>
+    <p class="intro-line" id="chapterLine2"></p>
+    <p class="intro-line" id="chapterLine3"></p>
+    <div id="chapterCouncil" hidden></div>
+    <div class="chapter-reward" id="chapterReward" hidden></div>
+    <button id="chapterBtn" class="btn-gold intro-btn" type="button" data-act="chapterClose">⚔ 구역 진입</button>
+  </div>
+</div>
+<!-- ===== 순환 진입 오버레이 (Stage 60의 배수 최초 격파 → Stage 61 진입) ===== -->
+<div id="cycleOverlay" class="intro-overlay cycle-overlay" hidden>
+  <div class="intro-card cycle-card" role="dialog" aria-modal="true" aria-label="순환 진입">
+    <div class="cycle-flash" aria-hidden="true"></div>
+    <div class="cycle-eye" id="cycleEye" aria-hidden="true"></div>
+    <div class="intro-eyebrow" id="cycleEyebrow">🩸 제1 순환 종료 · 제2 순환 시작</div>
+    <h2 id="cycleTitle" class="intro-title">붉은 달의 눈이 다시 떠오른다</h2>
+    <p class="intro-line" id="cycleLine1"></p>
+    <p class="intro-line" id="cycleLine2"></p>
+    <button id="cycleBtn" class="btn-gold intro-btn" type="button" data-act="cycleClose">⚔ 제2 순환으로</button>
+  </div>
+</div>
+<!-- ===== 메인 타이틀 화면 (앱을 열면 전투 화면 위로 풀스크린) ===== -->
+<div id="titleScreen" class="title-screen" hidden>
+  <div class="title-bg" aria-hidden="true">
+    <!-- 붉은 달의 눈 — 키아트 눈 위치에 겹치는 동공 글로우 맥동 -->
+    <div class="moon-eye">
+      <span class="moon-eye-glow"></span>
+    </div>
+  </div>
+  <div class="title-moon-glow" aria-hidden="true"></div>
+  <div class="title-vignette" aria-hidden="true"></div>
+  <div class="title-embers" id="titleEmbers" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="title-frame" aria-hidden="true">
+    <img class="tf tl" src="assets/gui/corner.webp" alt=""><img class="tf tr" src="assets/gui/corner.webp" alt="">
+    <img class="tf bl" src="assets/gui/corner.webp" alt=""><img class="tf br" src="assets/gui/corner.webp" alt="">
+  </div>
+  <div class="title-inner" role="dialog" aria-modal="true" aria-label="크림슨 아레나: 무한 윤회 메인 타이틀">
+    <div class="title-logo">
+      <div class="title-ornament top" aria-hidden="true"><span></span><b>◆</b><span></span></div>
+      <div class="title-kicker">CRIMSON ARENA</div>
+      <h1 class="title-main">크림슨 아레나</h1>
+      <div class="title-sub">무한 윤회</div>
+    </div>
+    <p class="title-copy">붉은 달 아래, 끝없는 윤회의 투기장</p>
+    <div class="title-slot-chip" id="titleSlotChip">슬롯 1 · 새 회차</div>
+    <div class="title-actions">
+      <div class="title-start-wrap">
+        <button id="titleStartBtn" class="btn crimson title-start" type="button" data-act="titleStart"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-sword"/></svg><span id="titleStartTxt">전투 입장</span></button>
+      </div>
+      <div class="title-sub-btns">
+        <button id="titleSlotsBtn" class="btn title-sub-btn" type="button" data-act="titleSlots"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-save"/></svg><span>세이브 슬롯</span></button>
+        <button id="titleLoreBtn" class="btn title-sub-btn" type="button" data-act="titleLoreGuide"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-book"/></svg><span>세계관 · 도움말</span></button>
+        <button id="titleSettingsBtn" class="btn title-sub-btn" type="button" data-act="titleSettings"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-gear"/></svg><span>설정</span></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- 게임 코드: 외부 JS 파일로 분리 (00-data → … → 48-ads → … → 90-boot 순서 고정) -->
+  <script src="js/00-data.js"></script>
+  <script src="js/05-util.js"></script>
+  <script src="js/10-core.js"></script>
+  <script src="js/20-art.js"></script>
+  <script src="js/30-battle.js"></script>
+  <script src="js/32-fxcanvas.js"></script>
+  <script src="js/35-skills.js"></script>
+  <script src="js/40-ui.js"></script>
+  <script src="js/45-sfx.js"></script>
+  <script src="js/48-ads.js"></script>
+  <script src="js/50-panels.js"></script>
+  <script src="js/60-events.js"></script>
+  <script src="js/90-boot.js"></script>
+</body>
+</html>

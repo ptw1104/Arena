@@ -3176,6 +3176,14 @@ textarea, input, .save-code-box { -webkit-user-select: text; user-select: text; 
 
 /* ── ⚙️ 설정 → 게임: PC 전용 화면 배율 (min-width:900px 에서만 노출) ── */
 .set-scale-row{ display:none; }
+.set-unit-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;margin:6px 0 2px;border-radius:6px;border:1px solid #2a2940;background:linear-gradient(180deg,#161a29 0%,#0d0f18 100%)}
+.set-unit-row .ssr-ico{flex:0 0 auto;width:24px;text-align:center;font-size:15px}
+.set-unit-row .ssr-txt{flex:1 1 140px;min-width:0;display:flex;flex-direction:column;gap:1px}
+.set-unit-row .ssr-txt b{font-size:11.5px;color:#f7efdb}
+.set-unit-row .ssr-txt span{font-size:9.5px;color:#9a917e;line-height:1.35}
+.set-unit-btns{flex:0 0 auto;display:flex;gap:4px}
+.set-unit-btns button{min-width:46px;height:32px;padding:0 9px;border-radius:4px;font-size:11px;font-weight:800;color:#a39a84;border:1px solid #2a2940;background:#0c0f18;font-family:var(--gf-sans)}
+.set-unit-btns button.on{color:#ffe9b0;border-color:#d8b15c;background:linear-gradient(180deg,#8c1c2e 0%,#520d1a 60%,#2a070e 100%)}
 @media (min-width: 900px){
   .set-scale-row{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 10px; margin:6px 0 2px;
     border-radius:6px; border:1px solid #2a2940; background:linear-gradient(180deg,#161a29 0%,#0d0f18 100%); }

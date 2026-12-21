@@ -800,17 +800,17 @@ function relicSumBarHtml(){
     if (!r) return 0;
     var lv = relicLv(id), aw = relicAwakenLv(id);
     if (r.kind === 'dr' || r.kind === 'crit') return Math.min(r.cap, r.per * lv);
-    if (r.kind === 'pct' && id === 'hp') return r.per * lv + (relicAwaken('def') ? relicAwaken('def').per * aw : 0);
-    if (r.kind === 'cdmg') return r.per * lv + (relicAwaken('crit') ? relicAwaken('crit').per * relicAwakenLv('crit') : 0);
-    return r.per * lv;
+    if (r.kind === 'pct' && id === 'hp') return relicLinearValue('hp') + (relicAwaken('def') ? relicAwaken('def').per * aw : 0);
+    if (r.kind === 'cdmg') return relicLinearValue('cdmg') + (relicAwaken('crit') ? relicAwaken('crit').per * relicAwakenLv('crit') : 0);
+    return relicLinearValue(id);
   }
   var h = '<div class="relic-sum" id="relicSumBar" aria-label="현재 유물 총합 버프">';
   h += '<span class="rs-lbl">유물 총합</span>';
   h += '<span>공격력 <b id="rsumAtk">+' + pctText(val('atk')) + '</b></span>';
-  h += '<span>체력 <b id="rsumHp">+' + pctText(val('hp')) + '</b>' + (relicAwakenLv('def') > 0 ? '<em class="rsum-aw" title="철벽의 방패 ✨각성 ' + relicAwakenLv('def') + ' (파티 체력 +4%/각성)">✨</em>' : '') + '</span>';
+  h += '<span>체력 <b id="rsumHp">+' + pctText(val('hp')) + '</b>' + (relicAwakenLv('def') > 0 ? '<em class="rsum-aw" title="철벽의 방패 ✨각성 ' + relicAwakenLv('def') + ' (파티 체력 +2%/각성)">✨</em>' : '') + '</span>';
   h += '<span>받피해 <b id="rsumDef">-' + pctText(val('def')) + '</b></span>';
   h += '<span>치확 <b id="rsumCrit">+' + pctText(val('crit')) + '</b></span>';
-  h += '<span>치피 <b id="rsumCdmg">x' + critDmg().toFixed(2) + '</b>' + (relicAwakenLv('crit') > 0 ? '<em class="rsum-aw" title="예리한 송곳니 ✨각성 ' + relicAwakenLv('crit') + ' (치명타 피해 +5%/각성)">✨</em>' : '') + '</span>';
+  h += '<span>치피 <b id="rsumCdmg">x' + critDmg().toFixed(2) + '</b>' + (relicAwakenLv('crit') > 0 ? '<em class="rsum-aw" title="예리한 송곳니 ✨각성 ' + relicAwakenLv('crit') + ' (치명타 피해 +2.5%/각성)">✨</em>' : '') + '</span>';
   h += '<span>골드 <b id="rsumGold">+' + pctText(val('gold')) + '</b></span>';
   h += '</div>';
   return h;

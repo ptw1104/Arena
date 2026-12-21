@@ -983,7 +983,7 @@ _cloudAuth = caCloudReadAuth();
 if (typeof document !== 'undefined' && document.addEventListener){
   document.addEventListener('visibilitychange', function(){
     if (document.visibilityState === 'hidden' || document.hidden) caCloudFlushOnHide();
-    else { try { caCloudCheckRemoteLatest({ reason: 'visible' }); } catch (e) {} }
+    else { try { caCloudCheckRemoteLatest({ reason: 'visible' }); } catch (e) {} try { if (typeof caPingSend === 'function') caPingSend(false); } catch (e2) {} }
   });
 }
 if (typeof window !== 'undefined' && window.addEventListener){
@@ -991,6 +991,60 @@ if (typeof window !== 'undefined' && window.addEventListener){
   window.addEventListener('online', function(){ try { caCloudAutoFlush(); caCloudCheckRemoteLatest({ reason: 'online' }); } catch (e) {} });
 }
 try { caCloudArmBootCheck(); } catch (e) {}
+
+/* ---------- 📊 익명 접속 통계 ping (로그인 여부 무관 · 앱 실행 시 + 2.5분마다) ----------
+   · localStorage 'cg:visitor' 에 익명 visitorId(UUID) 를 만들어 POST /ping (Worker 통계 전용 · 개인정보 없음)
+   · 화면이 숨겨진 동안은 보내지 않고, 다시 보이면 90초 간격 제한 안에서 한 번 더 보낸다. */
+var CA_PING_CFG = { VISITOR_KEY: 'cg:visitor', INTERVAL_MS: 150000, MIN_GAP_MS: 90000 };
+var _pingTimer = null;
+var _pingLastAt = 0;
+function caPingVisitorId(){
+  var id = '';
+  try { id = localStorage.getItem(CA_PING_CFG.VISITOR_KEY) || ''; } catch (e) {}
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(id)){
+    id = '';
+    try {
+      if (typeof crypto !== 'undefined' && crypto && typeof crypto.randomUUID === 'function') id = 'v-' + crypto.randomUUID();
+    } catch (e2) { id = ''; }
+    if (!id){
+      var hex = '';
+      try {
+        var arr = new Uint8Array(16);
+        if (typeof crypto !== 'undefined' && crypto && crypto.getRandomValues) crypto.getRandomValues(arr);
+        else for (var i = 0; i < 16; i++) arr[i] = Math.floor(Math.random() * 256);
+        for (var j = 0; j < 16; j++) hex += (arr[j] < 16 ? '0' : '') + arr[j].toString(16);
+      } catch (e3) { hex = String(Date.now()) + String(Math.random()).slice(2, 10); }
+      id = 'v-' + hex.slice(0, 32);
+    }
+    try { localStorage.setItem(CA_PING_CFG.VISITOR_KEY, id); } catch (e4) {}
+  }
+  return id;
+}
+function caPingSend(force){
+  var now = Date.now();
+  if (!force && now - _pingLastAt < CA_PING_CFG.MIN_GAP_MS) return Promise.resolve(null);
+  if (typeof document !== 'undefined' && document.hidden) return Promise.resolve(null);
+  if (typeof fetch !== 'function') return Promise.resolve(null);
+  _pingLastAt = now;
+  try {
+    return fetch(CA_CLOUD_CFG.WORKER_URL + '/ping', {
+      method: 'POST', keepalive: true,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ visitorId: caPingVisitorId() })
+    }).then(function(res){ return !!(res && res.ok); }, function(){ return false; });
+  } catch (e) { return Promise.resolve(null); }
+}
+function caPingStart(){
+  if (_pingTimer) return;
+  caPingSend(true);
+  if (typeof setInterval === 'function'){
+    _pingTimer = setInterval(function(){
+      if (typeof document !== 'undefined' && document.hidden) return;
+      caPingSend(false);
+    }, CA_PING_CFG.INTERVAL_MS);
+  }
+}
+try { caPingStart(); } catch (e) {}
 if (typeof window !== 'undefined'){
   window.CA_CLOUD = {
     config: CA_CLOUD_CFG,
@@ -1026,6 +1080,8 @@ if (typeof window !== 'undefined'){
     setDebounceMs: function(ms){ CA_CLOUD_CFG.DEBOUNCE_MS = ms; },
     setCheckCooldownMs: function(ms){ CA_CLOUD_CFG.CHECK_COOLDOWN_MS = ms; },
     sectionHtml: caCloudSectionHtml,
+    ping: function(force){ return caPingSend(!!force); },
+    visitorId: caPingVisitorId,
     decodeJwtPayload: function(cred){ return caCloudB64UrlJson(String(cred || '').split('.')[1] || ''); }
   };
 }

@@ -4,31 +4,56 @@ function rnd(){ return Math.random(); }
 function randBetween(a, b){ return a + (b - a) * Math.random(); }
 function pick(arr){ return arr[Math.floor(Math.random() * arr.length)]; }
 
-/* 한국식 단위: 만 / 억 / 조 / 경 */
+/* 숫자 단위: 기본 영문(A·B·C … Z·AA) / 설정에서 한글(만·억·조·경) 선택 · cg:numunit */
+var NUM_UNIT_KEY = 'cg:numunit';
+var _numUnit = 'en';
+function loadNumUnitPref(){ try { _numUnit = (localStorage.getItem(NUM_UNIT_KEY) === 'ko') ? 'ko' : 'en'; } catch (e) { _numUnit = 'en'; } return _numUnit; }
+function numUnitPref(){ return _numUnit === 'ko' ? 'ko' : 'en'; }
+function setNumUnitPref(v){ _numUnit = (v === 'ko') ? 'ko' : 'en'; try { if (typeof writeRawStorage === 'function') writeRawStorage(NUM_UNIT_KEY, _numUnit); } catch (e) {} return _numUnit; }
+function alphaUnitLabel(idx){
+  var n = Math.max(1, Math.floor(idx)), s = '';
+  while (n > 0){ var r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); }
+  return s;
+}
+function _trimNum(s){ return String(s).replace(/\.0+$/, '').replace(/(\.\d*?)0+$/, '$1'); }
+function fmtAlpha(n){
+  if (n < 1000) return String(Math.floor(n));
+  var idx = Math.floor(Math.log(n) / Math.log(1000));
+  if (!isFinite(idx) || idx < 1) idx = 1;
+  var pow = Math.pow(1000, idx);
+  while (idx < 102 && n >= pow * 1000){ idx++; pow *= 1000; }
+  while (idx > 1 && n < pow){ idx--; pow /= 1000; }
+  var v = n / pow;
+  if (v >= 999.5 && idx < 102){ idx++; pow *= 1000; v = n / pow; }
+  var s = v >= 100 ? v.toFixed(0) : (v >= 10 ? v.toFixed(1) : v.toFixed(2));
+  s = _trimNum(s);
+  if (parseFloat(s) >= 1000 && idx < 102){ idx++; v = n / Math.pow(1000, idx); s = _trimNum(v >= 100 ? v.toFixed(0) : (v >= 10 ? v.toFixed(1) : v.toFixed(2))); }
+  return s + alphaUnitLabel(idx);
+}
+function fmtKorean(n){
+  if (n < 10000) return String(Math.floor(n));
+  var units = [[1e48, '극'], [1e44, '재'], [1e40, '정'], [1e36, '간'], [1e32, '구'], [1e28, '양'],
+               [1e24, '자'], [1e20, '해'], [1e16, '경'], [1e12, '조'], [1e8, '억'], [1e4, '만']];
+  for (var i = 0; i < units.length; i++){
+    if (n >= units[i][0]){
+      var v = n / units[i][0];
+      if (v >= 10000) return fmtKorean(v) + units[i][1];
+      var s = _trimNum(v >= 100 ? v.toFixed(0) : (v >= 10 ? v.toFixed(1) : v.toFixed(2)));
+      if (parseFloat(s) >= 10000) return fmtKorean(parseFloat(s)) + units[i][1];
+      return s + units[i][1];
+    }
+  }
+  return String(Math.floor(n));
+}
 function fmt(n){
   if (!isFinite(n)) return '∞';
   var neg = n < 0; if (neg) n = -n;
-  var out;
-  if (n < 10000) out = String(Math.floor(n));
-  else {
-    var units = [[1e48, '극'], [1e44, '재'], [1e40, '정'], [1e36, '간'], [1e32, '구'], [1e28, '양'],
-                 [1e24, '자'], [1e20, '해'], [1e16, '경'], [1e12, '조'], [1e8, '억'], [1e4, '만']];
-    out = String(Math.floor(n));
-    for (var i = 0; i < units.length; i++){
-      if (n >= units[i][0]){
-        var v = n / units[i][0];
-        var s = v >= 100 ? v.toFixed(0) : (v >= 10 ? v.toFixed(1) : v.toFixed(2));
-        s = s.replace(/\.0+$/, '').replace(/(\.\d)0$/, '$1');
-        out = s + units[i][1];
-        break;
-      }
-    }
-  }
+  var out = (_numUnit === 'ko') ? fmtKorean(n) : fmtAlpha(n);
   return (neg ? '-' : '') + out;
 }
 function fmtShort(n){
   n = Math.max(0, n);
-  if (n < 10000) return String(Math.ceil(n));
+  if (n < (_numUnit === 'ko' ? 10000 : 1000)) return String(Math.ceil(n));
   return fmt(n);
 }
 function pctText(v){ return Math.round(v * 1000) / 10 + '%'; }
@@ -75,3 +100,4 @@ function cdText(ms){
 }
 function nowMs(){ return Date.now(); }
 function safeNum(v, d){ var n = typeof v === 'number' ? v : parseFloat(v); return isFinite(n) ? n : d; }
+loadNumUnitPref();

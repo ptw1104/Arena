@@ -406,15 +406,16 @@ ULTS.forEach(function(u){ ULT_BY_ID[u.id] = u; });
    · 상한(cap) 유지 2종: 철벽의 방패(받는 피해 감소) · 예리한 송곳니(치명타 확률)
      → Lv300 구간, per = cap/300 (0.2%/Lv), 비용 성장률 grow 1.088 — 고레벨대(200+) 억~조 단위의 대량 골드 소모처.
      → MAX(300)에서 각각 cap 60% 에 정확히 도달한다. */
+var RELIC_LATE_FROM = 300;
 var RELICS = [
-  {id:'atk',  name:'전투의 룬',    stat:'파티 공격력', per:0.09, base:70,  grow:1.27,  kind:'pct',  maxLv:Infinity},
-  {id:'hp',   name:'생명의 성수',  stat:'파티 체력',   per:0.08, base:85,  grow:1.26,  kind:'pct',  maxLv:Infinity},
+  {id:'atk',  name:'전투의 룬',    stat:'파티 공격력', per:0.09, base:70,  grow:1.27,  kind:'pct',  maxLv:Infinity, latePer:0.045, lateGrow:1.32},
+  {id:'hp',   name:'생명의 성수',  stat:'파티 체력',   per:0.08, base:85,  grow:1.26,  kind:'pct',  maxLv:Infinity, latePer:0.04,  lateGrow:1.31},
   /* ✨ 각성(2026-12-21): def·crit 는 Lv 300 까지 기본 상한(받피감 60% · 치확 60% 캡 유지), Lv 301+ 는 각성 구간.
-     각성 1레벨당 def = 파티 체력 +4% · crit = 치명타 피해 +5% (기본 스탯 캡은 그대로) · 비용 성장률 1.15 */
-  {id:'def',  name:'철벽의 방패',  stat:'받는 피해 감소', per:0.002, base:130, grow:1.088, kind:'dr',   cap:0.60, maxLv:300, awaken:{stat:'파티 체력', per:0.04, grow:1.15, label:'파티 체력 +4%', short:'체력 +4%'}},
-  {id:'crit', name:'예리한 송곳니',stat:'치명타 확률', per:0.002, base:160, grow:1.088, kind:'crit', cap:0.60, maxLv:300, awaken:{stat:'치명타 피해', per:0.05, grow:1.15, label:'치명타 피해 +5%', short:'치피 +5%'}},
-  {id:'cdmg', name:'피의 성배',    stat:'치명타 피해', per:0.08, base:160, grow:1.31,  kind:'cdmg', maxLv:Infinity},
-  {id:'gold', name:'황금 인장',    stat:'골드 획득',   per:0.10, base:110, grow:1.28,  kind:'pct',  maxLv:Infinity}
+     각성 1레벨당 def = 파티 체력 +2% · crit = 치명타 피해 +2.5% (기본 스탯 캡은 그대로) · 비용 성장률 1.20 */
+  {id:'def',  name:'철벽의 방패',  stat:'받는 피해 감소', per:0.002, base:130, grow:1.088, kind:'dr',   cap:0.60, maxLv:300, awaken:{stat:'파티 체력', per:0.02, grow:1.20, label:'파티 체력 +2%', short:'체력 +2%'}},
+  {id:'crit', name:'예리한 송곳니',stat:'치명타 확률', per:0.002, base:160, grow:1.088, kind:'crit', cap:0.60, maxLv:300, awaken:{stat:'치명타 피해', per:0.025, grow:1.20, label:'치명타 피해 +2.5%', short:'치피 +2.5%'}},
+  {id:'cdmg', name:'피의 성배',    stat:'치명타 피해', per:0.08, base:160, grow:1.31,  kind:'cdmg', maxLv:Infinity, latePer:0.04,  lateGrow:1.36},
+  {id:'gold', name:'황금 인장',    stat:'골드 획득',   per:0.10, base:110, grow:1.28,  kind:'pct',  maxLv:Infinity, latePer:0.05,  lateGrow:1.33}
 ];
 var CRIT_TOTAL_CAP = 0.75;         /* 치명타 확률 종합 상한 (기본 5% + 유물 최대 60% + 단일 시너지 26% + 등급·인연 8% → 최종 75% 상한 유지) */
 var RELIC_BY_ID = {};
@@ -486,8 +487,13 @@ var ENEMY = {
   /* ⚖️ 제2 순환 후반 추가 완화(2026-12-21 밤, Stage 104 용암 골렘·정예 평타에 -247해 한방 위험 제보):
      ultraAtkG 0.90(층당 ×1.675)에서도 Stage 100+ 정예가 Lv228 풀초월 탱커(체력 17.4해)를 원콤 → 0.80(층당 ×1.489)으로 추가 완화.
      Stage 1~60 밸런스(첫 벽 34 · Stage 60 관문)는 그대로이고, Stage 61+ 적 공격력만 추가로 꺾인다. */
-  ultraFrom: 90, ultraHpG: 0.75, ultraAtkFrom: 60, ultraAtkG: 0.8
+  /* v16 1~240 밸런스: ultraHpG 0.78 (아래 90+ HP ×1.345/층) · deepAtkG 0.89 (105+ ×1.325/층) · cycleBossHpMul 30 (120·180·240…) */
+  ultraFrom: 90, ultraHpG: 0.78, ultraAtkFrom: 60, ultraAtkG: 0.8,
+  deepAtkFrom: 105, deepAtkG: 0.89,
+  cycleBossFrom: 120, cycleBossHpMul: 30
 };
+/* fastStartGold 상한 — 스테이지 240 · 윤회 ×5 · 총합 1e25 */
+var FAST_START_MAX_STAGE = 240, FAST_START_RB_MUL_CAP = 5, FAST_START_GOLD_CAP = 1e25;
 var STAT_G = 1.145;         /* 레벨당 스탯 (등급 가산은 GRADE_GROW) */
 var STAR_ATK = 0.28, STAR_HP = 0.34;             /* ★1~★5 일반 별 승급 배율 */
 var STAR_TRANS_ATK = 0.32, STAR_TRANS_HP = 0.38; /* ★6~★10 붉은 별 초월 배율 */

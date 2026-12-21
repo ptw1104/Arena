@@ -460,24 +460,41 @@ function relicAwaken(id){ var r = RELIC_BY_ID[id]; return (r && r.awaken) ? r.aw
 function relicAwakenLv(id){ var r = RELIC_BY_ID[id]; if (!r || !r.awaken) return 0; return Math.max(0, relicLv(id) - r.maxLv); }
 function relicMaxLv(id){ var r = RELIC_BY_ID[id]; if (!r) return 0; return r.awaken ? Infinity : r.maxLv; }
 function relicMaxed(id){ return relicLv(id) >= relicMaxLv(id); }
-/* 유물 1레벨 비용 — Lv 300 미만은 기존 곡선(base·grow^lv), 각성 구간은 Lv 300 도달 비용 × 1.15^(lv-300) */
 function relicCostAtLevel(r, lv){
   if (!r) return Infinity;
+  if (!isFinite(r.maxLv)){
+    if (r.lateGrow && lv >= RELIC_LATE_FROM){
+      var baseLate = Math.ceil(r.base * Math.pow(r.grow, RELIC_LATE_FROM));
+      return Math.ceil(baseLate * Math.pow(r.lateGrow, lv - RELIC_LATE_FROM));
+    }
+    return Math.ceil(r.base * Math.pow(r.grow, lv));
+  }
   if (lv < r.maxLv) return Math.ceil(r.base * Math.pow(r.grow, lv));
   if (!r.awaken) return Infinity;
   var base300 = Math.ceil(r.base * Math.pow(r.grow, r.maxLv - 1));
-  return Math.ceil(base300 * Math.pow(r.awaken.grow || 1.15, lv - r.maxLv));
+  return Math.ceil(base300 * Math.pow(r.awaken.grow || 1.20, lv - r.maxLv));
+}
+function relicLinearValue(id){
+  var r = RELIC_BY_ID[id]; if (!r) return 0;
+  var lv = relicLv(id);
+  if (!r.latePer || lv <= RELIC_LATE_FROM) return r.per * lv;
+  return r.per * RELIC_LATE_FROM + r.latePer * (lv - RELIC_LATE_FROM);
+}
+function relicNextLinearValue(id){
+  var r = RELIC_BY_ID[id]; if (!r) return 0;
+  var nlv = relicLv(id) + 1;
+  return relicLinearValue(id) + ((r.latePer && nlv > RELIC_LATE_FROM) ? r.latePer : r.per);
 }
 function rebirthAtkMul(){ return 1 + 0.12 * (S.medalTotal != null ? S.medalTotal : S.medals); }
 function rebirthGoldMul(){ return 1 + 0.08 * (S.medalTotal != null ? S.medalTotal : S.medals); }
 
 function atkMul(){
-  return (1 + RELIC_BY_ID.atk.per * relicLv('atk')) * (1 + talentPer('atk')) * (1 + synSum('atk')) * rebirthAtkMul() * (1 + rebirthRelicSum('atk')) * kingStatMul();
+  return (1 + relicLinearValue('atk')) * (1 + talentPer('atk')) * (1 + synSum('atk')) * rebirthAtkMul() * (1 + rebirthRelicSum('atk')) * kingStatMul();
 }
 function hpMul(){
-  /* 철벽의 방패 각성(Lv 301+) 1레벨당 파티 체력 +4% — 체력 유물 배율에 합산 */
+  /* 철벽의 방패 각성(Lv 301+) 1레벨당 파티 체력 +2% — 체력 유물 배율에 합산 */
   var awDef = relicAwakenLv('def');
-  return (1 + RELIC_BY_ID.hp.per * relicLv('hp')) * (1 + (awDef > 0 ? (RELIC_BY_ID.def.awaken.per * awDef) : 0)) * (1 + talentPer('hp')) * (1 + synSum('hp')) * (1 + rebirthRelicSum('hp')) * kingStatMul();
+  return (1 + relicLinearValue('hp')) * (1 + (awDef > 0 ? (RELIC_BY_ID.def.awaken.per * awDef) : 0)) * (1 + talentPer('hp')) * (1 + synSum('hp')) * (1 + rebirthRelicSum('hp')) * kingStatMul();
 }
 function drFromRelic(){ return Math.min(RELIC_BY_ID.def.cap, RELIC_BY_ID.def.per * relicLv('def')); }
 function dmgTakenMul(){
@@ -490,12 +507,12 @@ function critRate(){
   return clamp(0.05 + relicCrit + synSum('crit') + rebirthRelicSum('crit'), 0, CRIT_TOTAL_CAP);
 }
 function critDmg(){
-  /* 예리한 송곳니 각성(Lv 301+) 1레벨당 치명타 피해 +5% */
+  /* 예리한 송곳니 각성(Lv 301+) 1레벨당 치명타 피해 +2.5% (기존 +5% 에서 절반) */
   var awCrit = relicAwakenLv('crit');
-  return 1.6 + RELIC_BY_ID.cdmg.per * relicLv('cdmg') + (awCrit > 0 ? (RELIC_BY_ID.crit.awaken.per * awCrit) : 0) + (TALENT_BY_ID.crit ? TALENT_BY_ID.crit.per * talentLv('crit') : 0) + rebirthRelicSum('cdmg') + kingCritDmgBonus() + synSum('cdmg');
+  return 1.6 + relicLinearValue('cdmg') + (awCrit > 0 ? (RELIC_BY_ID.crit.awaken.per * awCrit) : 0) + (TALENT_BY_ID.crit ? TALENT_BY_ID.crit.per * talentLv('crit') : 0) + rebirthRelicSum('cdmg') + kingCritDmgBonus() + synSum('cdmg');
 }
 function goldMul(){
-  return (1 + RELIC_BY_ID.gold.per * relicLv('gold')) * (1 + talentPer('gold')) * rebirthGoldMul() * (1 + rebirthRelicSum('gold')) * kingStatMul();
+  return (1 + relicLinearValue('gold')) * (1 + talentPer('gold')) * rebirthGoldMul() * (1 + rebirthRelicSum('gold')) * kingStatMul();
 }
 /* 불멸의 용병왕(환생 80회) · 영원의 용병단(100회) — 전체 스탯 영구 배율 */
 function kingStatMul(){
@@ -596,8 +613,10 @@ function enemyStats(stage){
   /* 제2 순환(Stage 60+) 적 공격력 3차 완만 곡선 — ultraAtkFrom 부터 ultraAtkG^(s-ultraAtkFrom).
      HP 는 기존 ultraFrom(90)·ultraHpG 그대로, 공격력만 Stage 60 부터 완화해 아군 체력 성장과 맞물린다. */
   var ultraA = Math.max(0, s - (ENEMY.ultraAtkFrom != null ? ENEMY.ultraAtkFrom : (ENEMY.ultraFrom || 100000)));
+  /* v16: Stage 105+ deepAtkG 0.89 (층당 ×1.325) → 110+ 원콤 방지 */
+  var deepA = Math.max(0, s - (ENEMY.deepAtkFrom || 100000));
   var lateHp = Math.pow(ENEMY.lateHpG || 1, late) * Math.pow(ENEMY.ultraHpG || 1, ultra);
-  var lateAtk = Math.pow(ENEMY.lateAtkG || 1, late) * Math.pow(ENEMY.ultraAtkG || 1, ultraA);
+  var lateAtk = Math.pow(ENEMY.lateAtkG || 1, late) * Math.pow(ENEMY.ultraAtkG || 1, ultraA) * Math.pow(ENEMY.deepAtkG || 1, deepA);
   /* 일반 잡몹만 HP ×0.70 (NORMAL_HP_MUL) — 정예·중간보스·대보스 HP 는 배율 1 그대로 */
   var hpMul = (info.kind === 'normal') ? NORMAL_HP_MUL : 1;
   /* 초반 완화 — Stage 1~earlyHold 는 earlyMul 고정, earlyHold~earlyEnd 는 선형으로 1배 복귀.
@@ -608,7 +627,7 @@ function enemyStats(stage){
     if (s <= eHold) earlyMul = ENEMY.earlyMul;
     else earlyMul = ENEMY.earlyMul + (1 - ENEMY.earlyMul) * ((s - eHold) / Math.max(1, ENEMY.earlyEnd - eHold));
   }
-  return {
+  var out = {
     boss: info.boss, kind: info.kind, band: info.chapter, info: info,
     hp: ENEMY.hp * Math.pow(ENEMY.hpG, s - 1) * km.hp * hpMul * lateHp * earlyMul,
     atk: ENEMY.atk * Math.pow(ENEMY.atkG, s - 1) * kindAtk * lateAtk * earlyMul,
@@ -616,6 +635,8 @@ function enemyStats(stage){
     interval: ENEMY.interval * km.interval,
     time: info.kind === 'boss' ? ENEMY.bossTime : (info.kind === 'mid' ? ENEMY.midTime : 0)
   };
+  if (ENEMY.cycleBossHpMul && s >= (ENEMY.cycleBossFrom || 120) && s % 60 === 0) out.hp *= ENEMY.cycleBossHpMul;
+  return out;
 }
 /* 일반 몹 기본 골드(종류 배율 제외) — 초반~중반 상향분(ENEMY.gold 28 · goldG 1.33)을
    Stage lateGoldFrom(30)+ 부터 lateGoldG(0.93) 로 감쇠하되, 상향 전 기준 곡선(goldFloor 16 · goldFloorG 1.30)
@@ -670,7 +691,7 @@ function relicValue(id){
   var r = RELIC_BY_ID[id], lv = relicLv(id);
   if (r.kind === 'dr' || r.kind === 'crit') return Math.min(r.cap, r.per * lv);
   if (r.kind === 'cdmg') return critDmg();
-  return r.per * lv;
+  return relicLinearValue(id);
 }
 function relicValueText(id){
   var r = RELIC_BY_ID[id], v = relicValue(id);
@@ -683,8 +704,8 @@ function relicNextValue(id){
   var r = RELIC_BY_ID[id], lv = relicLv(id) + 1;
   if (r.kind === 'dr' || r.kind === 'crit') return Math.min(r.cap, r.per * lv);
   /* 치명타 피해는 특성·성물·불멸의 가호가 더해진 현재 값에 이번 레벨 상승분을 더한다 */
-  if (r.kind === 'cdmg') return critDmg() + r.per;
-  return r.per * lv;
+  if (r.kind === 'cdmg') return critDmg() + ((r.latePer && lv > RELIC_LATE_FROM) ? r.latePer : r.per);
+  return relicNextLinearValue(id);
 }
 function relicNextText(id){
   var r = RELIC_BY_ID[id], lv = relicLv(id);
@@ -1315,9 +1336,11 @@ function fastStartStage(){ return 1 + (hasUnlock('fast') ? 2 : 0) + (hasUnlock('
 function fastStartGold(){
   var rb = Math.max(0, Math.floor(S.rebirths || 0));
   if (rb === 0 || !hasUnlock('fast')) return 0;
-  var ms = Math.max(REBIRTH_MIN, Math.floor(S.maxStage || 0));
+  var ms = Math.max(REBIRTH_MIN, Math.min(Math.floor(S.maxStage || 0), FAST_START_MAX_STAGE));
   var stageGold = baseEnemyGold(ms);
-  return Math.ceil(stageGold * 0.5 * (1 + 0.25 * (rb - 1)));
+  var rbMul = Math.min(1 + 0.25 * (rb - 1), FAST_START_RB_MUL_CAP);
+  var g = Math.ceil(stageGold * 0.5 * rbMul);
+  return Math.min(g, FAST_START_GOLD_CAP);
 }
 
 function doRebirth(){
@@ -1627,14 +1650,19 @@ function switchSaveSlot(n){
   var has = slotSummary(target).exists;
   if (has){
     loadGame();
+    /* ⚖️ 슬롯별 개별 오프라인 보상(2026-12-22): loadGame 이 그 슬롯 meta 의 lastSavedAt 을 S.prevSavedAt 으로 옮긴다.
+       다른 슬롯을 노는 동안 지나간 시간만큼 이 슬롯의 방치 보상이 개별 계산된다(여기서 now 로 리셋하지 않는다). */
+    S.prevSavedAt = (Number(S.lastSavedAt) || nowMs());
   } else {
     S = defaultState();                            /* 새 회차 슬롯은 introSeen=false — 빈 슬롯마다 오프닝 인트로가 다시 나온다 */
     S.loaded = true;
+    S.prevSavedAt = nowMs();
   }
-  S.prevSavedAt = nowMs();
   refreshAfterLoad();
   if (!has) saveGame('newslot');                   /* 빈 슬롯 → 새 회차를 바로 저장 */
-  return {ok:true, slot:target, fresh:!has, stage:S.stage, msg:(has ? ('세이브 슬롯 ' + target + '로 전환했습니다') : ('세이브 슬롯 ' + target + '에서 새 회차를 시작합니다'))};
+  var off = has ? offlineReward(S.prevSavedAt) : null;
+  return {ok:true, slot:target, fresh:!has, stage:S.stage, prevSavedAt:S.prevSavedAt, offline:off,
+          msg:(has ? ('세이브 슬롯 ' + target + '로 전환했습니다') : ('세이브 슬롯 ' + target + '에서 새 회차를 시작합니다'))};
 }
 
 /* 슬롯을 비운 뒤의 새 회차 상태 — 아직 저장 전(!loaded)이라 타이틀에 "새 회차" 로 표시된다 */

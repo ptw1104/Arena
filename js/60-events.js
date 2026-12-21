@@ -321,6 +321,13 @@ function handleAct(act, node){
       refreshSettingsModal();
       break;
 
+    case 'setNumUnit':
+      setNumUnitPref(id);
+      toast('숫자 단위: ' + (numUnitPref() === 'ko' ? '한글 (만·억·조·경)' : '영문 (A·B·C)'));
+      if (typeof updateHud === 'function') updateHud();
+      markPanelDirty(); refreshSettingsModal();
+      break;
+
     case 'openHero': {
       showHeroModal(id);
       break;
@@ -545,6 +552,12 @@ function handleAct(act, node){
         closeModal();
         if (!S.loaded) saveGame('new');
         showIntroOverlay(false);
+        markPanelDirty();
+      } else if (sw.offline){
+        _pendingOffline = sw.offline;
+        showOfflineModal(sw.offline);
+        markPanelDirty();
+      } else {
         markPanelDirty();
       }
       break;
@@ -2248,6 +2261,7 @@ function showPrivacyModal(){
 
 /* ---- ⚙️ 설정 모달 — 상단 3탭: [게임 | 데이터 | 정보] ---- */
 var settingsTab = 'game';   /* 'game' | 'data' | 'info' — 화면 상태(저장 안 함) */
+var NUM_UNIT_OPTIONS = [['en', '영문 A·B·C'], ['ko', '한글 만·억']];
 var SETTINGS_TABS = [
   {id:'game', label:'게임'},
   {id:'data', label:'데이터'},
@@ -2315,6 +2329,14 @@ function settingsPcScaleRow(){
   h += '</span></div>';
   return h;
 }
+function settingsNumberUnitRow(){
+  var pref = numUnitPref(), h = '<div class="set-unit-row" id="numUnitRow"><span class="ssr-ico" aria-hidden="true">🔢</span><span class="ssr-txt"><b>숫자 단위</b><span>큰 수 표기 · 영문(A·B·C … Z·AA) / 한글(만·억·조·경 …)</span></span><span class="set-unit-btns" role="group" aria-label="숫자 단위">';
+  for (var i = 0; i < NUM_UNIT_OPTIONS.length; i++){
+    var o = NUM_UNIT_OPTIONS[i], on = pref === o[0];
+    h += '<button type="button" class="' + (on ? 'on' : '') + '" data-act="setNumUnit" data-id="' + o[0] + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + o[1] + '</button>';
+  }
+  return h + '</span></div>';
+}
 function settingsModalHtml(){
   var bgm = bgmOn(), sfx = sfxOn(), fx = fxEnabled();
   var newsNew = (typeof patchNoteUnseen === 'function') ? patchNoteUnseen() : false;
@@ -2332,6 +2354,7 @@ function settingsModalHtml(){
   h += settingsVolumeRow('bgm', '🎚️', '배경음 음량', '은은하게 깔리는 배경 음악 (0% = 자동 OFF)', Math.round((typeof bgmVolNow === 'function' ? bgmVolNow() : 0.35) * 100));
   h += settingsVolumeRow('sfx', '🔉', '효과음 음량', '타격 · 뽑기 · 궁극기 효과음', Math.round((typeof sfxVolNow === 'function' ? sfxVolNow() : 0.75) * 100));
   h += '</div>';
+  h += settingsNumberUnitRow();
   h += settingsPcScaleRow();
   h += '<button class="btn set-save" type="button" data-act="save">💾 수동 저장</button>';
   /* 📜 세계관 · ❓ 초보자 도움말 바로가기 */

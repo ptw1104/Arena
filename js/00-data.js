@@ -409,8 +409,10 @@ ULTS.forEach(function(u){ ULT_BY_ID[u.id] = u; });
 var RELICS = [
   {id:'atk',  name:'전투의 룬',    stat:'파티 공격력', per:0.09, base:70,  grow:1.27,  kind:'pct',  maxLv:Infinity},
   {id:'hp',   name:'생명의 성수',  stat:'파티 체력',   per:0.08, base:85,  grow:1.26,  kind:'pct',  maxLv:Infinity},
-  {id:'def',  name:'철벽의 방패',  stat:'받는 피해 감소', per:0.002, base:130, grow:1.088, kind:'dr',   cap:0.60, maxLv:300},
-  {id:'crit', name:'예리한 송곳니',stat:'치명타 확률', per:0.002, base:160, grow:1.088, kind:'crit', cap:0.60, maxLv:300},
+  /* ✨ 각성(2026-12-21): def·crit 는 Lv 300 까지 기본 상한(받피감 60% · 치확 60% 캡 유지), Lv 301+ 는 각성 구간.
+     각성 1레벨당 def = 파티 체력 +4% · crit = 치명타 피해 +5% (기본 스탯 캡은 그대로) · 비용 성장률 1.15 */
+  {id:'def',  name:'철벽의 방패',  stat:'받는 피해 감소', per:0.002, base:130, grow:1.088, kind:'dr',   cap:0.60, maxLv:300, awaken:{stat:'파티 체력', per:0.04, grow:1.15, label:'파티 체력 +4%', short:'체력 +4%'}},
+  {id:'crit', name:'예리한 송곳니',stat:'치명타 확률', per:0.002, base:160, grow:1.088, kind:'crit', cap:0.60, maxLv:300, awaken:{stat:'치명타 피해', per:0.05, grow:1.15, label:'치명타 피해 +5%', short:'치피 +5%'}},
   {id:'cdmg', name:'피의 성배',    stat:'치명타 피해', per:0.08, base:160, grow:1.31,  kind:'cdmg', maxLv:Infinity},
   {id:'gold', name:'황금 인장',    stat:'골드 획득',   per:0.10, base:110, grow:1.28,  kind:'pct',  maxLv:Infinity}
 ];
@@ -466,16 +468,22 @@ var ENEMY = {
   /* Stage 30 이후 후반 성장 가속 — 골드 수급 상향(×2.8) · 원소 연계/등급 연타 · 고유 스킬 진화 딜 증가를 상쇄하는 추가 성장 계수.
      Stage 40 ×2.6 / Stage 50 ×6.7 / Stage 60 ×17.4 HP (ATK ×1.32^10/20/30 = ×16.1 / ×259 / ×4,175) —
      Stage 60 심연의 마왕 = 환생 6~8회 전후 + 성물·특성·성급·유물을 꾸준히 키워야 도달하는 1부 최종 관문 (sim_balance.py 검증). */
-  lateFrom: 30, lateHpG: 1.100, lateAtkG: 1.32,
+  /* ⚖️ 제2 순환 밸런스 패치(2026-12-21 밤, 유저 실기기 Stage 85·92 제보):
+     기존 lateAtkG 1.32 는 atkG 1.41 과 곱해져 Stage 30~89 구간에서 매 층 1.8612배로 폭주 →
+     Stage 92 일반 몹 공격력 15.7해(1.57e21)가 Lv 225 ★10 풀초월 탱커(체력 3.41해)를 한 방에 쓰러뜨렸다.
+     → 공격력 3차 완만 곡선을 Stage 60(제2 순환 진입)부터 적용(ultraAtkFrom 60 · ultraAtkG 0.90):
+        Stage 60 까지의 성장률(1.8612배/층)은 그대로 두고, Stage 61+ 부터 ×1.675/층으로 꺾어
+        Stage 85 중간보스 0.043해 · Stage 90 대보스 0.80해 · Stage 92 일반 0.93해 수준으로 진정.
+     적 HP 성장률도 lateHpG 1.100→1.085 로 살짝 꺾어(Stage 60 보스 HP ×0.658) 공격력 완화와 균형을 맞춘다.
+     → sim_balance.py --minutes 900 --seed 2 OK (Stage 60 첫 돌파 환생 8회 · 431분 · 최고 Stage 68). */
+  lateFrom: 30, lateHpG: 1.085, lateAtkG: 1.32,
   /* 초반 완화(2026-12-21, 유저 피드백 "초반 1~30은 시원하게 뚫려서 첫 윤회 맛을 바로 봐야 한다"):
      Stage 1~earlyHold(24) 구간의 적 HP·공격력에 earlyMul 배율을 일정하게 적용하고,
      earlyHold~earlyEnd(35) 구간에서 선형으로 1배까지 되돌려 Stage 35 이후 중·후반 곡선은 기존과 100% 동일하다. */
   earlyMul: 0.85, earlyHold: 24, earlyEnd: 35,
-  /* v11 — Stage 90+(제2 순환 후반) 초후반 완만 곡선: ultraFrom 이후 lateHpG·lateAtkG 에 곱해지는 3차 성장 계수.
-     적용 성장률 — Stage 90+: HP ×1.59×1.10×0.75=×1.3125 · ATK ×1.36×1.32×0.76=×1.3645 / 스테이지
-     (기존 ×1.749 · ×1.795 → 영웅 레벨·유물 장기 성장률 ~×1.34 보다 공격력만 약간 높게 두어 지속적인 스펙 싸움).
-     Stage 1~90 은 v10 곡선 그대로: 0환생 첫 벽 34 · Stage 60 관문 · 13윤회 풀초월 등반 경로 불변. */
-  ultraFrom: 90, ultraHpG: 0.75, ultraAtkG: 0.76
+  /* v11 — Stage 90+(제2 순환 후반) HP 초후반 완만 곡선: ultraFrom 이후 lateHpG 에 곱해지는 3차 성장 계수(×0.75).
+     공격력은 위 제2 순환 패치로 Stage 60 부터 ultraAtkFrom·ultraAtkG 곡선을 따로 적용한다. */
+  ultraFrom: 90, ultraHpG: 0.75, ultraAtkFrom: 60, ultraAtkG: 0.9
 };
 var STAT_G = 1.145;         /* 레벨당 스탯 (등급 가산은 GRADE_GROW) */
 var STAR_ATK = 0.28, STAR_HP = 0.34;             /* ★1~★5 일반 별 승급 배율 */

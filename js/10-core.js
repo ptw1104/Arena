@@ -283,8 +283,8 @@ function loadGame(){
   var relicRefund = 0;
   if (rl) RELICS.forEach(function(r){
     var raw = Math.floor(safeNum(rl[r.id], 0));
-    var lv = clamp(raw, 0, r.maxLv);
-    /* 옛 저장이 MAX 를 넘으면 MAX 로 clamp 하고, 넘친 구간에 들인 골드를 돌려준다 */
+    /* 각성 유물(def·crit)은 Lv 300 초과(각성 구간) 유지, 각성 없는 유물은 maxLv 로 clamp + 초과분 골드 환급 */
+    var lv = clamp(raw, 0, r.awaken ? (r.maxLv + 1000) : r.maxLv);
     for (var x = lv; x < raw; x++){
       relicRefund += Math.ceil(r.base * Math.pow(r.grow, x));
     }
@@ -413,8 +413,19 @@ function activeSynsOfKind(kind){
 
 /* ---- 유물 배율 ---- */
 function relicLv(id){ return S.relics[id] || 0; }
-function relicMaxLv(id){ var r = RELIC_BY_ID[id]; return r ? r.maxLv : 0; }
+/* ✨ 각성 유물(def·crit) — Lv 300 까지가 기본 구간, 그 위(Lv 301+)는 각성 구간(상한 없음) */
+function relicAwaken(id){ var r = RELIC_BY_ID[id]; return (r && r.awaken) ? r.awaken : null; }
+function relicAwakenLv(id){ var r = RELIC_BY_ID[id]; if (!r || !r.awaken) return 0; return Math.max(0, relicLv(id) - r.maxLv); }
+function relicMaxLv(id){ var r = RELIC_BY_ID[id]; if (!r) return 0; return r.awaken ? Infinity : r.maxLv; }
 function relicMaxed(id){ return relicLv(id) >= relicMaxLv(id); }
+/* 유물 1레벨 비용 — Lv 300 미만은 기존 곡선(base·grow^lv), 각성 구간은 Lv 300 도달 비용 × 1.15^(lv-300) */
+function relicCostAtLevel(r, lv){
+  if (!r) return Infinity;
+  if (lv < r.maxLv) return Math.ceil(r.base * Math.pow(r.grow, lv));
+  if (!r.awaken) return Infinity;
+  var base300 = Math.ceil(r.base * Math.pow(r.grow, r.maxLv - 1));
+  return Math.ceil(base300 * Math.pow(r.awaken.grow || 1.15, lv - r.maxLv));
+}
 function rebirthAtkMul(){ return 1 + 0.12 * (S.medalTotal != null ? S.medalTotal : S.medals); }
 function rebirthGoldMul(){ return 1 + 0.08 * (S.medalTotal != null ? S.medalTotal : S.medals); }
 
@@ -422,7 +433,9 @@ function atkMul(){
   return (1 + RELIC_BY_ID.atk.per * relicLv('atk')) * (1 + talentPer('atk')) * (1 + synSum('atk')) * rebirthAtkMul() * (1 + rebirthRelicSum('atk')) * kingStatMul();
 }
 function hpMul(){
-  return (1 + RELIC_BY_ID.hp.per * relicLv('hp')) * (1 + talentPer('hp')) * (1 + synSum('hp')) * (1 + rebirthRelicSum('hp')) * kingStatMul();
+  /* 철벽의 방패 각성(Lv 301+) 1레벨당 파티 체력 +4% — 체력 유물 배율에 합산 */
+  var awDef = relicAwakenLv('def');
+  return (1 + RELIC_BY_ID.hp.per * relicLv('hp')) * (1 + (awDef > 0 ? (RELIC_BY_ID.def.awaken.per * awDef) : 0)) * (1 + talentPer('hp')) * (1 + synSum('hp')) * (1 + rebirthRelicSum('hp')) * kingStatMul();
 }
 function drFromRelic(){ return Math.min(RELIC_BY_ID.def.cap, RELIC_BY_ID.def.per * relicLv('def')); }
 function dmgTakenMul(){
@@ -430,10 +443,14 @@ function dmgTakenMul(){
   return 1 - dr;
 }
 function critRate(){
-  return clamp(0.05 + RELIC_BY_ID.crit.per * relicLv('crit') + synSum('crit') + rebirthRelicSum('crit'), 0, CRIT_TOTAL_CAP);
+  /* 예리한 송곳니 유물 치확 기여는 Lv 300(캡 60%)에서 멈춘다 — 각성 구간(Lv 301+)은 치명타 피해로 전환 */
+  var relicCrit = Math.min(RELIC_BY_ID.crit.cap, RELIC_BY_ID.crit.per * relicLv('crit'));
+  return clamp(0.05 + relicCrit + synSum('crit') + rebirthRelicSum('crit'), 0, CRIT_TOTAL_CAP);
 }
 function critDmg(){
-  return 1.6 + RELIC_BY_ID.cdmg.per * relicLv('cdmg') + (TALENT_BY_ID.crit ? TALENT_BY_ID.crit.per * talentLv('crit') : 0) + rebirthRelicSum('cdmg') + kingCritDmgBonus() + synSum('cdmg');
+  /* 예리한 송곳니 각성(Lv 301+) 1레벨당 치명타 피해 +5% */
+  var awCrit = relicAwakenLv('crit');
+  return 1.6 + RELIC_BY_ID.cdmg.per * relicLv('cdmg') + (awCrit > 0 ? (RELIC_BY_ID.crit.awaken.per * awCrit) : 0) + (TALENT_BY_ID.crit ? TALENT_BY_ID.crit.per * talentLv('crit') : 0) + rebirthRelicSum('cdmg') + kingCritDmgBonus() + synSum('cdmg');
 }
 function goldMul(){
   return (1 + RELIC_BY_ID.gold.per * relicLv('gold')) * (1 + talentPer('gold')) * rebirthGoldMul() * (1 + rebirthRelicSum('gold')) * kingStatMul();
@@ -534,8 +551,11 @@ function enemyStats(stage){
   /* v11 — Stage 90+(제2 순환 후반) 초후반 완만 곡선: lateHpG·lateAtkG 에 곱해지는 3차 성장 계수.
      1~90 은 기존 곡선 그대로, 90 부터 성장률이 완만해져 풀초월 파티가 105~120+ 에서 힘 싸움을 즐긴다. */
   var ultra = Math.max(0, s - (ENEMY.ultraFrom || 100000));
+  /* 제2 순환(Stage 60+) 적 공격력 3차 완만 곡선 — ultraAtkFrom 부터 ultraAtkG^(s-ultraAtkFrom).
+     HP 는 기존 ultraFrom(90)·ultraHpG 그대로, 공격력만 Stage 60 부터 완화해 아군 체력 성장과 맞물린다. */
+  var ultraA = Math.max(0, s - (ENEMY.ultraAtkFrom != null ? ENEMY.ultraAtkFrom : (ENEMY.ultraFrom || 100000)));
   var lateHp = Math.pow(ENEMY.lateHpG || 1, late) * Math.pow(ENEMY.ultraHpG || 1, ultra);
-  var lateAtk = Math.pow(ENEMY.lateAtkG || 1, late) * Math.pow(ENEMY.ultraAtkG || 1, ultra);
+  var lateAtk = Math.pow(ENEMY.lateAtkG || 1, late) * Math.pow(ENEMY.ultraAtkG || 1, ultraA);
   /* 일반 잡몹만 HP ×0.70 (NORMAL_HP_MUL) — 정예·중간보스·대보스 HP 는 배율 1 그대로 */
   var hpMul = (info.kind === 'normal') ? NORMAL_HP_MUL : 1;
   /* 초반 완화 — Stage 1~earlyHold 는 earlyMul 고정, earlyHold~earlyEnd 는 선형으로 1배 복귀.
@@ -589,15 +609,17 @@ function lvCostTotal(id, n){
 }
 function relicCost(id){
   var r = RELIC_BY_ID[id];
-  if (!r || relicLv(id) >= r.maxLv) return Infinity;
-  return Math.ceil(r.base * Math.pow(r.grow, relicLv(id)));
+  if (!r) return Infinity;
+  return relicCostAtLevel(r, relicLv(id));
 }
 function relicCostTotal(id, n){
   var r = RELIC_BY_ID[id];
+  if (!r) return 0;
   var lv = relicLv(id), total = 0;
   for (var i = 0; i < n; i++){
-    if (lv + i >= r.maxLv) break;
-    total += Math.ceil(r.base * Math.pow(r.grow, lv + i));
+    var cost = relicCostAtLevel(r, lv + i);
+    if (!isFinite(cost)) break;
+    total += cost;
   }
   return total;
 }
@@ -610,6 +632,7 @@ function relicValue(id){
 }
 function relicValueText(id){
   var r = RELIC_BY_ID[id], v = relicValue(id);
+  /* 기본 스탯 수치는 캡 그대로 (-60% / +60%) — 각성 수치는 레벨 옆 ✨N 배지로 표시 */
   if (r.kind === 'cdmg') return 'x' + v.toFixed(2);
   if (r.kind === 'dr') return '-' + pctText(v);
   return '+' + pctText(v);
@@ -622,7 +645,10 @@ function relicNextValue(id){
   return r.per * lv;
 }
 function relicNextText(id){
-  var r = RELIC_BY_ID[id], nv = relicNextValue(id);
+  var r = RELIC_BY_ID[id], lv = relicLv(id);
+  /* Lv 300 이상 — 기본 스탯은 캡에 도달, 다음 레벨은 ✨각성 보너스 */
+  if (r.awaken && lv >= r.maxLv) return '✨각성 Lv.' + (lv - r.maxLv + 1) + ' (' + (r.awaken.short || r.awaken.label) + ')';
+  var nv = relicNextValue(id);
   if (r.kind === 'cdmg') return 'x' + nv.toFixed(2);
   if (r.kind === 'dr') return '-' + pctText(nv);
   return '+' + pctText(nv);
@@ -948,11 +974,21 @@ function pullHeroes(kind, count){
   return {ok:true, results:results, cost:cost, currency:(isGem ? 'gem' : 'gold')};
 }
 
+/* ★ 승급 재료 — 중복 카드 우선 소모, 부족한 1장마다 같은 등급 영혼 파편 SOUL_TO_DUP(10)개로 자동 대체.
+   (보유 영웅 카드·상세 모달 어디서든 [★ 승급/초월] 버튼 하나로 처리한다) */
+function starUpShardNeed(id){
+  var o = S.heroes.owned[id]; if (!o || o.star >= STAR_MAX) return 0;
+  var miss = Math.max(0, STAR_NEED[o.star] - o.dup);
+  return miss > 0 ? miss * SOUL_TO_DUP : 0;
+}
 function canStarUp(id){
   var o = S.heroes.owned[id];
   if (!o || o.star >= STAR_MAX) return false;
   if (o.star === 5 && !canTranscend()) return false;
-  return o.dup >= STAR_NEED[o.star];
+  var need = STAR_NEED[o.star];
+  if (o.dup >= need) return true;
+  var h = HERO_BY_ID[id];
+  return soulCount(h ? h.grade : 0) >= (need - o.dup) * SOUL_TO_DUP;
 }
 function transcendLocked(id){
   var o = S.heroes.owned[id];
@@ -962,21 +998,34 @@ function doStarUp(id){
   var o = S.heroes.owned[id];
   if (!o || o.star >= STAR_MAX) return {ok:false, msg:'이미 초월 MAX 입니다'};
   if (o.star === 5 && !canTranscend()) return {ok:false, msg:'초월 각성(★6 이상)은 윤회 7회 후 해금됩니다'};
+  var hero = HERO_BY_ID[id];
+  var grade = hero ? hero.grade : 0;
   var need = STAR_NEED[o.star];
-  if (o.dup < need) return {ok:false, msg:'중복 용병이 부족합니다 (' + o.dup + '/' + need + ')'};
+  var usedSouls = 0;
+  if (o.dup < need){
+    var miss = need - o.dup;
+    var shardNeed = miss * SOUL_TO_DUP;
+    var have = soulCount(grade);
+    if (have < shardNeed) return {ok:false, msg:'중복 카드 또는 ' + soulGradeName(grade) + '이 부족합니다 (중복 ' + o.dup + '/' + need + ' · 파편 ' + have + '/' + shardNeed + ')'};
+    S.souls[grade] = have - shardNeed;
+    usedSouls = shardNeed;
+    o.dup = 0;
+  } else {
+    o.dup -= need;
+  }
   var skBefore = (typeof skillLevelOf === 'function') ? skillLevelOf(id) : 1;
-  o.dup -= need; o.star += 1;
+  o.star += 1;
   var skAfter = (typeof skillLevelOf === 'function') ? skillLevelOf(id) : 1;
   if (o.star > 5 && o.star <= STAR_MAX) toast(HERO_BY_ID[id].name + ' 초월 각성 ★' + o.star + '!');
   syncUnits(false);
   scheduleSave('star');
-  return {ok:true, star:o.star, skillEvolved: skAfter > skBefore, skillLv: skAfter};
+  return {ok:true, star:o.star, usedSouls:usedSouls, soulLeft:soulCount(grade), skillEvolved: skAfter > skBefore, skillLv: skAfter};
 }
 
 function doLevelUp(id, mode){
   var lv = heroLv(id);
   if (lv >= LV_MAX) return {ok:false, msg:'최고 레벨입니다'};
-  var n = mode === 'max' ? 1 : (mode === '10' ? 10 : 1);
+  var n = mode === 'max' ? 1 : (mode === '10' ? 10 : (mode === '50' ? 50 : 1));
   if (mode === 'max'){
     /* 보유 골드가 허용하는 만큼 (또는 LV_MAX 까지) — 소수 회차 캡 없이 전부 */
     var bought = 0, guard = 0;
@@ -1060,8 +1109,8 @@ function relicAffordableWithGold(id, gold){
   var r = RELIC_BY_ID[id];
   if (!r) return 0;
   var lv = relicLv(id), n = 0, guard = 0;
-  while (lv < r.maxLv && guard < 20000){
-    var c = Math.ceil(r.base * Math.pow(r.grow, lv));
+  while (guard < 20000){
+    var c = relicCostAtLevel(r, lv);
     if (!isFinite(c) || gold < c) break;
     gold -= c; lv++; n++; guard++;
   }
@@ -1110,27 +1159,27 @@ function deployHero(id){
 function buyRelic(id, mode){
   var r = RELIC_BY_ID[id];
   if (!r) return {ok:false, msg:'없는 유물입니다'};
-  if (relicLv(id) >= r.maxLv) return {ok:false, msg:'이미 최대 레벨(MAX)입니다', maxed:true};
+  if (!isFinite(relicCostAtLevel(r, relicLv(id)))) return {ok:false, msg:'이미 최대 레벨(MAX)입니다', maxed:true};
   var bought = 0;
   if (mode === 'adaptive'){
     /* 적응형 단위(xN): 보유 골드의 1/6 균등 분배 예산으로 살 수 있는 최대 레벨만큼 일괄 구매 (상한 유물은 상한까지) */
     var stepR = adaptiveUnitStep('relic', id);
     if (stepR < 1) return {ok:false, msg:'골드가 부족합니다 (골드 1/6 예산으로 1레벨도 못 삼 · 필요 ' + fmt(relicCostTotal(id, 1)) + 'G)'};
-    var nR = Math.min(stepR, r.maxLv - relicLv(id));
+    var nR = Math.min(stepR, relicRemain(id));
     var totalR = relicCostTotal(id, nR);
     if (S.gold < totalR) return {ok:false, msg:'골드가 부족합니다 (필요 ' + fmt(totalR) + ')'};
     S.gold -= totalR; S.relics[id] = relicLv(id) + nR; bought = nR;
   } else if (mode === 'max'){
     /* 현재 골드로 살 수 있는 최대치까지 (상한 없는 유물은 골드가 닳을 때까지 계속) */
     var guard = 0;
-    while (relicLv(id) < r.maxLv && guard < 5000){
+    while (guard < 5000){
       var c = relicCost(id);
       if (!isFinite(c) || S.gold < c) break;
       S.gold -= c; S.relics[id] = relicLv(id) + 1; bought++; guard++;
     }
   } else {
-    var want = mode === '10' ? 10 : 1;
-    var n = Math.min(want, r.maxLv - relicLv(id));   /* MAX 에 가까우면 남은 만큼만 */
+    var want = mode === '10' ? 10 : (mode === '50' ? 50 : 1);
+    var n = Math.min(want, relicRemain(id));   /* MAX 에 가까우면 남은 만큼만 */
     var total = relicCostTotal(id, n);
     if (S.gold < total) return {ok:false, msg:'골드가 부족합니다 (필요 ' + fmt(total) + ')'};
     S.gold -= total; S.relics[id] = relicLv(id) + n; bought = n;
@@ -1138,7 +1187,7 @@ function buyRelic(id, mode){
   if (!bought) return {ok:false, msg:'골드가 부족합니다'};
   syncUnits(false);
   scheduleSave('relic');
-  return {ok:true, n:bought, lv:relicLv(id), maxed:relicLv(id) >= r.maxLv};
+  return {ok:true, n:bought, lv:relicLv(id), maxed:relicMaxed(id), awakenLv:relicAwakenLv(id)};
 }
 
 /* ---- 궁극기 강화 · upUlt(id, count) — count 1 / 10 / 'max' ---- */
@@ -1754,6 +1803,83 @@ function importSaveCode(code){
   refreshAfterLoad();
   saveGame('import');
   return {ok:true, slot:activeSlot, stage:S.stage, msg:'세이브 코드를 불러왔습니다'};
+}
+
+/* ===== 3슬롯 번들 세이브 코드 (웹 클라우드 저장 전용 · 하위호환: 단일 CA1 코드도 그대로 읽는다) =====
+   CA1: 코드의 payload 에 bundle:{v:1, activeSlot, slots:{'1':keys,'2':keys,'3':keys}} 를 덧붙인다.
+   - Worker 는 payload.keys(=활성 슬롯)·slot 만 읽으므로 변경 없이 그대로 검증·메타 기록된다.
+   - bundle 이 없는 기존 단일 CA1 코드는 지금처럼 현재 슬롯 하나만 복원한다. */
+function _bundleCleanKeys(ks){
+  if (!ks || typeof ks !== 'object' || typeof ks.stats !== 'string') return null;
+  var clean = {}, cnt = 0;
+  for (var i = 0; i < SAVE_KEYS.length; i++){
+    var k = SAVE_KEYS[i];
+    if (ks[k] === undefined || ks[k] === null) continue;
+    if (typeof ks[k] !== 'string') return null;
+    var obj = null;
+    try { obj = JSON.parse(ks[k]); } catch (e) { obj = null; }
+    if (!obj || typeof obj !== 'object' || (typeof Array.isArray === 'function' && Array.isArray(obj))) return null;
+    clean[k] = ks[k]; cnt++;
+  }
+  return clean.stats ? clean : null;
+}
+function parseSaveBundle(code){
+  var parsed = parseSaveCode(code);
+  if (!parsed.ok) return parsed;
+  var c = String(code).replace(/\s+/g, '');
+  var payload = null;
+  try { payload = JSON.parse(_utf8Decode(_b64Decode(c.slice(SAVE_CODE_PREFIX.length)))); } catch (e) { payload = null; }
+  var bundle = (payload && payload.bundle && typeof payload.bundle === 'object' && payload.bundle.slots && typeof payload.bundle.slots === 'object') ? payload.bundle : null;
+  var slots = {};
+  if (bundle){
+    for (var n = 1; n <= 3; n++){
+      var ks = bundle.slots[String(n)] || bundle.slots[n];
+      var clean = _bundleCleanKeys(ks);
+      if (clean) slots[n] = clean;
+    }
+  }
+  var hasBundle = !!bundle && Object.keys(slots).length > 0;
+  return { ok:true, single:parsed, hasBundle:hasBundle, slots:slots,
+           activeSlot: bundle ? (parseInt(bundle.activeSlot, 10) || 0) : 0 };
+}
+/* 3슬롯 번들 코드 불러오기 — 번들이면 슬롯 1·2·3 전체를 한 번에 복원하고, 활성 슬롯도 번들의 값으로 맞춘다.
+   단일 CA1 코드(번들 없음)는 기존 importSaveCode 와 100% 동일하게 현재 슬롯만 덮어쓴다. */
+function importSaveBundle(code){
+  var pb = parseSaveBundle(code);
+  if (!pb.ok) return pb;
+  if (!pb.hasBundle) return importSaveCode(code);
+  for (var n = 1; n <= 3; n++){
+    var p = slotPrefix(n);
+    var ks = pb.slots[n];
+    if (ks){
+      for (var i = 0; i < SAVE_KEYS.length; i++){
+        var k = SAVE_KEYS[i];
+        if (Object.prototype.hasOwnProperty.call(ks, k)){
+          if (!writeRawStorage(p + k, ks[k])) return {ok:false, msg:'세이브 코드를 저장하지 못했습니다'};
+        } else {
+          try { localStorage.removeItem(p + k); } catch (e) {}
+        }
+      }
+    } else {
+      for (var j = 0; j < SAVE_KEYS.length; j++){ try { localStorage.removeItem(p + SAVE_KEYS[j]); } catch (e) {} }
+    }
+  }
+  _saveCache = {};
+  /* 활성 슬롯: 번들의 activeSlot 이 그 슬롯 데이터를 가지고 있으면 그 값으로, 없으면 지금 슬롯(있을 때) 또는 첫 슬롯 */
+  var target = 0;
+  if (pb.activeSlot >= 1 && pb.activeSlot <= 3 && pb.slots[pb.activeSlot]) target = pb.activeSlot;
+  else if (pb.slots[activeSlot]) target = activeSlot;
+  else { for (var m = 1; m <= 3; m++){ if (pb.slots[m]){ target = m; break; } } }
+  if (target){
+    activeSlot = target;
+    writeRawStorage(SAVE_PREFIX + SAVE_SLOT_KEY, String(target));
+  }
+  loadGame();
+  S.prevSavedAt = nowMs();
+  S.lastSavedAt = nowMs();
+  refreshAfterLoad();
+  saveGame('import');
+  return {ok:true, slot:activeSlot, stage:S.stage, bundle:true, slots:Object.keys(pb.slots).map(Number), msg:'세이브 코드(3슬롯)를 불러왔습니다'};
 }
 
 /* 클립보드 복사 시도 — 모바일 웹뷰/iPhone 은 거부되므로 실패하면 false (모달의 텍스트 박스로 복사 안내) */

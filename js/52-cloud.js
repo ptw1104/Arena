@@ -19,6 +19,7 @@ var CA_CLOUD_CFG = {
   AUTH_KEY: 'cg:cloudAuth',                 /* 슬롯과 무관한 전역 로그인 상태 (Google 토큰·이메일·마지막 동기화) */
   GSI_SRC: 'https://accounts.google.com/gsi/client',
   DEBOUNCE_MS: 25000,                       /* 게임 저장 후 자동 동기화까지 대기 (15~30초 범위) */
+  CHECK_COOLDOWN_MS: 20000,                 /* 시작 · 포그라운드 복귀 시 원격 최신 확인 최소 간격 (15~30초) */
   FLUSH_MAX_BYTES: 60000,                   /* keepalive 요청 본문 상한 (브라우저 64KB 제한 여유) */
   FRESH_MAX_STAGE: 2,                       /* Case B 판정: 사실상 새 회차 (최고 Stage 2 이하 · 윤회 0 · 누적 골드 5000 미만) */
   FRESH_MAX_GOLD: 5000
@@ -33,6 +34,10 @@ var _cloudPendingChoice = null;   /* Case C 비교 선택 대기 { cloud, local 
 var _cloudBusy = false;           /* 중복 네트워크 요청 방지 */
 var _cloudSeq = 0;                /* 업로드 중 새 로컬 저장이 들어왔는지 판별 */
 var _cloudGsiPromise = null;
+var _cloudCheckAt = 0;            /* 마지막 원격 최신 확인 시각 (쿨다운용) */
+var _cloudCheckPending = false;   /* 원격 최신 확인 중 — 끝날 때까지 자동 업로드를 보류해 옛 로컬이 클라우드를 덮어쓰는 사고를 막는다 */
+var _cloudMissedSave = false;     /* 확인 중에 들어온 로컬 저장 — 확인이 끝나면 평소 자동 동기화로 보낸다 */
+var _cloudBootCheckArmed = false; /* 부팅 시 원격 확인 예약됨 */
 
 /* ---------- 작은 도우미 ---------- */
 function caCloudEsc(s){
@@ -108,16 +113,76 @@ function caCloudLocalInfo(){
            slot: (typeof activeSlot === 'number' ? activeSlot : 1), fresh: fresh };
 }
 
-/* 현재 슬롯의 세이브 코드 — exportSaveCode 가 부르는 saveGame('export') 은 자동 동기화 대상에서 뺀다 */
+/* 현재 활성 슬롯의 세이브 코드 — exportSaveCode 가 부르는 saveGame('export') 은 자동 동기화 대상에서 뺀다 */
 function caCloudCurrentCode(){
-  if (typeof exportSaveCode !== 'function') return '';
+  return caCloudBundleCode();
+}
+
+/* ===== 3슬롯 번들 코드 (슬롯 1·2·3 전체 + 활성 슬롯) =====
+   Worker 는 saveCode 의 payload.keys(활성 슬롯)·slot 만 읽어 메타를 기록하므로 Worker 변경 없이 그대로 호환된다.
+   하위호환: 클라우드에 기존 단일 CA1 코드가 있으면 parseSaveBundle 이 hasBundle=false 로 보고 현재 슬롯에만 불러온다. */
+function caCloudSlotRawKeys(n){
+  var p = slotPrefix(n), out = {}, cnt = 0;
+  for (var i = 0; i < SAVE_KEYS.length; i++){
+    var k = SAVE_KEYS[i], raw = null;
+    try { raw = localStorage.getItem(p + k); } catch (e) {}
+    if (raw !== null){ out[k] = raw; cnt++; }
+  }
+  return cnt ? out : null;
+}
+function caCloudBundleCode(){
+  if (typeof exportSaveCode !== 'function' || typeof SAVE_CODE_PREFIX === 'undefined') return '';
+  /* 활성 슬롯을 먼저 저장(export)한 뒤 3슬롯 전체를 한 코드로 묶는다 */
   var hold = _cloudHold;
   _cloudHold = true;
+  var activeCode = '';
   try {
     var r = exportSaveCode();
-    if (r && r.ok && typeof r.code === 'string') return r.code;
+    if (r && r.ok && typeof r.code === 'string') activeCode = r.code;
   } catch (e) {} finally { _cloudHold = hold; }
-  return '';
+  if (!activeCode) return '';
+  var slots = {};
+  for (var n = 1; n <= 3; n++){
+    var ks = (n === activeSlot) ? currentSlotRaw() : caCloudSlotRawKeys(n);
+    if (ks && ks.stats) slots[String(n)] = ks;
+  }
+  var activeKeys = slots[String(activeSlot)] || currentSlotRaw();
+  if (!activeKeys || !activeKeys.stats) return activeCode;   /* 번들 불가 시 단일 코드 폴백 */
+  var payload = { v: 1, slot: activeSlot, at: Date.now(), keys: activeKeys,
+                  bundle: { v: 1, activeSlot: activeSlot, slots: slots } };
+  try { return SAVE_CODE_PREFIX + _b64Encode(_utf8Bytes(JSON.stringify(payload))); } catch (e) { return activeCode; }
+}
+/* 세이브 코드 내용 지문 — meta.lastSavedAt 같은 휘발성 타임스탬프를 뺀 내용만 비교한다 */
+function caCloudCodeSig(code){
+  if (!code) return '';
+  var pb = null;
+  try { pb = (typeof parseSaveBundle === 'function') ? parseSaveBundle(code) : null; } catch (e) { pb = null; }
+  if (!pb || !pb.ok) return '';
+  function canon(k, raw){
+    if (raw === undefined || raw === null) return '';
+    if (k === 'meta'){
+      try {
+        var o = JSON.parse(raw);
+        if (o && typeof o === 'object'){ delete o.lastSavedAt; delete o.prevSavedAt; return JSON.stringify(o); }
+      } catch (e) {}
+    }
+    return String(raw);
+  }
+  var s = '';
+  if (pb.hasBundle){
+    s = 'B' + pb.activeSlot;
+    for (var n = 1; n <= 3; n++){
+      var ks = pb.slots[n];
+      s += '|' + n + ':';
+      if (ks) for (var i = 0; i < SAVE_KEYS.length; i++){ var k = SAVE_KEYS[i]; if (ks[k] != null) s += k + '=' + canon(k, ks[k]) + ';'; }
+    }
+  } else {
+    var ks2 = pb.single && pb.single.keys ? pb.single.keys : {};
+    for (var j = 0; j < SAVE_KEYS.length; j++){ var k2 = SAVE_KEYS[j]; if (ks2[k2] != null) s += k2 + '=' + canon(k2, ks2[k2]) + ';'; }
+  }
+  var h = 5381;
+  for (var x = 0; x < s.length; x++) h = ((h * 33) ^ s.charCodeAt(x)) >>> 0;
+  return s.length + ':' + h.toString(36);
 }
 
 /* ---------- Worker API ---------- */
@@ -312,6 +377,7 @@ function caCloudUploadNow(reason){
   var seq = _cloudSeq;
   return caCloudApi('/api/sync/save', 'POST', { credential: _cloudAuth.credential, saveCode: code }).then(function(res){
     _cloudLastCode = code;
+    _cloudAuth.lastSyncSig = caCloudCodeSig(code);
     if (_cloudSeq === seq) _cloudDirty = false;
     _cloudAuth.lastSyncAt = Date.now();
     _cloudAuth.lastSyncStage = res.maxStage;
@@ -328,12 +394,22 @@ function caCloudApplyCloudSave(cloud){
   var hold = _cloudHold;
   _cloudHold = true;
   try {
-    var r = importSaveCode(cloud.saveCode);
+    var r = (typeof importSaveBundle === 'function') ? importSaveBundle(cloud.saveCode) : importSaveCode(cloud.saveCode);
     if (!r || !r.ok) return { ok: false, msg: (r && r.msg) || '세이브 코드를 불러오지 못했습니다' };
     _cloudLastCode = cloud.saveCode;
     _cloudDirty = false;
     _cloudPendingChoice = null;
-    if (_cloudAuth){ _cloudAuth.lastSyncAt = Date.now(); caCloudPersistAuth(); }
+    if (_cloudAuth){
+      /* 적용 직후 로컬 상태(재직렬화 포함)의 지문을 마지막 동기화 지문으로 기록하고,
+         lastSyncAt 은 클라우드 갱신 시각 이상으로 올려 → 다음 확인에서 곧바로 충돌 모달이 다시 뜨지 않게 한다 */
+      var lcAfter = '', sigAfter = '';
+      try { lcAfter = caCloudBundleCode(); sigAfter = caCloudCodeSig(lcAfter); } catch (e) {}
+      if (lcAfter) _cloudLastCode = lcAfter;
+      _cloudAuth.lastSyncAt = Math.max(Date.now(), Number(cloud.updatedAtMs) || 0);
+      _cloudAuth.lastSyncSig = sigAfter || caCloudCodeSig(cloud.saveCode);
+      _cloudAuth.lastSyncStage = r.stage;
+      caCloudPersistAuth();
+    }
     return r;
   } catch (e) {
     return { ok: false, msg: '세이브를 불러오는 중 오류가 발생했습니다' };
@@ -424,10 +500,11 @@ function caCloudAcceptCredential(credential){
     }
     var cloud = res.save || {};
     var localCode = caCloudCurrentCode();
-    if (localCode && localCode === cloud.saveCode){
+    var cloudSig = caCloudCodeSig(cloud.saveCode);
+    if (localCode && cloudSig && caCloudCodeSig(localCode) === cloudSig){
       /* 이미 같은 세이브 — 바로 최신 상태로 기록 */
       _cloudLastCode = cloud.saveCode; _cloudDirty = false;
-      _cloudAuth.lastSyncAt = Date.now(); caCloudPersistAuth();
+      _cloudAuth.lastSyncAt = Date.now(); _cloudAuth.lastSyncSig = cloudSig; caCloudPersistAuth();
       toast('☁️ Google 계정에 연동되었습니다 · 이미 최신 상태입니다');
       caCloudAfterAuthFlow();
       return { ok: true, case: 'synced' };
@@ -586,6 +663,122 @@ function caCloudDeleteConfirmClick(){
   });
 }
 
+/* ---------- 시작 · 포그라운드 복귀 시 원격 최신 세이브 확인 (양방향 자동 동기화) ----------
+   1) 앱을 열거나 백그라운드에서 돌아오면(로그인 유지 상태) 클라우드 상태를 확인한다(쿨다운 20초).
+   2) 클라우드가 이 기기의 마지막 동기화보다 새롭고 로컬이 수정되지 않은 상태면 → 즉시 불러와 이어서 플레이.
+   3) 로컬에도 미동기화 변경이 있으면 → 비교 선택 모달(Case C)로 던어쓰기 사고를 막는다.
+   4) 확인이 끝날 때까지(_cloudCheckPending) 자동 업로드를 보류해, 부팅 직후의 옛 로컬 세이브가 클라우드를 덮어쓰지 않게 한다. */
+function caCloudCheckRemoteLatest(opts){
+  opts = opts || {};
+  var force = !!opts.force;
+  if (typeof fetch !== 'function' || !caCloudAuthValid()){
+    _cloudCheckPending = false;
+    return Promise.resolve({ ok: false, code: 'no_auth' });
+  }
+  if (_cloudPendingChoice){ _cloudCheckPending = false; return Promise.resolve({ ok: false, code: 'pending' }); }
+  if (_cloudBusy){ _cloudCheckPending = false; return Promise.resolve({ ok: false, code: 'busy' }); }
+  if (!opts.armed && !opts.silentBusy){
+    if (_cloudCheckPending) return Promise.resolve({ ok: false, code: 'checking' });
+    var now0 = Date.now();
+    if (!force && _cloudCheckAt && (now0 - _cloudCheckAt) < Math.max(1000, Number(CA_CLOUD_CFG.CHECK_COOLDOWN_MS) || 20000)) return Promise.resolve({ ok: false, code: 'cooldown' });
+  }
+  _cloudCheckAt = Date.now();
+  _cloudCheckPending = true;
+  /* 번들 코드를 만들며 exportSaveCode→saveGame('export') 가 lastSavedAt 를 새로 찍으므로, 저장돼 있던 시각은 미리 잡아둔다 */
+  var localSavedAtBefore = (typeof S !== 'undefined' && S) ? (Number(S.prevSavedAt) || Number(S.lastSavedAt) || 0) : 0;
+  var credential = _cloudAuth.credential;
+  return caCloudApi('/api/sync/load', 'POST', { credential: credential }).then(function(res){
+    var out = { ok: true, action: 'none', exists: !!(res && res.exists) };
+    if (!res || !res.exists || !res.save || typeof res.save.saveCode !== 'string') return out;
+    var cloud = res.save;
+    var localCode = caCloudBundleCode();
+    if (!localCode){ out.action = 'no_local'; return out; }
+    var cloudSig = caCloudCodeSig(cloud.saveCode);
+    var localSig = caCloudCodeSig(localCode);
+    if (cloudSig && localSig && cloudSig === localSig){
+      _cloudLastCode = cloud.saveCode; _cloudDirty = false;
+      _cloudAuth.lastSyncSig = localSig;
+      _cloudAuth.lastSyncAt = Math.max(Number(_cloudAuth.lastSyncAt) || 0, Number(cloud.updatedAtMs) || 0);
+      caCloudPersistAuth();
+      out.action = 'same';
+      return out;
+    }
+    var cloudAt = Number(cloud.updatedAtMs) || Date.parse(cloud.updatedAt || '') || 0;
+    var lastSync = Number(_cloudAuth.lastSyncAt) || 0;
+    var syncedSig = _cloudAuth.lastSyncSig || '';
+    var localSavedAt = localSavedAtBefore;
+    var localClean = syncedSig ? (localSig === syncedSig) : (localSavedAt > 0 && localSavedAt <= lastSync + 1500);
+    var localEdited = !!_cloudDirty || !!_cloudMissedSave || !localClean;
+    var cloudNewer = !lastSync || cloudAt > lastSync;
+    var localInfo = caCloudLocalInfo();
+    if (localInfo.fresh && !_cloudDirty && !_cloudMissedSave){
+      /* 이 기기가 사실상 새 회차(빈 슬롯) → 무조건 클라우드 세이브로 */
+      var r0 = caCloudApplyCloudSave(cloud);
+      if (r0 && r0.ok){
+        toast('☁️ 다른 기기 최신 세이브 자동 동기화 (최고 Stage ' + caCloudFmtNum(cloud.maxStage || 1) + ')');
+        caCloudRefreshSettings();
+        out.action = 'auto_loaded'; out.fresh = true;
+        return out;
+      }
+      out.action = 'apply_failed'; out.msg = r0 && r0.msg;
+      return out;
+    }
+    if (cloudNewer && !localEdited){
+      var r = caCloudApplyCloudSave(cloud);
+      if (r && r.ok){
+        toast('☁️ 다른 기기 최신 세이브 자동 동기화');
+        caCloudRefreshSettings();
+        out.action = 'auto_loaded';
+        return out;
+      }
+      out.action = 'apply_failed'; out.msg = r && r.msg;
+      return out;
+    }
+    if (cloudNewer && localEdited){
+      /* 양쪽 다 달라진 충돌 — 던어쓰기 사고 방지: 기존 진행도 비교 선택 모달 */
+      _cloudPendingChoice = { cloud: cloud, local: localInfo, conflict: true };
+      if (typeof openModal === 'function') openModal(caCloudCompareHtml(cloud, localInfo), 'cloud');
+      out.action = 'conflict_modal';
+      return out;
+    }
+    /* cloudAt <= lastSync && localEdited → 이 기기가 더 최신 : 평소 자동 업로드에 맡김 */
+    out.action = (cloudNewer ? 'none' : 'local_newer');
+    return out;
+  }).catch(function(err){
+    if (err && err.status === 401 && _cloudAuth){
+      _cloudAuth.credential = ''; caCloudPersistAuth(); caCloudRefreshSettings();
+    }
+    return { ok: false, code: 'error', msg: err && err.message };
+  }).then(function(out){
+    _cloudCheckPending = false;
+    if (_cloudMissedSave){ _cloudMissedSave = false; try { caCloudOnLocalSave('post-check'); } catch (e) {} }
+    return out;
+  });
+}
+
+/* 부팅 시 로그인 상태면 즉시 업로드를 잠그고 원격 확인을 예약한다 (boot() 이후에 실행) */
+function caCloudArmBootCheck(){
+  if (_cloudBootCheckArmed) return;
+  if (!caCloudAuthValid()) return;
+  _cloudBootCheckArmed = true;
+  _cloudCheckPending = true;
+  var kicked = false;
+  var kick = function(){
+    if (kicked) return;
+    kicked = true;
+    setTimeout(function(){
+      try { caCloudCheckRemoteLatest({ reason: 'boot', armed: true, force: true }); } catch (e) { _cloudCheckPending = false; }
+    }, 30);
+  };
+  if (typeof window !== 'undefined' && window.addEventListener){
+    if (typeof document !== 'undefined' && document.readyState === 'complete') kick();
+    else window.addEventListener('load', kick);
+    setTimeout(kick, 1500);
+  } else {
+    setTimeout(kick, 0);
+  }
+}
+
 /* ---------- 자동 동기화 (saveGame 래핑 · 25초 디바운스 · 이탈 시 flush) ---------- */
 function caCloudOnLocalSave(reason){
   if (_cloudHold) return;
@@ -593,6 +786,7 @@ function caCloudOnLocalSave(reason){
   if (!caCloudAuthValid() || _cloudPendingChoice) return;
   _cloudSeq++;
   _cloudDirty = true;
+  if (_cloudCheckPending){ _cloudMissedSave = true; return; }   /* 원격 확인이 끝난 뒤에 올린다 */
   if (_cloudTimer) return;   /* 연속 저장 중에도 타이머는 되감지 않는다 → 최소 25초 간격 업로드 */
   _cloudTimer = setTimeout(function(){
     _cloudTimer = null;
@@ -601,6 +795,7 @@ function caCloudOnLocalSave(reason){
 }
 function caCloudAutoFlush(){
   if (!_cloudDirty || _cloudHold || _cloudPendingChoice || _cloudBusy) return Promise.resolve(null);
+  if (_cloudCheckPending){ _cloudMissedSave = true; return Promise.resolve(null); }   /* 원격 확인 끝나면 다시 시도 */
   if (!caCloudAuthValid()) return Promise.resolve(null);
   if (typeof document !== 'undefined' && document.hidden) return Promise.resolve(null);
   var seq = _cloudSeq;
@@ -619,6 +814,7 @@ function caCloudAutoFlush(){
   });
 }
 function caCloudFlushOnHide(){
+  if (_cloudCheckPending) return;   /* 원격 최신 확인 전에는 옛 로컬로 덮어쓰지 않는다 */
   if (!_cloudDirty || _cloudHold || _cloudPendingChoice || _cloudBusy || !caCloudAuthValid()) return;
   var code = caCloudCurrentCode();
   if (!code || code === _cloudLastCode || code.length > CA_CLOUD_CFG.FLUSH_MAX_BYTES) return;
@@ -629,11 +825,11 @@ function caCloudFlushOnHide(){
       body: JSON.stringify({ credential: _cloudAuth.credential, saveCode: code })
     });
     _cloudLastCode = code; _cloudDirty = false;
-    _cloudAuth.lastSyncAt = Date.now(); caCloudPersistAuth();
+    _cloudAuth.lastSyncAt = Date.now(); _cloudAuth.lastSyncSig = caCloudCodeSig(code); caCloudPersistAuth();
   } catch (e) {}
 }
 
-/* ---------- 시작: 저장된 로그인 상태 복원 · saveGame 래핑 · 이탈 훅 ---------- */
+/* ---------- 시작: 저장된 로그인 상태 복원 · saveGame 래핑 · 이탈/복귀 훅 ---------- */
 _cloudAuth = caCloudReadAuth();
 (function(){
   if (typeof saveGame === 'function' && !saveGame.__caCloudWrapped){
@@ -646,16 +842,39 @@ _cloudAuth = caCloudReadAuth();
     wrappedSaveGame.__caCloudWrapped = true;
     saveGame = wrappedSaveGame;
   }
+  /* 슬롯 전환 · 슬롯 삭제 후에도 3슬롯 번들 + 활성 슬롯 변경이 자동 동기화 대상이 된다 */
+  if (typeof switchSaveSlot === 'function' && !switchSaveSlot.__caCloudWrapped){
+    var origSwitchSlot = switchSaveSlot;
+    var wrappedSwitchSlot = function(n){
+      var res = origSwitchSlot.apply(this, arguments);
+      try { if (res && res.ok && !res.same) caCloudOnLocalSave('slot'); } catch (e) {}
+      return res;
+    };
+    wrappedSwitchSlot.__caCloudWrapped = true;
+    switchSaveSlot = wrappedSwitchSlot;
+  }
+  if (typeof deleteSaveSlot === 'function' && !deleteSaveSlot.__caCloudWrapped){
+    var origDeleteSlot = deleteSaveSlot;
+    var wrappedDeleteSlot = function(n){
+      var res = origDeleteSlot.apply(this, arguments);
+      try { if (res && res.ok) caCloudOnLocalSave('slot-delete'); } catch (e) {}
+      return res;
+    };
+    wrappedDeleteSlot.__caCloudWrapped = true;
+    deleteSaveSlot = wrappedDeleteSlot;
+  }
 })();
 if (typeof document !== 'undefined' && document.addEventListener){
   document.addEventListener('visibilitychange', function(){
     if (document.visibilityState === 'hidden' || document.hidden) caCloudFlushOnHide();
+    else { try { caCloudCheckRemoteLatest({ reason: 'visible' }); } catch (e) {} }
   });
 }
 if (typeof window !== 'undefined' && window.addEventListener){
   window.addEventListener('pagehide', caCloudFlushOnHide);
   window.addEventListener('online', function(){ try { caCloudAutoFlush(); } catch (e) {} });
 }
+try { caCloudArmBootCheck(); } catch (e) {}
 if (typeof window !== 'undefined'){
   window.CA_CLOUD = {
     config: CA_CLOUD_CFG,
@@ -668,7 +887,11 @@ if (typeof window !== 'undefined'){
         dirty: _cloudDirty,
         pending: !!_cloudPendingChoice,
         lastSyncAt: _cloudAuth ? (_cloudAuth.lastSyncAt || 0) : 0,
-        lastCodeLen: _cloudLastCode.length
+        lastCodeLen: _cloudLastCode.length,
+        lastSyncSig: _cloudAuth ? (_cloudAuth.lastSyncSig || '') : '',
+        checkAt: _cloudCheckAt,
+        checkPending: _cloudCheckPending,
+        bootCheckArmed: _cloudBootCheckArmed
       };
     },
     acceptCredential: caCloudAcceptCredential,
@@ -677,7 +900,11 @@ if (typeof window !== 'undefined'){
     logout: caCloudLogoutClick,
     localInfo: caCloudLocalInfo,
     flushNow: function(){ return caCloudAutoFlush(); },
+    checkRemote: caCloudCheckRemoteLatest,
+    bundleCode: caCloudBundleCode,
+    codeSig: caCloudCodeSig,
     setDebounceMs: function(ms){ CA_CLOUD_CFG.DEBOUNCE_MS = ms; },
+    setCheckCooldownMs: function(ms){ CA_CLOUD_CFG.CHECK_COOLDOWN_MS = ms; },
     sectionHtml: caCloudSectionHtml,
     decodeJwtPayload: function(cred){ return caCloudB64UrlJson(String(cred || '').split('.')[1] || ''); }
   };

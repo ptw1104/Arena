@@ -52,12 +52,14 @@ function toggleCls(el, cls, on){
 
 /* ═══════════ v11 — 알림 룬 젬(.dot) 판정 헬퍼 ═══════════
    4탭 개편(파티 · 모집 · 강화 · 원정)의 메인 탭과 내부 서브탭에 각각 할 일을 연동한다.
-   · 파티 : 승급/초월 가능한 영웅 || 영혼 파편 교환 가능 → [출전] = 출전 3인 승급 가능 / [보유 영웅] = 승급·영혼 교환 가능
-   · 모집 : 모집권 > 0 || 무료 모집 준비
-   · 강화 : [스킬] = 지금 골드로 궁극기 강화 가능 / [유물] = 지금 골드로 유물 강화 가능
-   · 원정 : 던전 입장 가능 || 최초 돌파 보상 || 특성에 쓸 훈장(SP) > 0 → [전투·던전] = 던전 입장 가능 / [윤회] = 특성에 쓸 훈장 > 0
+   · 파티 : 출전 중인 3인 중 승급/초월 가능한 영웅(중복 충분 또는 같은 등급 영혼 파편 10개 대체) → [출전] 카드 ◆ 표시
+            (단순 레벨업·창고 영웅 승급으로는 ◆ 없음 · [보유 영웅] 서브탭은 상시 ◆ 없음)
+   · 모집 : 모집권 > 0 || 무료 모집 준비 (골드/보석 보유만으로는 ◆ 없음)
+   · 강화 : ◆ 없음 — 골드 강화는 상시 행동이라 알림을 띄우지 않는다
+   · 원정 : 던전/광산 입장 가능 || 특성에 쓸 훈장(SP) > 0 → [전투·던전] = 던전/광산 / [윤회] = 특성 훈장
    · 상단 출석 버튼 : 오늘 출석 보상 미수령 시 */
 function soulExchangeReady(){
+  /* 영혼 파편만으로 승급(★ 승급 시 중복 부족분을 파편으로 대체)할 수 있는 보유 영웅이 있는지 */
   try {
     var owned = (S.heroes && S.heroes.owned) || {};
     for (var k in owned){
@@ -65,7 +67,9 @@ function soulExchangeReady(){
       var hero = HERO_BY_ID[k];
       var o = owned[k];
       if (!hero || !o || o.star >= STAR_MAX) continue;
-      if (soulCount(hero.grade) >= SOUL_TO_DUP) return true;
+      if (o.star === 5 && !canTranscend()) continue;
+      var miss = Math.max(0, STAR_NEED[o.star] - o.dup);
+      if (miss > 0 && soulCount(hero.grade) >= miss * SOUL_TO_DUP) return true;
     }
   } catch (e) {}
   return false;
@@ -80,7 +84,8 @@ function anyOwnedStarUpReady(){
   return false;
 }
 function partyDotReady(){
-  return anyOwnedStarUpReady() || soulExchangeReady();
+  /* ◆ 최소화 — 파티 탭은 출전 중인 3인 중 승급(초월) 가능할 때만 (창고 영웅·단순 레벨업으로는 켜지 않는다) */
+  return deploySubDotReady();
 }
 function deploySubDotReady(){
   try {
@@ -91,7 +96,7 @@ function deploySubDotReady(){
   } catch (e) {}
   return false;
 }
-function rosterSubDotReady(){ return partyDotReady(); }
+function rosterSubDotReady(){ return false; }   /* 보유 영웅 서브탭 — 상시 ◆ 없음 */
 function recruitDotReady(){
   try {
     if (S.tickets > 0) return true;
@@ -99,27 +104,9 @@ function recruitDotReady(){
   } catch (e) {}
   return false;
 }
-function skillSubDotReady(){
-  try {
-    for (var i = 0; i < ULTS.length; i++){
-      var id = ULTS[i].id;
-      if (typeof ultMaxed === 'function' && ultMaxed(id)) continue;
-      if (S.gold >= ultCost(id)) return true;
-    }
-  } catch (e) {}
-  return false;
-}
-function relicSubDotReady(){
-  try {
-    for (var i = 0; i < RELICS.length; i++){
-      var id = RELICS[i].id;
-      if (relicLv(id) >= RELICS[i].maxLv) continue;
-      if (S.gold >= relicCost(id)) return true;
-    }
-  } catch (e) {}
-  return false;
-}
-function upgradeDotReady(){ return skillSubDotReady() || relicSubDotReady(); }
+function skillSubDotReady(){ return false; }    /* 강화(스킬) — 골드 강화는 상시 행동이라 ◆ 없음 */
+function relicSubDotReady(){ return false; }    /* 강화(유물) — 골드 강화는 상시 행동이라 ◆ 없음 */
+function upgradeDotReady(){ return false; }     /* 강화 탭 — ◆ 없음 */
 /* 특성에 쓸 수 있는 훈장(SP) > 0 — 윤회 3회 해금 + 실제로 하나 이상 살 수 있을 때만 표시 */
 function talentDotReady(){
   try {
@@ -141,11 +128,12 @@ function mileDotReady(){
   } catch (e) {}
   return false;
 }
+/* 원정 탭 ◆ — 던전/광산 쿨타임 완료 || 특성에 쓸 훈장(SP) > 0 일 때만.
+   (단순 canRebirth()·마일스톤 상시 보상으로는 켜지 않는다 — 아레나 중앙 [🔄 윤회하기]와 보스 도전 버튼이 대신 알린다) */
 function campTabDotReady(){
   try {
     return (typeof dungeonReady === 'function' && dungeonReady())
       || (typeof gemMineReady === 'function' && gemMineReady())
-      || mileDotReady()
       || talentDotReady();
   } catch (e) { return false; }
 }
@@ -205,6 +193,9 @@ function positionGachaOverlay(){
     left = Math.max(0, Math.round(ar.left));
     right = Math.max(0, Math.round(winW - ar.right));
     bottom = Math.max(0, Math.round(winH - ar.bottom));
+    /* 모바일 하단 광고 배너(62px 띠)는 카드깡 오버레이 동안만 덮는다 — 오버레이가 #app 아래 배너 띠까지 내려와
+       기존 모바일 뽑기 모달 높이(스크롤 0 · CLS 0)를 그대로 유지한다 */
+    if (root && root.classList && root.classList.contains('has-ad-banner') && winW < 860) bottom = Math.max(0, bottom - 62);
   }
   bg.style.top = top + 'px';
   bg.style.left = left + 'px';

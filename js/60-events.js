@@ -335,7 +335,8 @@ function handleAct(act, node){
 
     case 'starUp': {
       var su = doStarUp(id);
-      toast(su.ok ? ('★' + su.star + ' 성급 승급!') : su.msg);
+      var suh = HERO_BY_ID[id] || {grade:0};
+      toast(su.ok ? ('★' + su.star + ' 승급!' + (su.usedSouls ? (' (중복 카드 대신 ' + GRADE_NAME[suh.grade] + ' 영혼 파편 ' + su.usedSouls + '개 사용 · ' + su.soulLeft + '개 남음)') : '')) : su.msg);
       if (su.ok){
         if (typeof sfxPlay === 'function') sfxPlay('upgrade');
         markPanelDirty(); refreshHeroModal(true);
@@ -406,7 +407,7 @@ function handleAct(act, node){
     }
 
     case 'ultUp': {
-      var uCnt = mode === 'max' ? 'max' : (mode === '10' ? 10 : (mode === 'adaptive' ? 'adaptive' : 1));
+      var uCnt = mode === 'max' ? 'max' : (mode === '10' ? 10 : (mode === '50' ? 50 : (mode === 'adaptive' ? 'adaptive' : 1)));
       var uu = upUlt(id, uCnt);
       toast(uu.ok ? (ULT_BY_ID[id].name + ' Lv ' + uu.lv + (uu.n > 1 ? ' (+' + uu.n + ')' : '')) : uu.msg);
       if (uu.ok){
@@ -424,7 +425,9 @@ function handleAct(act, node){
       if (rb.ok){
         if (typeof sfxPlay === 'function') sfxPlay('upgrade');
         /* v12 — 유물 연타: innerHTML 통째 재생성 제거, 6개 카드 숫자·비용·버튼만 국소 패치 */
-        if (rb.maxed) markPanelDirty();
+        var _rr = RELIC_BY_ID[id];
+        var _crossed = !!(_rr && _rr.awaken && rb.lv >= _rr.maxLv && (rb.lv - rb.n) < _rr.maxLv);
+        if (rb.maxed || _crossed) markPanelDirty();   /* MAX 도달 · Lv 300 ✨각성 진입은 구조 변화라 전체 렌더 */
         else if (!(activeTab === 'upgrade' && patchRelicsPanel())) markPanelDirty();
       } else if (typeof sfxPlay === 'function') sfxPlay('deny');
       break;

@@ -308,7 +308,7 @@ h1,h2,h3,p{margin:0}
   text-shadow:0 1px 2px #000; letter-spacing:.01em;
 }
 .wipe-note{
-  position:absolute; left:50%; top:46%; transform:translate(-50%,-50%); z-index:7;
+  position:absolute; left:50%; top:calc(50% + 34px); transform:translate(-50%, 0); z-index:7;
   font-family:'Galmuri11', monospace; font-size:13px; color:#ffd9de; letter-spacing:.04em;
   padding:8px 14px; border-radius:10px; background:rgba(40,12,18,.86); border:1px solid #7d1b28;
   animation:bossPulse 1s ease-in-out infinite;
@@ -507,8 +507,8 @@ h1,h2,h3,p{margin:0}
 .chip.owned.on{background:#1c3a25; color:#b8ffcb; border-color:#2f8f4c}
 .toggle.slim{min-height:44px; min-width:0; padding:0 10px; font-size:11.5px}
 .filter-row .toggle.slim{margin-left:auto}
-.hero-grid{display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:6px; align-items:start}
-.hero-wrap{min-width:0; --gc:var(--g0); --gt:rgba(154,167,189,.12)}
+.hero-grid{display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); grid-auto-rows:59px; gap:6px; align-items:stretch}
+.hero-wrap{min-width:0; --gc:var(--g0); --gt:rgba(154,167,189,.12); position:relative; display:flex; flex-direction:column}
 .g0{--gc:var(--g0); --gt:rgba(154,167,189,.13)}
 .g1{--gc:var(--g1); --gt:rgba(90,169,255,.13)}
 .g2{--gc:var(--g2); --gt:rgba(180,124,255,.14)}
@@ -520,6 +520,7 @@ h1,h2,h3,p{margin:0}
   border-color:color-mix(in srgb, var(--gc) 46%, var(--line));
   background:linear-gradient(90deg, var(--gt), #161b29 65%);
   display:flex; flex-direction:row; align-items:center; gap:6px; min-width:0;
+  flex:1 1 auto; height:100%;
 }
 .hc-art{
   flex:0 0 auto; width:44px; height:44px; border-radius:9px; overflow:hidden;
@@ -595,7 +596,7 @@ h1,h2,h3,p{margin:0}
 .rs-val{font-size:9.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .rs-val b{color:#ffe9a8}
 .rs-val .nx{color:var(--dim); margin-left:2px}
-.rs-btns{flex:0 0 auto; display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:3px; min-width:168px}
+.rs-btns{flex:0 0 auto; display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:2px; min-width:186px}
 .rs-btns .btn{flex-direction:column; gap:0; min-height:44px; min-width:0; padding:0 2px; font-size:11px; line-height:1.12}
 .rs-btns .btn b{font-size:11px}
 .rs-btns .btn span{font-family:'JetBrains Mono', monospace; font-size:8.5px; font-weight:700; opacity:1; white-space:nowrap; line-height:1.15}
@@ -2859,8 +2860,6 @@ textarea, input, .save-code-box { -webkit-user-select: text; user-select: text; 
 .soul-exchange-card .gc-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; }
 .soul-exchange-card .gc-head .cnt { font-size: 10px; color: var(--dim); font-family: 'JetBrains Mono', monospace; }
 .sx-hint { margin: 5px 0 0; font-size: 10px; line-height: 1.4; color: var(--dim); }
-.hc-soul-btn { width: 100%; min-height: 32px; margin-top: 2px; padding: 0 4px; font-size: 10px; line-height: 1.1; border-radius: 8px; border-color: #3d5c7c; color: #cfe8ff; background: linear-gradient(180deg, #1c3147, #0d1a29); }
-.hc-soul-btn small { font-family: 'JetBrains Mono', monospace; font-size: 8.5px; opacity: .9; }
 
 /* 모집 탭 */
 .recruit-card { padding: 8px 10px; }
@@ -2889,10 +2888,18 @@ textarea, input, .save-code-box { -webkit-user-select: text; user-select: text; 
 .syn-now-line { margin: 2px 0 6px; }
 .uskill-card.inparty { border-color: #8a6a1c; box-shadow: inset 0 0 0 1px rgba(242,193,78,.25); }
 
-/* 아레나 원클릭 [🔄 윤회하기] — 상단 info 아래 중앙 (HUD·유닛 안 가리는 자리) */
-.arena-rebirth-btn { position: absolute; left: 50%; top: 36px; transform: translateX(-50%); z-index: 7; min-height: 36px; padding: 0 14px; font-family: 'Pretendard','Noto Sans KR',sans-serif; font-size: 12.5px; font-weight: 900; letter-spacing: -.01em; color: #fff3cf; border: 1px solid #d4a13c; border-radius: 999px; background: linear-gradient(180deg, #7a1d2a 0%, #4a101c 55%, #2a0810 100%); box-shadow: 0 0 0 1px #200408, 0 0 14px rgba(230,60,80,.55); animation: arenaRebirthPulse 1.5s ease-in-out infinite; }
+/* 아레나 원클릭 [🔄 윤회하기] — 전투 화면 정중앙 · 반투명 다크 레드 글래스(뒤 전투가 살짝 비침) */
+.arena-rebirth-btn { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 7; min-height: 36px; padding: 0 16px; font-family: 'Pretendard','Noto Sans KR',sans-serif; font-size: 12.5px; font-weight: 900; letter-spacing: -.01em; color: #fff3cf; border: 1px solid rgba(242,193,78,.68); border-radius: 999px; background: linear-gradient(180deg, rgba(122,29,42,.80) 0%, rgba(74,16,28,.72) 55%, rgba(42,8,16,.72) 100%); box-shadow: 0 0 0 1px rgba(32,4,8,.7), 0 0 14px rgba(230,60,80,.45), inset 0 1px 0 rgba(255,235,180,.22); text-shadow: 0 1px 2px rgba(20,2,6,.9); }
 .arena-rebirth-btn[hidden] { display: none !important; }
-.arena-rebirth-btn:active { transform: translateX(-50%) translateY(1px); }
+.arena-rebirth-btn:active { transform: translate(-50%, -50%) translateY(1px); }
+
+.pslot.can-up { border-color: color-mix(in srgb, var(--gold) 46%, var(--line)); }
+/* 영웅 상세 모달 — [★ 승급/초월] 한 줄 전체 폭 버튼 + 승급 재료 안내 */
+.hm-grid .btn.hm-star-btn { grid-column: 1 / -1; flex-direction: column; gap: 1px; min-height: 46px; white-space: normal; border-color: #9c7c3c; color: #ffe9b0; background: linear-gradient(180deg,#413318 0%,#2a2011 48%,#151008 100%); box-shadow: inset 0 1px 0 rgba(255,224,150,.34), inset 0 -2px 0 rgba(0,0,0,.6), 0 0 0 1px #05060a; }
+.hm-grid .btn.hm-star-btn .cost { color: #ffd98a; }
+.hm-star-note { margin-top: 7px; padding: 6px 8px; border-radius: 6px; border: 1px solid rgba(216,177,92,.4); background: linear-gradient(180deg,#1a1622,#0f1019); font-size: 10.5px; line-height: 1.5; color: #d9cba9; text-align: left; }
+.hm-star-note b { color: #ffe9a8; font-family: 'JetBrains Mono', monospace; }
+.maxbadge.starmax { background: linear-gradient(180deg,#8a2a3a,#4a0f1c); color: #ffe3e6; box-shadow: inset 0 0 0 1px rgba(226,59,78,.65); }
 
 /* 설정 모달 3탭 */
 .settings-modal .set-pane { margin-top: 2px; }
@@ -3061,12 +3068,11 @@ textarea, input, .save-code-box { -webkit-user-select: text; user-select: text; 
 /* 아레나 원클릭 윤회 버튼 — 무한 애니메이션(페인트 비싼 box-shadow 키프레임) 제거, 정적 글로우만 */
 .arena-rebirth-btn{ animation:none !important; }
 
-/* 아레나 원클릭 윤회 버튼 — 모바일 터치 영역 44px 보장 */
-.arena-rebirth-btn{ min-height:44px; padding:0 16px; top:34px; }
-@media (min-width: 900px){ .arena-rebirth-btn{ min-height:38px; top:36px; } }
+/* 아레나 원클릭 윤회 버튼 — 모바일 터치 영역 44px 보장 (중앙 배치·위치 고정은 위 정의에서) */
+.arena-rebirth-btn{ min-height:44px; padding:0 18px; }
+@media (min-width: 900px){ .arena-rebirth-btn{ min-height:38px; } }
 
 /* 신규 버튼 터치 영역 보강 (모바일) */
-.hc-soul-btn{ min-height:44px; font-size:10.5px; }
 .spec-modal-btns .btn{ min-height:32px; padding:0 9px; }
 @media (min-width: 900px){ .spec-modal-btns .btn{ min-height:28px; } }
 
@@ -3079,6 +3085,66 @@ textarea, input, .save-code-box { -webkit-user-select: text; user-select: text; 
 /* 자동 중지 조건 세그먼트 바 폭 고정 — 모바일에서도 3옵션 라벨 잘림 없음 (auto margin 로 인한 shrink 방지) */
 .auto-seg{ width:100%; }
 @media (min-width: 900px){ .auto-seg{ width:min(760px, 100%); } }
+
+/* ✨ 유물 각성(def 철벽의 방패 · crit 예리한 송곳니, Lv 301+) — 금빛 각성 배지 · 유물 총합 ✨ 표식 */
+.relic-slim .awaken-tag { color: #2a1502; background: linear-gradient(180deg,#ffe6a0,#e8b23e); }
+.relic-slim.awaken .rs-val b { color: #ffe6a0; }
+.relic-sum .rsum-aw { font-style: normal; margin-left: 2px; font-size: 9px; color: #ffd76a; text-shadow: 0 0 5px rgba(255,190,60,.8); }
+
+/* 강화 탭 5버튼 통일 — 궁극기 [사용] 제거 → +1/+10/+50/+N/MAX · 유물 x1/x10/x50/xN/✨MAX (390px 5열 유지) */
+.ult-btns{display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:3px}
+.ult-btns .btn{min-width:0; padding:0 1px; font-size:10px}
+.ult-btns .btn b{font-size:11px}
+.ult-btns .btn .cost{font-size:8px}
+.rs-btns .btn{padding:0 1px; font-size:10px}
+.rs-btns .btn b{font-size:10px}
+.rs-btns .btn span{font-size:8px}
+.rs-name b{font-size:12px}
+.rs-name .lv{font-size:9px}
+.rs-val{font-size:9px}
+
+/* ============================================================
+   PC·와이드 마감 (2026-12-21 밤 태완님 피드백)
+   · 뽑기 모달 푸터(자동 중지 세그먼트 + 그래픽 버튼 3개) 520px 중앙 정렬 — 1040px 모달에서 금테 가로 늘어짐 방지
+   · [전체 스킵] PC: 컴팩트 알약(132~220px) · 반투명 다크(rgba .72) + 4px 유리 블러 + 금테 — @media min-width:900px 안이라 iOS 폰 웹뷰 미적용 · absolute 오버레이 → CLS 0 유지
+   · 뽑기 모달 하단 검은 블러(짙은 페이드) 완화
+   · 토스트/알림 팝업 컴팩트 중앙 정렬 (가로 퍼짐 방지)
+   ============================================================ */
+.toast, .pull-toast, .toast.on{
+  width: fit-content; max-width: min(380px, calc(100vw - 32px));
+  left: 50%; transform: translateX(-50%); text-align: center; box-sizing: border-box;
+}
+.toast{ transform: translate(-50%, 14px); }
+.toast.on{ transform: translate(-50%, 0); }
+@media (min-width: 900px){
+  .gacha-screen .auto-seg,
+  .gacha-screen .frow,
+  .gacha-screen #pullConfirmBtn.fbtn.tv.big,
+  .gacha-screen #pullSkipBtn{
+    width: 100%; max-width: 520px; margin-left: auto; margin-right: auto;
+  }
+  .gacha-screen .g-foot{
+    background: linear-gradient(180deg, rgba(7,8,14,0) 0%, rgba(7,8,14,.38) 48%, rgba(7,8,14,.7) 100%);
+  }
+  .gacha-screen #pullSkipBtn{
+    position: absolute; left: auto; right: 26px; top: 70px; bottom: auto;
+    transform: none; width: auto; min-width: 132px; max-width: 220px;
+    height: 36px; min-height: 36px; padding: 0 16px; margin: 0;
+    border-radius: 999px; border: 1px solid rgba(242,193,78,.55);
+    background: rgba(18, 12, 16, 0.72);
+    -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+    box-shadow: 0 3px 10px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,230,160,.16);
+    color: #ffe9a8; font-size: 12px;
+  }
+  .gacha-screen #pullSkipBtn:active{ transform: translateY(1px); }
+  .gacha-screen #pullSkipBtn .fi{ width: 13px; height: 13px; }
+}
+
+/* ✨ 각성 유물(def·crit) 표기 정돈 — 이름·레벨·배지 한 줄 고정 (390px 5버튼 행 유지) */
+.relic-slim.awaken .rs-name{flex-wrap:nowrap; align-items:center}
+.relic-slim.awaken .rs-name .lv{white-space:nowrap; flex:0 0 auto; font-size:9px}
+.relic-slim .awaken-tag{flex:0 0 auto; white-space:nowrap; font-size:8px; padding:0 4px; line-height:1.5; border-radius:3px}
+.relic-slim.awaken .rs-val{white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 
 
 /* ==== ads.css (범용 웹 배포: 광고 슬롯 · 하단 배너 · 모의 보상형 모달) ==== */
@@ -3108,9 +3174,21 @@ textarea, input, .save-code-box { -webkit-user-select: text; user-select: text; 
 .ad-banner-ph .ab-tag{margin-left:auto; font-family:'JetBrains Mono',monospace; font-size:8.5px; font-weight:800; letter-spacing:.08em; color:#0c0e14; background:#d8b15c; border-radius:2px; padding:1px 4px}
 .ad-banner-ins, .kakao_ad_area{width:320px; height:50px; display:block}
 
-/* ---- 배너가 켜져 있을 때: 하단 여백 확보 (탭바·유물/원정 버튼 비겹침) ---- */
-html.has-ad-banner #panel{padding-bottom:calc(84px + 62px + var(--safe-b))}
-html.has-ad-banner .toast{bottom:calc(104px + 62px + var(--safe-b))}
+/* ---- 배너가 켜져 있을 때 (모바일): 배너 전용 띠를 #app 아래에 확보해 패널 내용을 절대 가리지 않는다 ----
+   #app 높이에서 배너 몫(320×50 + 아래 여백 6px + safe-area = 62px + safe-b)을 빼고, 배너는 그 띠에 그대로 고정된다.
+   → 목록 맨 아래 카드뿐 아니라 스크롤 중 어떤 카드도 배너 뒤로 지나가지 않는다. */
+/* 웹 dist 의 <html data-wide> 는 항상 붙어 있으므로(넓은 화면 규칙은 @media min-width:860px 안에서만 적용),
+   모바일 폭(<860px)에서는 data-wide 유무와 무관하게 #app 높이를 배너 몫만큼 줄인다 */
+@media (max-width: 859.98px){
+  html.has-ad-banner #app{
+    height:calc(100vh - 62px - var(--safe-b));
+    height:calc(100dvh - 62px - var(--safe-b));
+  }
+  html.has-ad-banner #panel{padding-bottom:calc(18px + var(--safe-b))}
+  html.has-ad-banner .toast{bottom:calc(72px + var(--safe-b))}
+}
+html.has-ad-banner #panel{padding-bottom:calc(18px + var(--safe-b))}
+html.has-ad-banner .toast{bottom:calc(72px + var(--safe-b))}
 @media (min-width:860px){
   html[data-wide].has-ad-banner #panel{padding-bottom:84px}
   html[data-wide].has-ad-banner .toast{bottom:96px}
@@ -3201,8 +3279,7 @@ html.has-ad-banner .toast{bottom:calc(104px + 62px + var(--safe-b))}
     flex:0 0 auto; margin:12px 0 0; width:320px; height:50px;
   }
   html[data-wide].has-ad-banner #panel{padding-bottom:24px}
-  html[data-wide].has-ad-banner .toast{bottom:96px}
-}
+  html[data-wide].has-ad-banner .toast{bottom:96px}}
 /* iOS 홈 화면 앱(standalone) — 보상형 광고 대기 모달도 상단 안전 영역 아래 */
 .ca-ad-overlay{padding:calc(20px + env(safe-area-inset-top, 0px)) 20px calc(20px + env(safe-area-inset-bottom, 0px));}
 

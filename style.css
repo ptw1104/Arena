@@ -1540,7 +1540,7 @@ h1,h2,h3,p{margin:0}
 .title-screen.show{animation:titleScreenIn .42s ease-out both}
 .title-bg{position:absolute; inset:0; background:#06050a url('assets/title_keyart.jpg') center 14px/cover no-repeat;
   transform:scale(1.02); transform-origin:50% 0; animation:titleBgDrift 24s ease-in-out infinite alternate; pointer-events:none}
-/* 🌕 타이틀 v2 보정 — 배경을 위에서 14px 내리고 상단 기준으로만 확대해 12시 금빛 가시 끝이 잘리지 않게 한다 */
+/* 달의 눈 타이틀 v2 보정 — 배경을 위에서 14px 내리고 상단 기준으로만 확대해 12시 금빛 가시 끝이 잘리지 않게 한다 */
 .title-screen[hidden] .title-bg{background-image:none}
 /* 붉은 달의 눈 — 키아트의 눈(중앙 x 50% · 이미지 높이 22.85% 지점, 31.94% × 9.06%) 위에 겹치는 동공 글로우 맥동.
    위치(top·width·height px)는 JS(moonEyeLayout)가 #titleScreen의 실제 크기로 계산해 넣는다(iOS WKWebView의 calc(max())/중첩 keyframe 무시 회피). */
@@ -2831,6 +2831,254 @@ html.gacha-lock #hud, html.gacha-lock #tabs{pointer-events:none;}
 .pull-notice[hidden]{display:block !important; visibility:hidden;}
 /* 뽑기 오버레이 열림 중에는 토스트를 뽑기 레이어 아래(z 100 < 오버레이 120)에 둔다 — 실제 안내 표시는 #pullNotice 안내 줄이 담당 */
 .modal-bg.gacha-open ~ .toast{z-index:100 !important;}
+
+/* ============================================================================
+   v4탭 개편 (2026-12-21) — 파티[출전|보유 영웅] · 모집 · 강화[스킬|유물] · 원정
+   + 아레나 원클릭 윤회 · 설정 3탭 · 모바일 더블탭/핀치 확대 방지
+   ============================================================================ */
+/* 📱 모바일 확대(줌) 방지 — 스크롤·연타 클릭은 그대로 유지 */
+html, body { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html, body, button, .btn, a, .tab, .camp-subtab, .chip, [data-act] { -webkit-user-select: none; user-select: none; }
+button, .btn, a, .tab, .camp-subtab, .chip, [data-act] { touch-action: manipulation; -webkit-tap-highlight-color: rgba(0,0,0,0); }
+#panel, .modal-bg .modal, #modalBody, .set-pane, .gacha-screen, input, textarea, select { touch-action: manipulation; }
+textarea, input, .save-code-box { -webkit-user-select: text; user-select: text; }
+
+/* 서브탭 공용 — 2열 */
+.camp-subtabs.subtabs-2, .camp-subtabs.set-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.camp-subtabs.set-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 8px; }
+.sub-panel[hidden], .set-pane[hidden] { display: none !important; }
+.subtab-main { margin-bottom: 7px; }
+
+/* 출전 서브탭 — 시너지 배지 옆 모달 버튼 2개 */
+.spec-modal-btns { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+.spec-modal-btns .btn { min-height: 28px; padding: 0 8px; font-size: 10px; font-weight: 800; border-radius: 7px; gap: 3px; }
+.spec-modal-btns .btn svg { width: 11px; height: 11px; }
+
+/* 보유 영웅 서브탭 — 영혼 파편 교환 카드 · 카드별 교환 버튼 */
+.soul-exchange-card { padding: 8px 10px; margin-bottom: 7px; }
+.soul-exchange-card .gc-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; }
+.soul-exchange-card .gc-head .cnt { font-size: 10px; color: var(--dim); font-family: 'JetBrains Mono', monospace; }
+.sx-hint { margin: 5px 0 0; font-size: 10px; line-height: 1.4; color: var(--dim); }
+.hc-soul-btn { width: 100%; min-height: 32px; margin-top: 2px; padding: 0 4px; font-size: 10px; line-height: 1.1; border-radius: 8px; border-color: #3d5c7c; color: #cfe8ff; background: linear-gradient(180deg, #1c3147, #0d1a29); }
+.hc-soul-btn small { font-family: 'JetBrains Mono', monospace; font-size: 8.5px; opacity: .9; }
+
+/* 모집 탭 */
+.recruit-card { padding: 8px 10px; }
+.recruit-sec { margin-top: 6px; }
+.recruit-sec:first-child { margin-top: 0; }
+.recruit-lbl { display: flex; align-items: center; justify-content: space-between; margin: 0 2px 4px; font-size: 11px; color: var(--muted); }
+.recruit-lbl b { font-size: 12px; color: var(--ink); }
+.recruit-lbl span { font-size: 9.5px; color: var(--dim); }
+.gc-btns.two { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 4px; }
+.gc-btns.one { grid-template-columns: 1fr; }
+.gc-btns.two .gb { min-height: 46px; }
+.gc-btns.one .gb { min-height: 44px; }
+.gc-btns .gb small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.pity-gauge { height: 7px; margin-top: 4px; border-radius: 4px; overflow: hidden; background: #121521; border: 1px solid #4a3c1c; }
+.pity-gauge i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #b98a2e, #ffe08e); transition: width .2s ease; }
+.recruit-souls { margin-top: 2px; }
+
+/* 강화 → 유물 서브탭 상단 총합 버프 1줄 */
+.relic-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 0 0 6px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line2); background: linear-gradient(180deg, #151b29, #0f131e); font-size: 10px; line-height: 1.35; color: var(--muted); }
+.relic-sum .rs-lbl { color: var(--gold); font-weight: 800; }
+.relic-sum b { color: #fff0c0; font-family: 'JetBrains Mono', monospace; font-weight: 800; }
+
+/* 파티 시너지 · 고유 스킬 모달 */
+.syn-modal, .skill-modal { position: relative; }
+.syn-modal .hm-close, .skill-modal .hm-close { position: absolute; top: -6px; right: -4px; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line2); background: #121725; color: var(--muted); font-size: 14px; font-weight: 800; line-height: 1; z-index: 2; }
+.syn-now-line { margin: 2px 0 6px; }
+.uskill-card.inparty { border-color: #8a6a1c; box-shadow: inset 0 0 0 1px rgba(242,193,78,.25); }
+
+/* 아레나 원클릭 [🔄 윤회하기] — 상단 info 아래 중앙 (HUD·유닛 안 가리는 자리) */
+.arena-rebirth-btn { position: absolute; left: 50%; top: 36px; transform: translateX(-50%); z-index: 7; min-height: 36px; padding: 0 14px; font-family: 'Pretendard','Noto Sans KR',sans-serif; font-size: 12.5px; font-weight: 900; letter-spacing: -.01em; color: #fff3cf; border: 1px solid #d4a13c; border-radius: 999px; background: linear-gradient(180deg, #7a1d2a 0%, #4a101c 55%, #2a0810 100%); box-shadow: 0 0 0 1px #200408, 0 0 14px rgba(230,60,80,.55); animation: arenaRebirthPulse 1.5s ease-in-out infinite; }
+.arena-rebirth-btn[hidden] { display: none !important; }
+.arena-rebirth-btn:active { transform: translateX(-50%) translateY(1px); }
+
+/* 설정 모달 3탭 */
+.settings-modal .set-pane { margin-top: 2px; }
+.settings-modal .set-tabs .camp-subtab .set-new { font-size: 8px; padding: 1px 4px; border-radius: 4px; background: #b01a2e; color: #fff; margin-left: 3px; }
+
+/* ============================================================================
+   PC 와이드(≥900px) 용병 모집(카드깡) 결과 모달 개편 — 5열×2줄 · 모달 세로 스크롤 0
+   (모바일 <900px 는 기존 3-4-3 진열 그대로 유지)
+   ============================================================================ */
+@media (min-width: 900px){
+  .modal-bg.gacha-open .modal{ overflow:hidden; }                /* PC: 모달 자체 세로 스크롤바 제거 */
+  .gacha-screen{ height:100vh; height:100dvh; min-height:0; overflow:hidden; }
+  .gacha-inner{ max-width:1040px; padding:0 24px; height:100%; }
+  .g-top{ padding:8px 2px 0; }
+  .g-ribbon{ height:54px; width:min(300px, 44%); margin:0 auto; }
+  .g-ribbon h1{ font-size:20px; }
+  .g-ribbon.small{ height:50px; width:min(260px, 40%); }
+  .g-ribbon.small h1{ font-size:15px; }
+  .g-divider{ width:200px; margin:-4px auto 0; }
+  .g-sub{ margin-top:-2px; font-size:10px; }
+  .grade-sums{ margin-top:2px; }
+  .summon-circle{ top:50%; }
+  /* 10연차: 5열 × 2줄 — .crow{display:contents} 로 3-4-3 래퍼를 펼쳐 카드 10장을 그리드 아이템으로 */
+  .cgrid{ display:grid; grid-template-columns:repeat(5, var(--gcw)); justify-content:center; align-content:start; gap:10px 14px; margin-top:4px; padding:0; }
+  .crow{ display:contents; }
+  .gcard{ --gcw:clamp(112px, 9.4vw, 136px); }
+  .cgrid.single{ grid-template-columns:1fr; }
+  .cgrid.single .gcard{ --gcw:clamp(150px, 15vw, 200px); }
+  .pity{ margin:8px auto 0; width:min(760px, 100%); padding:4px 10px 5px; }
+  .pity-note{ margin:6px auto 0; }
+  .odds{ margin:6px auto 0; width:min(760px, 100%); }
+  .mythic-banner{ height:56px; margin-top:4px; }
+  /* 하단 푸터 — 자동 중지 조건 + [자동/다시 뽑기/확인] 한 줄 컴팩트 */
+  .g-foot{ padding:6px 0 10px; gap:6px; background:linear-gradient(180deg, rgba(7,8,14,0) 0%, rgba(7,8,14,.92) 26%, #07080e 100%); }
+  .auto-seg{ width:min(760px, 100%); margin:0 auto; gap:6px; }
+  .auto-seg button{ min-height:34px; height:34px; font-size:11px; }
+  .frow{ width:min(760px, 100%); margin:0 auto; gap:8px; }
+  .frow .fbtn{ height:42px; min-height:42px; font-size:12.5px; }
+  .frow .fbtn.tg{ height:44px; min-height:44px; }
+  #pullConfirmBtn.fbtn.tv.big{ width:min(760px, 100%); margin:0 auto; height:46px; min-height:46px; font-size:14px; }
+  #pullSkipBtn{ width:min(560px, 100%); margin:0 auto; height:44px; min-height:44px; }
+  .pull-notice{ text-align:center; }
+}
+
+/* ============================================================================
+   모집(카드깡) 결과 모달 — 상태 전환에도 레이아웃 시프트 0 (고정 슬롯)
+   + 등급별 소환 확률 한 줄 배지(모집 탭 기본 화면 · 결과 모달 공용)
+   ============================================================================ */
+/* 큰 확률 박스(.odds)는 쓰지 않고, 항상 같은 자리의 '확률 한 줄'(modal-odds)만 고정 표시 */
+.gacha-screen .odds, .gacha-screen.opened .odds{ display:none !important; }
+.gacha-screen .odds-line.modal-odds{ display:flex; width:min(430px, 100%); height:22px; margin:4px auto 0; padding:0 8px; align-items:center; justify-content:center; gap:3px; flex:0 0 auto; }
+/* 등급 요약 칩 자리 예약 — 뒤집기 전에는 보이지 않지만 높이는 항상 차지 */
+.gacha-screen .grade-sums{ height:22px; margin-top:2px; align-items:center; flex:0 0 auto; }
+#pullSums[hidden]{ display:flex !important; visibility:hidden; }
+/* 전체 스킵 버튼 자리 예약 — 뒤집기 끝나도 공간을 그대로 두어 [자동 중지]/[확인] 이 1px도 안 움직임 */
+#pullSkipBtn[hidden], #pullSkipBtn.off{ display:flex !important; visibility:hidden; pointer-events:none; }
+/* 신화 강림 배너 — 흐름에서 빼서 레이아웃 영향 0 (오버레이) */
+#pullMythicBanner{ position:absolute; top:30%; left:50%; width:min(326px, 86vw); height:72px; margin:0; margin-left:calc(min(326px, 86vw) / -2); z-index:22; pointer-events:none; }
+#pullMythicBanner[hidden]{ display:block !important; visibility:hidden; }
+/* 천장 발동 안내 줄 자리 예약 */
+#pullPityNote{ height:18px; margin:4px auto 0; max-width:min(760px, 100%); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+#pullPityNote[hidden]{ display:block !important; visibility:hidden; }
+/* 카드 그리드 영역 — 높이는 카드/행 수로 고정, 카드 뒤집힘(scale)은 레이아웃을 건드리지 않음 */
+.gacha-screen #pullGrid{ flex:0 0 auto; }
+
+/* 확률 한 줄 배지 (모집 탭 + 결과 모달 공용) */
+.odds-line{ display:flex; align-items:center; gap:3px; min-height:20px; }
+.odds-line .ol-lbl{ font-size:9px; font-weight:800; color:var(--gold); margin-right:2px; white-space:nowrap; }
+.odds-line .ol-chip{ display:inline-flex; align-items:center; gap:2px; padding:1px 4px; border-radius:3px; background:rgba(8,9,15,.72); font-size:8.5px; font-weight:800; line-height:1.25; white-space:nowrap; }
+.odds-line .ol-chip i{ font-style:normal; opacity:.95; }
+.odds-line .ol-chip b{ font-family:'JetBrains Mono', monospace; font-size:9px; font-weight:900; }
+.odds-line .ol-chip.g4{ color:#ffb9c2; box-shadow:inset 0 0 0 1px #b01c30; } .odds-line .ol-chip.g4 b{ color:#ff8a96; }
+.odds-line .ol-chip.g3{ color:#ffe3a0; box-shadow:inset 0 0 0 1px #9a742e; } .odds-line .ol-chip.g3 b{ color:#ffd36b; }
+.odds-line .ol-chip.g2{ color:#d8bcff; box-shadow:inset 0 0 0 1px #6b45b0; } .odds-line .ol-chip.g2 b{ color:#c9a6ff; }
+.odds-line .ol-chip.g1{ color:#b5d8ff; box-shadow:inset 0 0 0 1px #2c639f; } .odds-line .ol-chip.g1 b{ color:#7fc0ff; }
+.odds-line .ol-chip.g0{ color:#bcc7d8; box-shadow:inset 0 0 0 1px #4c586c; } .odds-line .ol-chip.g0 b{ color:#c6d0de; }
+/* 모집 탭 기본 화면의 확률 요약 박스 (항상 표시) */
+.recruit-odds{ margin-top:6px; padding:6px 8px 5px; border-radius:6px; border:1px solid var(--line2); background:linear-gradient(180deg,#131826,#0d111b); display:flex; flex-direction:column; gap:3px; }
+.recruit-odds .ol-lbl{ min-width:26px; }
+.recruit-odds .ro-note{ margin:2px 0 0; font-size:9.5px; line-height:1.35; color:#ffd9a8; }
+
+/* ============================================================================
+   v4탭 개편 후속 — 모집(카드깡) 결과 모달 완성도 개편
+   · 자동 중지 조건: 작고 슬림한 다크 골드 세그먼트 바 (그래픽 실행 버튼과 명확히 구분)
+   · [전체 스킵] 은 푸터 흐름 밖(오버레이)으로 — 뒤집기 중에만 카드 위에 떠오르고 레이아웃 영향 0
+   · 모바일 3-4-3 · PC(≥900px) 5×2 · 두 화면 모두 모달 스크롤 0 (고정 슬롯)
+   ============================================================================ */
+/* 슬림 다크 골드 세그먼트 바 */
+.auto-seg{ display:flex; align-items:center; gap:0; height:30px; margin:0 auto; padding:2px; border-radius:8px;
+  border:1px solid rgba(140,109,51,.55); background:linear-gradient(180deg,#12141d 0%,#0a0c13 100%);
+  box-shadow:inset 0 1px 0 rgba(255,235,180,.06), 0 0 0 1px #04050a; }
+.auto-seg .as-lbl{ flex:0 0 auto; padding:0 8px 0 6px; font-size:9px; font-weight:800; letter-spacing:.04em; color:#8f7f5c; white-space:nowrap; }
+.auto-seg button{ flex:1 1 0; min-width:0; height:24px; min-height:24px; padding:0 4px; border:1px solid transparent; border-radius:6px;
+  background:transparent; color:#8d8573; font-family:var(--gf-sans); font-size:10px; font-weight:800; letter-spacing:-.01em;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; box-shadow:none; line-height:1; }
+.auto-seg button:active{ transform:translateY(1px); }
+.auto-seg button.on{ color:#ffe9a8; border-color:rgba(216,177,92,.65);
+  background:linear-gradient(180deg,rgba(78,60,26,.95) 0%,rgba(38,30,14,.95) 100%);
+  box-shadow:inset 0 1px 0 rgba(255,230,160,.22), 0 0 8px rgba(242,193,78,.18); }
+
+/* [전체 스킵] — 푸터 흐름에서 빼서 오버레이로 (레이아웃 시프트 0) */
+.gacha-screen .g-foot{ position:sticky; }
+#pullSkipBtn{ position:absolute; left:50%; bottom:calc(100% + 8px); transform:translateX(-50%);
+  width:min(360px, 86%); height:44px; min-height:44px; z-index:12; }
+#pullSkipBtn[hidden], #pullSkipBtn.off{ display:flex !important; visibility:hidden; pointer-events:none; }
+#pullSkipBtn:active{ transform:translateX(-50%) translateY(1px); }
+
+/* 모바일(<900px) — 3-4-3 유지 · 여백 압축으로 모달 스크롤 0 */
+.g-ribbon{ height:56px; }
+.g-ribbon h1{ font-size:20px; }
+.g-ribbon.small{ height:52px; }
+.g-ribbon.small h1{ font-size:15px; }
+.gcard{ --gcw:clamp(58px, 16.4vw, 84px); }
+.cgrid{ gap:6px; margin-top:4px; }
+.cgrid.single .gcard{ --gcw:clamp(112px, 34vw, 150px); }
+.pity{ padding:3px 9px 4px; margin-top:4px; }
+.pity-top{ margin-bottom:3px; }
+.pity-bar{ height:7px; }
+.g-foot{ padding:4px 16px calc(8px + env(safe-area-inset-bottom, 0px)); gap:5px; }
+.pull-notice{ height:22px; padding:3px 8px; font-size:10.5px; }
+.fbtn.big, .fbtn.tc{ height:44px; min-height:44px; }
+.fbtn.tg{ height:44px; min-height:44px; }
+.fbtn.tv.big{ height:46px; min-height:46px; }
+
+/* PC 와이드(≥900px) — 5열×2줄 · 한 화면(모달 높이 안)에 100% 수납 */
+@media (min-width: 900px){
+  .modal-bg.gacha-open .modal{ overflow:hidden; }
+  .gacha-screen{ height:100%; min-height:100%; overflow:hidden; }
+  .gacha-inner{ max-width:1040px; padding:0 24px; height:100%; }
+  .g-top{ padding:2px 2px 0; }
+  .g-ribbon{ height:40px; width:min(280px, 40%); margin:0 auto; }
+  .g-ribbon h1{ font-size:17px; }
+  .g-ribbon.small{ height:38px; width:min(250px, 36%); }
+  .g-ribbon.small h1{ font-size:14px; }
+  .g-divider{ display:none; }
+  .g-sub{ margin-top:0; font-size:9.5px; }
+  .gacha-screen .odds-line.modal-odds{ height:20px; margin:2px auto 0; width:min(430px, 100%); }
+  .gacha-screen .grade-sums{ height:20px; margin-top:1px; }
+  .cgrid{ --cgw:clamp(82px, 6.8vw, 104px); display:grid; grid-template-columns:repeat(5, var(--cgw)); justify-content:center; align-content:start; gap:8px 12px; margin-top:2px; padding:0; }
+  .cgrid .gcard{ --gcw:var(--cgw); }
+  .crow{ display:contents; }
+  .cgrid.single{ grid-template-columns:1fr; }
+  .cgrid.single .gcard{ --gcw:clamp(140px, 14vw, 180px); }
+  .summon-circle{ top:50%; }
+  #pullMythicBanner{ width:min(300px, 40vw); height:56px; margin-left:calc(min(300px, 40vw) / -2); top:24%; }
+  #pullPityNote{ height:16px; margin:2px auto 0; font-size:9px; }
+  .pity{ margin:2px auto 0; width:min(760px, 100%); padding:2px 10px 3px; }
+  .pity-top{ margin-bottom:2px; }
+  .pity-bar{ height:6px; }
+  .g-foot{ padding:4px 0 6px; gap:4px; background:linear-gradient(180deg, rgba(7,8,14,0) 0%, rgba(7,8,14,.92) 26%, #07080e 100%); }
+  .pull-notice{ height:18px; padding:1px 8px; font-size:9.5px; line-height:16px; }
+  .auto-seg{ width:min(760px, 100%); margin:0 auto; height:28px; padding:1px; }
+  .auto-seg .as-lbl{ font-size:8.5px; padding:0 7px 0 5px; }
+  .auto-seg button{ height:24px; min-height:24px; font-size:10px; }
+  .frow{ width:min(760px, 100%); margin:0 auto; gap:6px; }
+  .frow .fbtn{ height:36px; min-height:36px; font-size:12px; }
+  .frow .fbtn.tg{ height:38px; min-height:38px; }
+  #pullConfirmBtn.fbtn.tv.big{ width:min(760px, 100%); margin:0 auto; height:40px; min-height:40px; font-size:13.5px; }
+  #pullSkipBtn{ width:min(360px, 40%); height:40px; min-height:40px; }
+}
+
+/* 자동 중지 조건 세그먼트 — 좁은 모바일 폭에서도 3옵션 라벨이 잘리지 않게 */
+.auto-seg .as-lbl{ font-size:8.5px; padding:0 5px 0 4px; }
+.auto-seg button{ font-size:9.5px; padding:0 2px; letter-spacing:-.02em; }
+
+/* 아레나 원클릭 윤회 버튼 — 무한 애니메이션(페인트 비싼 box-shadow 키프레임) 제거, 정적 글로우만 */
+.arena-rebirth-btn{ animation:none !important; }
+
+/* 아레나 원클릭 윤회 버튼 — 모바일 터치 영역 44px 보장 */
+.arena-rebirth-btn{ min-height:44px; padding:0 16px; top:34px; }
+@media (min-width: 900px){ .arena-rebirth-btn{ min-height:38px; top:36px; } }
+
+/* 신규 버튼 터치 영역 보강 (모바일) */
+.hc-soul-btn{ min-height:44px; font-size:10.5px; }
+.spec-modal-btns .btn{ min-height:32px; padding:0 9px; }
+@media (min-width: 900px){ .spec-modal-btns .btn{ min-height:28px; } }
+
+/* 일반(골드) 모집 결과 모달 — 천장 미적용 고정 안내 줄 (.pity 와 같은 높이 · 게이지 없음) */
+.pity.pity-off{ background:linear-gradient(180deg,rgba(18,18,24,.9),rgba(9,9,14,.94)); border-color:rgba(110,100,82,.5); }
+.pity.pity-off .pt-l{ color:#b9ad92; }
+.pity.pity-off .pt-l b{ color:#e8d7a8; font-family:var(--gf-sans); font-size:9.5px; }
+.pity.pity-off .pt-r{ color:#8d8573; }
+
+/* 자동 중지 조건 세그먼트 바 폭 고정 — 모바일에서도 3옵션 라벨 잘림 없음 (auto margin 로 인한 shrink 방지) */
+.auto-seg{ width:100%; }
+@media (min-width: 900px){ .auto-seg{ width:min(760px, 100%); } }
 
 
 /* ==== ads.css (범용 웹 배포: 광고 슬롯 · 하단 배너 · 모의 보상형 모달) ==== */

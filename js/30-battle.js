@@ -793,6 +793,13 @@ function castUlt(id, auto){
 }
 
 /* ---- 보스 · 진행 ---- */
+/* 🔄 아레나 원클릭 윤회 버튼 노출 조건 — Stage 30+(canRebirth) 이고,
+   현재 회차에서 전멸(B.wipeT>0 · S.hold)이나 보스 트라이 실패(S.bossFail>0 · S.hold)로 막혔을 때만 표시 */
+function arenaRebirthReady(){
+  if (!S || typeof canRebirth !== 'function' || !canRebirth()) return false;
+  if (B.dungeon) return false;
+  return !!(B.wipeT > 0 || S.bossFail > 0 || S.hold);
+}
 function bossButtonState(){
   if (B.dungeon) return {mode:'dungeon', label:'던전 전투 중…'};
   /* 🚪 보스 교전 중 — 막혀 있던 '교전 중…' 배지 대신 누를 수 있는 '보스 포기' 버튼 */

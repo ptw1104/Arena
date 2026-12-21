@@ -3,7 +3,7 @@
    · 전면(Interstitial) 강제 광고는 없다. 보상형 3곳 + 하단 슬림 배너만 사용한다.
        1) 던전 즉시 입장      (일 5회 · 자정 초기화)   placement: 'dungeon_instant'
        2) 오프라인 방치 보상 2배 (횟수 제한 없음)      placement: 'offline_double'
-       3) 보너스 고급 모집 1회 (일 3회 · 자정 초기화)   placement: 'bonus_pull'
+       3) 보너스 고급 모집 10회 (일 3회 · 자정 초기화)  placement: 'bonus_pull'
    · 설정은 아래 AD_CONFIG 한 곳만 고치면 된다. (AdSense/AdFit <ins> 코드 · AdMob 연동은 README.md 참고) */
 
 /* ═══════════════════════ AD_CONFIG (광고 설정 포인트) ═══════════════════════
@@ -42,7 +42,7 @@ var AD_CONFIG = {
     enabled: true,                      /* 베타 무료 보상 3종 ON/OFF (기본 ON). false 면 버튼 숨김 + 지급 차단 */
     mockSeconds: 15,                    /* 베타 무료 보상 대기 카운트다운(초) — 실제 광고 길이에 적응하도록 15초 */
     dungeonDailyLimit: 5,               /* 던전 즉시 입장 — 하루 최대 */
-    bonusPullDailyLimit: 3              /* 보너스 고급 모집 — 하루 최대 */
+    bonusPullDailyLimit: 3              /* 보너스 고급 모집 10회 — 하루 최대 (1일 3회 · 자정 초기화) */
   }
 };
 
@@ -129,7 +129,7 @@ function caAdsShowRewarded(placement){
 var CA_AD_PLACEMENT_LABEL = {
   dungeon_instant: '던전 즉시 입장',
   offline_double: '오프라인 보상 2배',
-  bonus_pull: '보너스 고급 모집 1회'
+  bonus_pull: '보너스 고급 모집 10회'
 };
 var _caAdMockEls = null;
 var _caAdMockTimer = null;
@@ -305,27 +305,36 @@ function handleAdOfflineDouble(){
   });
 }
 
-/* ═══════════════════════ ③ 보너스 고급 모집 1회 (일 3회 · 자정 초기화) ═══════════════════════ */
+/* ═══════════════════════ ③ 보너스 고급 모집 10회 (일 3회 · 자정 초기화) ═══════════════════════ */
 function adBonusPullBtnHtml(){
   if (!caAdsRewardedEnabled()) return '';
   var lim = AD_CONFIG.rewarded.bonusPullDailyLimit;
   var left = caAdsRemaining('pull');
   var sec = caAdsWaitSecs();
   var label = left > 0
-    ? ('⏳ 무료 1회 (' + sec + '초)<small>고급 모집 1회 · 오늘 ' + (lim - left) + ' / ' + lim + '회 사용</small>')
-    : ('⏳ 무료 1회 (' + sec + '초) — 오늘 ' + lim + '회 모두 사용<small>자정에 다시 충전됩니다</small>');
+    ? ('⏳ 고급 10회 (' + sec + '초)<small>광고 보상 10연차 · 남은 ' + left + '회 (오늘 ' + (lim - left) + ' / ' + lim + '회)</small>')
+    : ('⏳ 고급 10회 (' + sec + '초) — 오늘 ' + lim + '회 모두 사용<small>남은 0회 · 자정에 다시 충전됩니다</small>');
   return '<button id="adBonusPullBtn" class="btn ad-btn gc-ad' + (left > 0 ? '' : ' used') + '" type="button" data-act="adBonusPull"'
-    + (left > 0 ? '' : ' disabled') + ' aria-label="' + sec + '초 대기 후 고급 모집 무료 1회">' + label + '</button>';
+    + (left > 0 ? '' : ' disabled') + ' aria-label="' + sec + '초 대기 후 고급 모집 10회 (남은 ' + left + '회)">' + label + '</button>';
 }
-/* 베타 무료 보상 고급 모집 1회 — 보석 비용 0 · 고급 확률(RATE_GEM) · 천장 카운트 포함 */
+/* 베타 무료 보상 고급 모집 10회 — 보석 비용 0 · 고급 확률(RATE_GEM) · 천장 카운트 포함 · 영웅 이상 1명 보장 */
 function adBonusPremiumPull(){
   if (!S || !S.heroes || !S.heroes.owned) return {ok:false, msg:'지금은 모집할 수 없습니다'};
-  var pityHit = nextPullIsPity();
-  var g = rollGemGrade();
-  var res = grantHero(randomHeroOfGrade(g));
-  if (pityHit) res.pity = true;
+  var results = [], gotHigh = false;
+  for (var i = 0; i < 10; i++){
+    var pityHit = nextPullIsPity();
+    var g = rollGemGrade();
+    if (g >= 2) gotHigh = true;
+    var res = grantHero(randomHeroOfGrade(g));
+    if (pityHit) res.pity = true;
+    results.push(res);
+  }
+  if (!gotHigh){
+    var idx = Math.floor(Math.random() * results.length);
+    results[idx] = grantHero(randomHeroOfGrade(2));
+  }
   saveGame('pull');
-  return {ok:true, results:[res], cost:0, currency:'ad'};
+  return {ok:true, results:results, cost:0, currency:'ad'};
 }
 function handleAdBonusPull(){
   if (!caAdsRewardedEnabled()) return;

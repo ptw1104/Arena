@@ -51,15 +51,27 @@ function toggleCls(el, cls, on){
 }
 
 /* ═══════════ v11 — 알림 룬 젬(.dot) 판정 헬퍼 ═══════════
-   · 파티 탭 : 성급·초월 승급 가능한 영웅이 있거나, 무료 모집 준비 / 보유 모집권 > 0 (단순 골드 레벨업은 제외)
-   · 원정 탭 : 보석 광산·황금 유적 입장 가능 || 최초 돌파(마일스톤) 보상 수령 가능 || 특성에 쓸 훈장(SP) > 0
-   · 원정→전투·던전 서브탭 + 보석 광산/황금 유적 카드 : 해당 던전 입장 가능 시
-   · 원정→특성·성물 서브탭 : 특성에 쓸 훈장(SP) > 0
+   4탭 개편(파티 · 모집 · 강화 · 원정)의 메인 탭과 내부 서브탭에 각각 할 일을 연동한다.
+   · 파티 : 승급/초월 가능한 영웅 || 영혼 파편 교환 가능 → [출전] = 출전 3인 승급 가능 / [보유 영웅] = 승급·영혼 교환 가능
+   · 모집 : 모집권 > 0 || 무료 모집 준비
+   · 강화 : [스킬] = 지금 골드로 궁극기 강화 가능 / [유물] = 지금 골드로 유물 강화 가능
+   · 원정 : 던전 입장 가능 || 최초 돌파 보상 || 특성에 쓸 훈장(SP) > 0 → [전투·던전] = 던전 입장 가능 / [윤회] = 특성에 쓸 훈장 > 0
    · 상단 출석 버튼 : 오늘 출석 보상 미수령 시 */
-function partyDotReady(){
+function soulExchangeReady(){
   try {
-    if (S.tickets > 0) return true;
-    if (typeof freePullReady === 'function' && freePullReady()) return true;
+    var owned = (S.heroes && S.heroes.owned) || {};
+    for (var k in owned){
+      if (!owned.hasOwnProperty(k)) continue;
+      var hero = HERO_BY_ID[k];
+      var o = owned[k];
+      if (!hero || !o || o.star >= STAR_MAX) continue;
+      if (soulCount(hero.grade) >= SOUL_TO_DUP) return true;
+    }
+  } catch (e) {}
+  return false;
+}
+function anyOwnedStarUpReady(){
+  try {
     var owned = (S.heroes && S.heroes.owned) || {};
     for (var k in owned){
       if (owned.hasOwnProperty(k) && typeof canStarUp === 'function' && canStarUp(k)) return true;
@@ -67,6 +79,47 @@ function partyDotReady(){
   } catch (e) {}
   return false;
 }
+function partyDotReady(){
+  return anyOwnedStarUpReady() || soulExchangeReady();
+}
+function deploySubDotReady(){
+  try {
+    for (var i = 0; i < ROLE_ORDER.length; i++){
+      var id = S.heroes.party[ROLE_ORDER[i]];
+      if (id && typeof canStarUp === 'function' && canStarUp(id)) return true;
+    }
+  } catch (e) {}
+  return false;
+}
+function rosterSubDotReady(){ return partyDotReady(); }
+function recruitDotReady(){
+  try {
+    if (S.tickets > 0) return true;
+    if (typeof freePullReady === 'function' && freePullReady()) return true;
+  } catch (e) {}
+  return false;
+}
+function skillSubDotReady(){
+  try {
+    for (var i = 0; i < ULTS.length; i++){
+      var id = ULTS[i].id;
+      if (typeof ultMaxed === 'function' && ultMaxed(id)) continue;
+      if (S.gold >= ultCost(id)) return true;
+    }
+  } catch (e) {}
+  return false;
+}
+function relicSubDotReady(){
+  try {
+    for (var i = 0; i < RELICS.length; i++){
+      var id = RELICS[i].id;
+      if (relicLv(id) >= RELICS[i].maxLv) continue;
+      if (S.gold >= relicCost(id)) return true;
+    }
+  } catch (e) {}
+  return false;
+}
+function upgradeDotReady(){ return skillSubDotReady() || relicSubDotReady(); }
 /* 특성에 쓸 수 있는 훈장(SP) > 0 — 윤회 3회 해금 + 실제로 하나 이상 살 수 있을 때만 표시 */
 function talentDotReady(){
   try {
@@ -1036,12 +1089,20 @@ function updateHud(){
   }
   setText('#autoMiniTxt', S.autoSkill ? 'ON' : 'OFF');
   toggleCls(document.getElementById('autoMini'), 'on', S.autoSkill);
-  /* v11 알림 룬 젬(.dot) — 하단 탭(파티·원정) · 원정 서브탭(전투·던전 / 특성·성물) · 던전 카드 */
+  /* ✅ v4탭 알림 룬 젬(.dot) — 메인 탭 4개 + 파티·강화·원정 내부 서브탭에 각각 할 일을 연동 */
   var campDot = (typeof campTabDotReady === 'function') ? campTabDotReady() :
     ((typeof dungeonReady === 'function' && dungeonReady())
       || (typeof gemMineReady === 'function' && gemMineReady()));
   toggleCls(document.getElementById('tabCamp'), 'has-dot', !!campDot);
   toggleCls(document.getElementById('tabParty'), 'has-dot', (typeof partyDotReady === 'function') ? !!partyDotReady() : false);
+  toggleCls(document.getElementById('tabRecruit'), 'has-dot', (typeof recruitDotReady === 'function') ? !!recruitDotReady() : false);
+  toggleCls(document.getElementById('tabUpgrade'), 'has-dot', (typeof upgradeDotReady === 'function') ? !!upgradeDotReady() : false);
+  /* 파티 서브탭 — [출전] = 출전 3인 승급 가능 / [보유 영웅] = 승급·영혼 교환 가능 */
+  toggleCls(document.getElementById('partySubTabDeploy'), 'has-dot', (typeof deploySubDotReady === 'function') ? !!deploySubDotReady() : false);
+  toggleCls(document.getElementById('partySubTabRoster'), 'has-dot', (typeof rosterSubDotReady === 'function') ? !!rosterSubDotReady() : false);
+  /* 강화 서브탭 — [스킬] = 궁극기 강화 가능 / [유물] = 유물 강화 가능 */
+  toggleCls(document.getElementById('upgSubTabSkill'), 'has-dot', (typeof skillSubDotReady === 'function') ? !!skillSubDotReady() : false);
+  toggleCls(document.getElementById('upgSubTabRelic'), 'has-dot', (typeof relicSubDotReady === 'function') ? !!relicSubDotReady() : false);
   /* ⚔ 원정 → 전투 · 던전 서브탭 + 각 던전 카드(보석 광산 / 황금 유적) — 해당 던전 입장 가능 시 */
   var campSubDot = (typeof dungeonReady === 'function' && dungeonReady())
     || (typeof gemMineReady === 'function' && gemMineReady());
@@ -1050,8 +1111,14 @@ function updateHud(){
   if (gemCard) toggleCls(gemCard, 'has-dot', (typeof gemMineReady === 'function') && gemMineReady());
   var goldCard = document.getElementById('dgCardGold');
   if (goldCard) toggleCls(goldCard, 'has-dot', (typeof dungeonReady === 'function') && dungeonReady());
-  /* 🏺 원정 → 특성 · 성물 서브탭 — 특성에 쓸 훈장(SP) > 0 */
-  toggleCls(document.getElementById('campSubTabRelic'), 'has-dot', (typeof talentDotReady === 'function') ? !!talentDotReady() : false);
+  /* 달의 눈 원정 → 윤회 서브탭 — 원정 특성에 쓸 훈장(SP) > 0 */
+  toggleCls(document.getElementById('campSubTabUnlock'), 'has-dot', (typeof talentDotReady === 'function') ? !!talentDotReady() : false);
+  /* 🔄 아레나 원클릭 윤회 버튼 — Stage 30+ 이고 전멸·보스 실패로 막혔을 때만 노출 */
+  var arBtn = document.getElementById('arenaRebirthBtn');
+  if (arBtn){
+    var arShow = (typeof arenaRebirthReady === 'function') ? !!arenaRebirthReady() : false;
+    if (arBtn.hidden !== !arShow) arBtn.hidden = !arShow;
+  }
   /* 📅 상단 출석 버튼(.pending)은 바로 위 출석 블록에서 attendancePendingToday() 로 갱신된다 */
 
   /* 📊 접이식 PIP 딜미터기 — 펼쳐져 볼 때만 렌더 (접힌 기본 상태에서는 11Hz 로 헛일하지 않는다).
@@ -1104,7 +1171,7 @@ function refreshAffordability(){
     var c = parseInt(raw, 10);
     if (raw === null || !isFinite(c)) continue;
     var kind = el.getAttribute('data-cost-kind') || 'gold';
-    var have = kind === 'gem' ? S.gems : (kind === 'medal' ? S.medals : (kind === 'free' ? 1 : S.gold));
+    var have = kind === 'gem' ? S.gems : (kind === 'medal' ? S.medals : (kind === 'ticket' ? S.tickets : (kind === 'free' ? 1 : S.gold)));
     var can = have >= c;
     if (el.disabled !== !can) el.disabled = !can;
   }

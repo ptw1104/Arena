@@ -2,7 +2,7 @@
 <html lang="ko" data-wide>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0c0b10">
 <meta name="description" content="크림슨 아레나: 무한 윤회 — 붉은 달 아래, 끝없는 윤회의 투기장. 탱커·딜러·힐러 3인 파티가 자동으로 싸우는 방치형 다크 판타지 RPG. 공략 가이드·영웅 도감·패치노트·개인정보처리방침 수록.">
 <meta name="robots" content="index,follow">
@@ -152,6 +152,15 @@
     <path d="M6 21V3.4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
     <path d="M6 4.2h12.4l-3.2 4.2 3.2 4.2H6Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
   </symbol>
+  <symbol id="ic-recruit" viewBox="0 0 24 24">
+    <rect x="5" y="3.6" width="12.4" height="16.8" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.8"/>
+    <path d="M8 3.6l3.2 3.1L14.4 3.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M12 9.4l1.3 2.9 2.9 1.3-2.9 1.3-1.3 2.9-1.3-2.9-2.9-1.3 2.9-1.3Z" fill="currentColor"/>
+  </symbol>
+  <symbol id="ic-upgrade" viewBox="0 0 24 24">
+    <path d="M12 19.4V5.2M6.4 10.8L12 5l5.6 5.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M5 21h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+  </symbol>
   <symbol id="ic-save" viewBox="0 0 24 24">
     <path d="M4.6 5.2h11.2l3.6 3.6v10a1.2 1.2 0 0 1-1.2 1.2H4.6a1.2 1.2 0 0 1-1.2-1.2V6.4a1.2 1.2 0 0 1 1.2-1.2Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
     <path d="M8 5.2v4.2h7.2V5.2M7.4 20v-6.4h9.2V20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
@@ -275,6 +284,9 @@
       </div>
     </div>
 
+    <!-- 🔄 원클릭 윤회 — Stage 30+ · 전멸/보스 실패로 막혔을 때만 노출 -->
+    <button id="arenaRebirthBtn" class="arena-rebirth-btn" type="button" data-act="rebirthArena" hidden aria-label="지금 바로 윤회하기">🔄 윤회하기</button>
+
     <div id="wipeNote" class="wipe-note" hidden>재정비 중…</div>
     <div id="fx" class="fx" aria-hidden="true"></div>
     <div class="tap-hint" aria-hidden="true">화면을 탭하면 지휘 강타</div>
@@ -300,20 +312,22 @@
     <button id="autoMini" class="auto-chip" type="button" data-act="autoSkill" aria-label="오토 스킬 전환"><span class="sw" aria-hidden="true"><i></i></span><span class="al"><em>AUTO</em><b id="autoMiniTxt">ON</b></span></button>
   </div>
 
-  <!-- ===== 하단 4탭 ===== -->
+  <!-- ===== 하단 4탭: 파티 · 모집 · 강화 · 원정 ===== -->
   <nav id="tabs" role="tablist" aria-label="메뉴">
     <button class="tab on" type="button" role="tab" data-act="tab" data-tab="party" id="tabParty">
       <span class="dot"></span>
       <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-party"/></svg>
       파티
     </button>
-    <button class="tab" type="button" role="tab" data-act="tab" data-tab="skills">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-skill"/></svg>
-      스킬
+    <button class="tab" type="button" role="tab" data-act="tab" data-tab="recruit" id="tabRecruit">
+      <span class="dot"></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-recruit"/></svg>
+      모집
     </button>
-    <button class="tab" type="button" role="tab" data-act="tab" data-tab="relics">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-relic"/></svg>
-      유물
+    <button class="tab" type="button" role="tab" data-act="tab" data-tab="upgrade" id="tabUpgrade">
+      <span class="dot"></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-upgrade"/></svg>
+      강화
     </button>
     <button class="tab" type="button" role="tab" data-act="tab" data-tab="camp" id="tabCamp">
       <span class="dot"></span>
@@ -324,8 +338,12 @@
 
   <main id="panel">
     <section class="view on" id="v-party" aria-label="파티 편성과 강화"></section>
-    <section class="view" id="v-skills" aria-label="전투 스킬과 시너지"></section>
-    <section class="view" id="v-relics" aria-label="장비와 유물"></section>
+    <section class="view" id="v-recruit" aria-label="용병 모집"></section>
+    <section class="view" id="v-upgrade" aria-label="스킬과 유물 강화">
+      <div id="upgradeSubBar"></div>
+      <div id="v-skills" class="sub-panel"></div>
+      <div id="v-relics" class="sub-panel" hidden></div>
+    </section>
     <section class="view" id="v-camp" aria-label="보스와 원정"></section>
   </main>
 

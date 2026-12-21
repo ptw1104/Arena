@@ -538,10 +538,18 @@ function enemyStats(stage){
   var lateAtk = Math.pow(ENEMY.lateAtkG || 1, late) * Math.pow(ENEMY.ultraAtkG || 1, ultra);
   /* 일반 잡몹만 HP ×0.70 (NORMAL_HP_MUL) — 정예·중간보스·대보스 HP 는 배율 1 그대로 */
   var hpMul = (info.kind === 'normal') ? NORMAL_HP_MUL : 1;
+  /* 초반 완화 — Stage 1~earlyHold 는 earlyMul 고정, earlyHold~earlyEnd 는 선형으로 1배 복귀.
+     earlyEnd(35) 이후는 완전히 기존 곡선과 동일하다. */
+  var earlyMul = 1;
+  if (ENEMY.earlyMul && ENEMY.earlyEnd && s < ENEMY.earlyEnd){
+    var eHold = Math.max(1, ENEMY.earlyHold || 1);
+    if (s <= eHold) earlyMul = ENEMY.earlyMul;
+    else earlyMul = ENEMY.earlyMul + (1 - ENEMY.earlyMul) * ((s - eHold) / Math.max(1, ENEMY.earlyEnd - eHold));
+  }
   return {
     boss: info.boss, kind: info.kind, band: info.chapter, info: info,
-    hp: ENEMY.hp * Math.pow(ENEMY.hpG, s - 1) * km.hp * hpMul * lateHp,
-    atk: ENEMY.atk * Math.pow(ENEMY.atkG, s - 1) * kindAtk * lateAtk,
+    hp: ENEMY.hp * Math.pow(ENEMY.hpG, s - 1) * km.hp * hpMul * lateHp * earlyMul,
+    atk: ENEMY.atk * Math.pow(ENEMY.atkG, s - 1) * kindAtk * lateAtk * earlyMul,
     gold: baseEnemyGold(s) * km.gold,
     interval: ENEMY.interval * km.interval,
     time: info.kind === 'boss' ? ENEMY.bossTime : (info.kind === 'mid' ? ENEMY.midTime : 0)
@@ -758,9 +766,22 @@ function bossDmgMul(){
 function isBossLike(){ return !!(B && (B.dungeon || B.kind === 'mid' || B.kind === 'boss')); }
 
 /* ---- 모집 ---- */
+/* 골드 모집 가격 — 기준 스테이지는 현재 진행과 최고 스테이지의 75% 중 높은 쪽(윤회 직후 저층 골드 뽑기 꼼수 방지).
+   시간 배수는 Stage 1~15 = 25~40초 부드럽게 시작 → Stage 30+ = 120~180초(2~3분)치로 점진 상향
+   (황금 유적 던전 보상 대비 무한 골드 뽑기가 불가능하도록). 모집의 인연 특성으로 할인. */
+function goldPullSecs(stage){
+  var s = Math.max(1, stage || 1);
+  if (s <= 15) return 25 + (s - 1) * (40 - 25) / 14;            /* 25 → 40초 */
+  if (s < 30) return 40 + (s - 15) * (120 - 40) / 15;           /* 40 → 120초 */
+  return Math.min(180, 120 + (s - 30) * 2);                     /* 120 → 180초 (Stage 60+) */
+}
+function goldPullRefStage(){
+  var st = S.stage || 1, ms = S.maxStage || st;
+  return Math.max(st, Math.floor(ms * 0.75));
+}
 function pullCostGold(){
-  /* 지금 사냥 속도 기준 약 18초치 골드 (모집의 인연 특성으로 할인) */
-  var base = Math.max(150, Math.ceil(goldPerSecAt(S.stage) * 18));
+  var ref = goldPullRefStage();
+  var base = Math.max(150, Math.ceil(goldPerSecAt(ref) * goldPullSecs(ref)));
   return Math.max(100, Math.ceil(base * (1 - talentPer('pull'))));
 }
 function pullCostGold10(){ return Math.ceil(pullCostGold() * 9); }
@@ -841,16 +862,33 @@ function rollGemGrade(){
   return rollGrade(RATE_GEM);
 }
 
-/* 모집권 — 고급 모집 1회를 보석 없이 사용 (천장 카운트 포함) */
-function pullWithTicket(){
-  if (S.tickets < 1) return {ok:false, msg:'모집권이 없습니다'};
-  S.tickets -= 1;
-  var pityHit = nextPullIsPity();
-  var g = rollGemGrade();
-  var res = grantHero(randomHeroOfGrade(g));
-  if (pityHit) res.pity = true;
+/* 모집권 — 고급 모집(1회 또는 10회)을 보석 없이 사용 (천장 카운트 포함 · 10회는 영웅 이상 1명 보장) */
+function pullWithTicket(count){
+  count = (count === 10) ? 10 : 1;
+  if (S.tickets < count) return {ok:false, msg:'모집권이 부족합니다 (필요 ' + count + '장 · 보유 ' + S.tickets + '장)'};
+  S.tickets -= count;
+  var results = [], gotHigh = false;
+  for (var i = 0; i < count; i++){
+    var pityHit = nextPullIsPity();
+    var g = rollGemGrade();
+    if (g >= 2) gotHigh = true;
+    var res = grantHero(randomHeroOfGrade(g));
+    if (pityHit) res.pity = true;
+    results.push(res);
+  }
+  if (count === 10 && !gotHigh){
+    var idx = Math.floor(Math.random() * results.length);
+    results[idx] = grantHero(randomHeroOfGrade(2));
+  }
   saveGame('pull');
-  return {ok:true, results:[res], cost:1, currency:'ticket'};
+  return {ok:true, results:results, cost:count, currency:'ticket'};
+}
+/* ⚡ 자동 연속 모집 1회차 — 모집권이 10장 이상이면 모집권 10장을 먼저 소모, 부족하면 보석 270개 소모 */
+function pullAutoCost10(){
+  if (S.tickets >= 10) return pullWithTicket(10);
+  if (S.gems >= 270) return pullHeroes('gem', 10);
+  if (S.tickets > 0) return {ok:false, msg:'모집권이 ' + S.tickets + '장 남았습니다 (10장 모이면 우선 소모 · 부족분은 270보석)'};
+  return {ok:false, msg:'보석이 부족합니다 (자동 연속 1회 270보석 · 모집권 10장 우선)'};
 }
 
 /* 영혼 파편 10개 → 원하는 용병의 중복 +1 (승급/초월 재료)
@@ -907,7 +945,7 @@ function pullHeroes(kind, count){
     results[idx] = rep;
   }
   saveGame('pull');
-  return {ok:true, results:results, cost:cost};
+  return {ok:true, results:results, cost:cost, currency:(isGem ? 'gem' : 'gold')};
 }
 
 function canStarUp(id){
@@ -1233,16 +1271,19 @@ function doRebirth(){
 }
 
 /* ---- 스테이지 최초 돌파 마일스톤 보상 ----
-   5스테이지(중간보스)마다, 10스테이지(챕터 대보스)는 더 크게, 25스테이지마다 추가 모집권. */
+   중간보스(5·15·25…)와 챕터 대보스(10·20·30…)를 밀 때마다 10연차 맛을 볼 수 있게 넉넉히 지급한다.
+   · 5스테이지 중간보스 : 모집권 3장 + 보석 + 골드
+   · 10스테이지 챕터 대보스 : 모집권 10장(고급 10연차) + 보석 + 골드
+   · 25스테이지 배수(25·50·75…)는 추가 모집권 +3장 · 보석 1.5배 */
 function milestoneReward(stage){
   stage = Math.floor(stage);
   if (stage < 5 || stage % 5 !== 0) return null;
   var chapter = Math.floor(stage / 10);
   var isChapter = stage % 10 === 0;
-  var gems = isChapter ? (20 + chapter * 5) : (8 + chapter * 4);
-  var gold = Math.ceil(enemyStats(stage).gold * (isChapter ? 80 : 50) * goldMul());
-  var tickets = isChapter ? 1 : 0;
-  if (stage % 25 === 0){ tickets += 2; gems = Math.ceil(gems * 1.5); }
+  var gems = isChapter ? (30 + chapter * 8) : (12 + chapter * 4);
+  var gold = Math.ceil(enemyStats(stage).gold * (isChapter ? 100 : 60) * goldMul());
+  var tickets = isChapter ? 10 : 3;
+  if (stage % 25 === 0){ tickets += 3; gems = Math.ceil(gems * 1.5); }
   return {stage:stage, kind:isChapter ? 'chapter' : 'mid', gems:gems, gold:gold, tickets:tickets, modal:isChapter};
 }
 function claimMilestone(stage){

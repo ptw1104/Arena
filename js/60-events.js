@@ -103,6 +103,26 @@ function handleAct(act, node){
       switchTab(node.getAttribute('data-tab') || id);
       break;
 
+    case 'partySubTab':
+      setPartySubTab(node.getAttribute('data-sub') || '');
+      break;
+
+    case 'upgradeSubTab':
+      setUpgradeSubTab(node.getAttribute('data-sub') || '');
+      break;
+
+    case 'partySynergyModal':
+      if (typeof showPartySynergyModal === 'function') showPartySynergyModal();
+      break;
+
+    case 'heroSkillsModal':
+      if (typeof showHeroSkillsModal === 'function') showHeroSkillsModal();
+      break;
+
+    case 'rebirthArena':            /* 🔄 아레나 원클릭 윤회 — 기존 윤회 버튼과 동일한 확인 창 */
+      showRebirthModal();
+      break;
+
     case 'campSubTab':
       setCampSubTab(node.getAttribute('data-sub') || '');
       break;
@@ -207,8 +227,12 @@ function handleAct(act, node){
       titleEnter();
       break;
 
+    case 'settingsTab':
+      setSettingsTab(node.getAttribute('data-sub') || '');
+      break;
+
     case 'titleSlots':
-      showSettingsModal();
+      showSettingsModal('data');
       scrollToSaveSlots();
       break;
 
@@ -389,7 +413,7 @@ function handleAct(act, node){
         if (typeof sfxPlay === 'function') sfxPlay('upgrade');
         /* v12 — 궁극기 연타: 카드 전체 재렌더 대신 해당 카드 숫자·비용·버튼만 패치 (상한 MAX 도달 시만 전체 렌더) */
         if (uu.maxed) markPanelDirty();
-        else if (!(activeTab === 'skills' && patchUltsPanel())) markPanelDirty();
+        else if (!(activeTab === 'upgrade' && patchUltsPanel())) markPanelDirty();
       } else if (typeof sfxPlay === 'function') sfxPlay('deny');
       break;
     }
@@ -401,7 +425,7 @@ function handleAct(act, node){
         if (typeof sfxPlay === 'function') sfxPlay('upgrade');
         /* v12 — 유물 연타: innerHTML 통째 재생성 제거, 6개 카드 숫자·비용·버튼만 국소 패치 */
         if (rb.maxed) markPanelDirty();
-        else if (!(activeTab === 'relics' && patchRelicsPanel())) markPanelDirty();
+        else if (!(activeTab === 'upgrade' && patchRelicsPanel())) markPanelDirty();
       } else if (typeof sfxPlay === 'function') sfxPlay('deny');
       break;
     }
@@ -450,7 +474,8 @@ function handleAct(act, node){
     }
 
     case 'ticketPull': {
-      var tp = pullWithTicket();
+      var tpCnt = parseInt(id, 10) === 10 ? 10 : 1;
+      var tp = pullWithTicket(tpCnt);
       if (!tp.ok){ toast(tp.msg); break; }
       showPullResult(tp);
       markPanelDirty();
@@ -472,7 +497,7 @@ function handleAct(act, node){
         if (typeof sfxPlay === 'function') sfxPlay('upgrade');
         /* v12 — 특성 연타: 특성 카드 5종 전체 재렌더 대신 해당 행만 패치 (상한 MAX 도달 시만 전체 렌더) */
         if (tb.maxed) markPanelDirty();
-        else if (!(activeTab === 'camp' && campSubTab === 'relic' && patchTalentRow(id))) markPanelDirty();
+        else if (!(activeTab === 'camp' && campSubTab === 'unlock' && patchTalentRow(id))) markPanelDirty();
       } else if (typeof sfxPlay === 'function') sfxPlay('deny');
       break;
     }
@@ -757,7 +782,8 @@ function pullAutoSegHtml(){
     ['mythic', '🔥 신화 멈춤'],
     ['legend', '🌟 전설+ 멈춤']
   ];
-  var h = '<div class="auto-seg" id="pullAutoSeg" role="group" aria-label="자동 연속 뽑기 중지 조건">';
+  var h = '<div class="auto-seg" id="pullAutoSeg" role="group" aria-label="자동 연속 뽑기 중지 조건">'
+    + '<span class="as-lbl" aria-hidden="true">중지 조건</span>';
   for (var i = 0; i < opts.length; i++){
     var on = _pullAutoCond === opts[i][0];
     h += '<button type="button" data-act="pullAutoCond" data-cond="' + opts[i][0] + '" class="' + (on ? 'on' : '') + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + opts[i][1] + '</button>';
@@ -903,14 +929,17 @@ function pullOddsHtml(cur){
     + '<span>' + (high ? '고급 모집 · 보석/모집권' : '일반 모집 · 골드') + '</span></div>'
     + '<div class="odds-row">';
   for (var g = 4; g >= 0; g--){
-    var pct = Math.round(rates[g] * 1000) / 10;
-    h += '<span class="oc-chip ' + GRADE_CLS[g] + '">' + GRADE_NAME[g] + '<b>' + pct + '%</b></span>';
+    h += '<span class="oc-chip ' + GRADE_CLS[g] + '">' + GRADE_NAME[g] + '<b>' + ratePctText(rates[g]) + '%</b></span>';
   }
   h += '</div></div>';
   return h;
 }
 function pullPityHtml(cur){
-  if (cur !== 'gem' && cur !== 'ticket' && cur !== 'ad') return '';
+  if (cur !== 'gem' && cur !== 'ticket' && cur !== 'ad'){
+    /* 일반(골드) 모집은 천장 미적용 — 게이지 대신 같은 높이의 고정 안내 줄로 대체해 모달 높이 흔들림 0 */
+    return '<div class="pity pity-off" id="pullPity"><div class="pity-top"><span class="pt-l"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-clock"/></svg>일반 모집 · <b>천장 미적용</b></span>'
+      + '<span class="pt-r">천장은 고급 모집(보석·모집권) 100회 전용</span></div></div>';
+  }
   var n = Math.max(0, Math.min(PITY_MAX, Math.floor(S.pity || 0)));
   var left = Math.max(0, PITY_MAX - n);
   var pct = Math.round((n / PITY_MAX) * 100);
@@ -959,7 +988,7 @@ function showPullResult(res, keepAuto){
   }
   var baseTitle = cur === 'gold' ? '일반 모집' : (cur === 'free' ? '무료 모집' : '고급 모집');
   var costTxt;
-  if (cur === 'ad') costTxt = '<span>베타 무료 보상</span>';
+  if (cur === 'ad') costTxt = '<span>광고 보상 고급 10회</span>';
   else if (cur === 'free') costTxt = '<span>무료</span>';
   else if (cur === 'ticket') costTxt = '<img src="assets/gui/ic_ticket_s.webp" alt="">' + fmt(res.cost || 1) + ' 모집권';
   else if (cur === 'gold') costTxt = '<img src="assets/gui/ic_coin_s.webp" alt="">' + fmt(res.cost || 0) + ' G';
@@ -994,10 +1023,11 @@ function showPullResult(res, keepAuto){
     + '<div class="g-ribbon' + (n === 1 ? ' small' : '') + '"><img src="assets/gui/ribbon_s.webp" alt=""><h1 id="pullTitle">' + baseTitle + '</h1></div>'
     + '<img class="g-divider" src="assets/gui/divider_s.webp" alt="">'
     + '<div class="g-sub"><span>' + (n === 1 ? '1회 소환' : n + '회 연속 소환') + '</span><i>◆</i><span class="cost">' + costTxt + '</span></div>'
+    + pullOddsCompactHtml(cur)                       /* 🎲 확률 한 줄 — 뽑기 중·결과 모두 항상 같은 자리(고정 슬롯) */
     + sumsHtml
     + '<div class="cgrid' + (n === 1 ? ' single' : '') + '" id="pullGrid">' + cardsHtml + '</div>'
     + '<div class="mythic-banner" id="pullMythicBanner" hidden><img src="assets/gui/ribbon_s.webp" alt=""><div class="mb"><b>신화 강림</b><span id="pullMythicName"></span></div></div>'
-    + (pityHits ? '<div class="m-note pity-note">🎯 ' + PITY_MAX + '회 천장 발동! ' + GRADE_NAME[3] + ' ' + Math.round(RATE_PITY[3] * 100) + '% · ' + GRADE_NAME[4] + ' ' + Math.round(RATE_PITY[4] * 100) + '% 확정 추첨 · 카운트 리셋</div>' : '')
+    + '<div class="m-note pity-note" id="pullPityNote"' + (pityHits ? '' : ' hidden') + '>' + (pityHits ? ('🎯 ' + PITY_MAX + '회 천장 발동! ' + GRADE_NAME[3] + ' ' + Math.round(RATE_PITY[3] * 100) + '% · ' + GRADE_NAME[4] + ' ' + Math.round(RATE_PITY[4] * 100) + '% 확정 추첨 · 카운트 리셋') : '') + '</div>'
     + pullPityHtml(cur)
     + pullOddsHtml(cur)
     + '<footer class="g-foot">'
@@ -1016,15 +1046,16 @@ function showPullResult(res, keepAuto){
   startPullFlip(results);
   syncPullAutoUi();
 }
-/* 현재 뽑기 방식 그대로 한 번 더 */
-function repeatPullFromState(){
+/* 현재 뽑기 방식 그대로 한 번 더 (preferTicket=true: 자동 연속 — 10회 모집은 모집권 10장 우선, 부족하면 270보석) */
+function repeatPullFromState(preferTicket){
   var st = _pullState;
   if (!st) return {ok:false, msg:'다시 뽑을 수 없습니다'};
+  if (preferTicket && st.count === 10) return pullAutoCost10();
   if (st.currency === 'gem') return pullHeroes('gem', st.count);
   if (st.currency === 'gold') return pullHeroes('gold', st.count);
-  if (st.currency === 'ticket') return pullWithTicket();
+  if (st.currency === 'ticket') return pullWithTicket(st.count === 10 ? 10 : 1);
   if (st.currency === 'free') return doFreePull();
-  if (st.currency === 'ad') return {ok:false, msg:'베타 무료 모집은 파티 탭의 무료 1회 버튼에서 다시 이용할 수 있습니다'};
+  if (st.currency === 'ad') return {ok:false, msg:'광고 보상 모집은 모집 탭의 고급 10회 버튼에서 다시 이용할 수 있습니다'};
   return {ok:false, msg:'다시 뽑을 수 없습니다'};
 }
 function pullAgain(){
@@ -1063,7 +1094,7 @@ function pullAutoRunNext(immediate){
   if (!_pullAuto) return false;
   if (!modalOpen()){ pullAutoStop(); return false; }
   cancelPullAutoTimer();
-  var res = repeatPullFromState();
+  var res = repeatPullFromState(true);
   /* ② 재화/티켓 부족 → 정지 */
   if (!res || !res.ok){ pullAutoStop((res && res.msg) ? res.msg : '재화가 부족해 자동 연속 뽑기를 중지했습니다'); return false; }
   if (typeof markPanelDirty === 'function') markPanelDirty();
@@ -1093,13 +1124,14 @@ function togglePullAuto(){
   /* 기존 결과 화면에 전설/신화가 이미 떠 있더라도 무시하고 즉시 다음 회차를 실행한다 */
   return pullAutoRunNext(true);
 }
-/* 모집 패널의 ⚡ 자동 연속 버튼 — 결과 화면을 거치지 않고 바로 첫 회차(고급 10회)부터 자동 연속 시작 */
+/* 모집 패널의 ⚡ 자동 연속 버튼 — 결과 화면을 거치지 않고 바로 첫 회차부터 자동 연속 시작
+   (모집권이 10장 이상이면 모집권 10장 우선 소모 → 부족하면 보석 270개 소모) */
 function startPullAutoFromPanel(kind, count){
   if (_pullAuto) pullAutoStop();
   cancelPullAutoTimer();
   var k = kind === 'gold' ? 'gold' : 'gem';
   var n = count || 10;
-  var res = pullHeroes(k, n);
+  var res = (n === 10) ? pullAutoCost10() : pullHeroes(k, n);
   if (!res || !res.ok){
     if (typeof pullToast === 'function') pullToast((res && res.msg) || '재화가 부족합니다');
     else if (typeof toast === 'function') toast((res && res.msg) || '재화가 부족합니다');
@@ -1411,7 +1443,35 @@ function onVisibility(){
   }
 }
 
+/* 📱 모바일 더블탭·핀치 확대 방지 — 버튼 연타 click·스크롤은 절대 막지 않는다.
+   · touch-action: manipulation(CSS)이 iOS 13.4+ / 안드로이드 크롬에서 더블탭 확대를 차단
+   · iOS Safari 핀치 확대는 gesturestart/gesturechange/gestureend preventDefault 로 차단
+   · touchend 더블탭 보완은 터치 액션 미지원 구형 웹뷰용 — 버튼·링크·아레나처럼 연타 클릭이 필요한 곳은 제외 */
+function bindZoomGuard(){
+  if (typeof document === 'undefined' || !document.addEventListener) return;
+  var pd = function(e){ try { if (e && e.cancelable !== false && typeof e.preventDefault === 'function') e.preventDefault(); } catch (err) {} };
+  document.addEventListener('gesturestart', pd, {passive:false});
+  document.addEventListener('gesturechange', pd, {passive:false});
+  document.addEventListener('gestureend', pd, {passive:false});
+  document.addEventListener('dblclick', pd, {passive:false});
+  var lastT = 0, lastX = 0, lastY = 0;
+  document.addEventListener('touchend', function(e){
+    try {
+      var t = e.changedTouches && e.changedTouches[0];
+      if (!t) return;
+      var now = Date.now();
+      var dt = now - lastT, dx = Math.abs(t.clientX - lastX), dy = Math.abs(t.clientY - lastY);
+      var tg = e.target;
+      var keepClick = tg && typeof tg.closest === 'function'
+        && tg.closest('button, a, input, select, textarea, label, [data-act], #arena, #tabs, #skillBar');
+      if (dt > 0 && dt < 300 && dx < 32 && dy < 32 && !keepClick && e.cancelable) e.preventDefault();
+      lastT = now; lastX = t.clientX; lastY = t.clientY;
+    } catch (err) {}
+  }, {passive:false});
+}
+
 function bindEvents(){
+  bindZoomGuard();
   document.addEventListener('click', onDocClick);
   var arena = document.getElementById('arena');
   if (arena) arena.addEventListener('click', function(e){
@@ -2036,7 +2096,44 @@ function showPrivacyModal(){
   openModal(privacyModalHtml(), 'privacy');
 }
 
-/* ---- ⚙️ 설정 모달 — BGM · 효과음(SFX) · 스킬 이펙트 · 수동 저장 · 기록 초기화 통합 ---- */
+/* ---- ⚙️ 설정 모달 — 상단 3탭: [게임 | 데이터 | 정보] ---- */
+var settingsTab = 'game';   /* 'game' | 'data' | 'info' — 화면 상태(저장 안 함) */
+var SETTINGS_TABS = [
+  {id:'game', label:'게임'},
+  {id:'data', label:'데이터'},
+  {id:'info', label:'정보'}
+];
+function settingsTabValid(tab){
+  for (var i = 0; i < SETTINGS_TABS.length; i++) if (SETTINGS_TABS[i].id === tab) return true;
+  return false;
+}
+function setSettingsTab(tab){
+  if (!settingsTabValid(tab)) return false;
+  settingsTab = tab;
+  applySettingsTabs();
+  return true;
+}
+function applySettingsTabs(){
+  for (var i = 0; i < SETTINGS_TABS.length; i++){
+    var t = SETTINGS_TABS[i];
+    var btn = document.getElementById('setTab-' + t.id);
+    var pane = document.getElementById('setPane-' + t.id);
+    var on = settingsTab === t.id;
+    if (btn){ toggleCls(btn, 'on', on); if (btn.setAttribute) btn.setAttribute('aria-selected', on ? 'true' : 'false'); }
+    if (pane) pane.hidden = !on;
+  }
+}
+function settingsSubTabsHtml(){
+  var newsNew = (typeof patchNoteUnseen === 'function') ? patchNoteUnseen() : false;
+  var h = '<div class="set-tabs camp-subtabs" role="tablist" aria-label="설정 서브탭">';
+  for (var i = 0; i < SETTINGS_TABS.length; i++){
+    var t = SETTINGS_TABS[i], on = settingsTab === t.id;
+    h += '<button id="setTab-' + t.id + '" class="camp-subtab' + (on ? ' on' : '') + '" type="button" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" data-act="settingsTab" data-sub="' + t.id + '">'
+      + t.label + (t.id === 'info' && newsNew ? ' <span class="set-new" aria-label="새 소식">NEW</span>' : '') + '</button>';
+  }
+  h += '</div>';
+  return h;
+}
 function settingsToggleRow(act, id, icon, title, desc, on, label){
   return '<div class="set-row">'
     + '<span class="set-ico" aria-hidden="true">' + icon + '</span>'
@@ -2046,32 +2143,41 @@ function settingsToggleRow(act, id, icon, title, desc, on, label){
 }
 function settingsModalHtml(){
   var bgm = bgmOn(), sfx = sfxOn(), fx = fxEnabled();
+  var newsNew = (typeof patchNoteUnseen === 'function') ? patchNoteUnseen() : false;
   var h = '<div class="settings-modal">';
   h += '<h2>⚙️ 설정</h2>';
-  h += '<div class="m-sub">음악 · 효과음 · 연출과 게임 기록을 여기서 관리합니다.</div>';
-  /* 상단 헤더에서 내려온 📜 세계관 · ❓ 초보자 도움말 바로가기 */
-  h += '<div class="set-shortcuts">'
-    + '<button class="btn set-shortcut" type="button" data-act="lore" aria-label="세계관 보기">📜 세계관</button>'
-    + '<button class="btn set-shortcut" type="button" data-act="guide" aria-label="초보자 도움말">❓ 초보자 도움말</button>'
-    + '</div>';
+  h += '<div class="m-sub">게임 · 데이터 · 정보 탭에서 설정을 관리합니다.</div>';
+  h += settingsSubTabsHtml();
+
+  /* ── 탭 1. 게임 — 음악/효과음/이펙트 · 수동 저장 · 세계관/도움말 · 타이틀 화면으로 ── */
+  h += '<div class="set-pane" id="setPane-game"' + (settingsTab === 'game' ? '' : ' hidden') + ' role="tabpanel" aria-label="게임 설정">';
   h += '<div class="set-list">';
   h += settingsToggleRow('bgmToggle', 'bgmBtn', '🎵', '배경음악 (BGM)', '전장의 배경 음악을 켜고 끕니다.', bgm, bgm ? 'ON' : 'OFF');
   h += settingsToggleRow('sfxToggle', 'sfxBtn', '🔊', '효과음 (SFX)', '타격 · 궁극기 · 뽑기 · 돌파 효과음', sfx);
   h += settingsToggleRow('fxToggle', 'settingsFxBtn', '✨', '스킬 이펙트', '화려한 스킬 연출과 화면 흔들림', fx);
   h += '</div>';
   h += '<button class="btn set-save" type="button" data-act="save">💾 수동 저장</button>';
+  /* 📜 세계관 · ❓ 초보자 도움말 바로가기 */
+  h += '<div class="set-shortcuts">'
+    + '<button class="btn set-shortcut" type="button" data-act="lore" aria-label="세계관 보기">📜 세계관</button>'
+    + '<button class="btn set-shortcut" type="button" data-act="guide" aria-label="초보자 도움말">❓ 초보자 도움말</button>'
+    + '</div>';
+  h += '<button class="btn set-title" type="button" data-act="titleOpen">🏠 타이틀 화면으로</button>';
+  h += '</div>';
+
+  /* ── 탭 2. 데이터 — ☁️ Google 클라우드 저장 · 💾 세이브 슬롯 1~3 · 📦 세이브 코드 백업 ── */
+  h += '<div class="set-pane" id="setPane-data"' + (settingsTab === 'data' ? '' : ' hidden') + ' role="tabpanel" aria-label="데이터 설정">';
+  if (typeof caCloudSectionHtml === 'function') h += caCloudSectionHtml();   /* ☁️ 웹 전용 52-cloud.js */
   h += saveSectionHtml();
-  /* ☁️ Google 클라우드 저장 (웹 전용 · 52-cloud.js) */
-  if (typeof caCloudSectionHtml === 'function') h += caCloudSectionHtml();
-  /* 📲 앱처럼 홈 화면에 추가 (웹 전용 PWA · 49-pwa.js) */
-  if (typeof caPwaInstallSectionHtml === 'function') h += caPwaInstallSectionHtml();
-  /* v1.5 운영 — 📜 공지 · 업데이트 노트 (새 버전이면 NEW) · 💬 건의 · 버그 제보(Google Form 새 탭) */
-  var newsNew = (typeof patchNoteUnseen === 'function') ? patchNoteUnseen() : false;
+  h += '</div>';
+
+  /* ── 탭 3. 정보 — 📲 홈 화면에 추가 · 📜 공지/업데이트 노트 · 💬 건의/버그 제보 · 📄 개인정보처리방침 ── */
+  h += '<div class="set-pane" id="setPane-info"' + (settingsTab === 'info' ? '' : ' hidden') + ' role="tabpanel" aria-label="정보">';
+  if (typeof caPwaInstallSectionHtml === 'function') h += caPwaInstallSectionHtml();   /* 📲 웹 전용 49-pwa.js */
   h += '<div class="set-ops">';
   h += '<button class="btn set-op" type="button" data-act="patchNotes">📜 공지 · 업데이트 노트' + (newsNew ? ' <span class="set-new" aria-label="새 소식">NEW</span>' : '') + '</button>';
   h += '<a class="btn set-op" href="' + BUG_REPORT_FORM_URL + '" target="_blank" rel="noopener noreferrer">💬 건의 · 버그 제보</a>';
   h += '</div>';
-  h += '<button class="btn set-title" type="button" data-act="titleOpen">🏠 타이틀 화면으로</button>';
   h += '<button class="btn set-privacy" type="button" data-act="privacy">📄 개인정보처리방침</button>';
   /* 🌐 웹 전용 보조 링크 — 공략 가이드 · 영웅 도감 · 업데이트 노트 · 방침 전문 (새 탭) */
   h += '<div class="set-weblinks" aria-label="가이드 페이지 바로가기">'
@@ -2081,17 +2187,22 @@ function settingsModalHtml(){
     + '<a class="set-weblink" href="privacy.html" target="_blank" rel="noopener">📄 방침 전문</a>'
     + '</div>';
   /* 하단 초기화/삭제 위험 영역 없음 — 슬롯 삭제는 각 슬롯 카드 아래 개별 🗑️ 삭제 버튼으로 */
+  h += '</div>';
+
   h += '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">닫기</button></div>';
   h += '</div>';
   return h;
 }
-function showSettingsModal(){
+function showSettingsModal(tab){
+  if (tab && settingsTabValid(tab)) settingsTab = tab;
   openModal(settingsModalHtml());
+  applySettingsTabs();
 }
-/* 설정 모달이 열려 있으면 토글 결과를 즉시 반영해 다시 그린다 */
+/* 설정 모달이 열려 있으면 토글 결과를 즉시 반영해 다시 그린다 (선택한 서브탭 유지) */
 function refreshSettingsModal(){
   if (!S || !modalOpen()) return;
   var body = document.getElementById('modalBody');
   if (!body || body.innerHTML.indexOf('settings-modal') < 0) return;
   openModal(settingsModalHtml());
+  applySettingsTabs();
 }

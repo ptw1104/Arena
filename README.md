@@ -21,6 +21,8 @@ crimson-arena-web-dist/
 ├─ privacy.html             # 📄 개인정보처리방침 (localStorage 원칙 · Google AdSense 쿠키 안내)
 ├─ site.css                 # 위 정적 페이지 4종 공용 다크 판타지 테마 (게임 style.css와 분리)
 ├─ robots.txt · sitemap.xml # 검색엔진용 (사이트맵 5개 URL: index + 콘텐츠 4종)
+├─ ads.txt                  # Google AdSense 게시자 승인 (pub-1456491177559049)
+├─ _redirects               # Cloudflare Pages: .html 주소를 308 없이 200 서빙
 ├─ style.css                # 게임 스타일 + 광고 슬롯 스타일 (ads.css 포함)
 ├─ manifest.webmanifest     # PWA 매니페스트 (이름 · standalone · 테마 #0c0b10 · 아이콘)
 ├─ js/
@@ -43,6 +45,7 @@ crimson-arena-web-dist/
   (`🎮 게임 플레이` · `📖 공략 가이드` · `⚔️ 영웅 도감` · `📜 패치노트` · `📄 개인정보처리방침`)이 있고,
   게임 `⚙️ 설정` 모달 하단에서도 네 페이지로 새 탭 이동할 수 있습니다.
   - `index.html` `<head>`: description · canonical · OpenGraph · Twitter · JSON-LD(VideoGame)
+  - `index.html` · 콘텐츠 페이지 `<head>`: `<meta name="google-adsense-account" content="ca-pub-1456491177559049">` (AdSense 소유권 확인)
   - `index.html` `<noscript>`: 게임 요약 + 콘텐츠 페이지 4종 링크
 
 - **저장**: 순수 브라우저 `localStorage` (`cg:*` 키)만 사용합니다. 피클 `miniAppStorage` 는

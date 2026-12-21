@@ -2621,7 +2621,7 @@ h1,h2,h3,p{margin:0}
    ● 대신 ◆ 다이아몬드(rotate 45°) — 금장 테두리 + 루비→호박빛 그라데이션 + 크림슨/금빛 글로우.
    하단 탭(파티·원정) · 상단 출석 버튼 · 원정 서브탭(전투·던전 / 특성·성물) · 던전 카드(보석 광산·황금 유적)
    모두 같은 룬 젬 .dot 을 쓴다. */
-.tab .dot, .icon-btn.att-btn .dot, .camp-subtab .dot, .dg-card .dot, .dot.rune{
+.tab .dot, .icon-btn.att-btn .dot, .icon-btn.settings-btn .dot, .camp-subtab .dot, .dg-card .dot, .dot.rune{
   position:absolute; width:7px; height:7px; border-radius:1px;
   background:radial-gradient(circle at 30% 28%, #fff6d5 0%, #ffd27a 24%, #ff8a4c 42%, #ff3b55 68%, #a80f2a 100%);
   border:1px solid #f4c85a;
@@ -2637,13 +2637,82 @@ h1,h2,h3,p{margin:0}
 }
 .tab .dot{display:none; top:7px; right:13%; width:7px; height:7px}
 .icon-btn.att-btn .dot{display:none; top:-3px; right:-3px; width:8px; height:8px}
+.icon-btn.settings-btn{position:relative}
+.icon-btn.settings-btn .dot{display:none; top:-3px; right:-3px; width:8px; height:8px}
 .camp-subtab .dot{display:none; top:4px; right:5px; width:7px; height:7px}
 .dg-card .dot{display:none; top:6px; right:8px; width:7px; height:7px}
 .tab.has-dot .dot{display:block}
 .icon-btn.att-btn.pending .dot{display:block}
+.icon-btn.settings-btn.has-news .dot{display:block}
 .camp-subtab.has-dot .dot{display:block}
 .dg-card.has-dot .dot{display:block}
 @media (prefers-reduced-motion: reduce){ .dot{animation:none !important} }
+
+/* ============================================================================
+   📜 v1.5 운영 — 공지 · 업데이트 노트 / 건의 · 버그 제보 / 세이브 안내 / 개인정보처리방침
+   ============================================================================ */
+/* ⚙️ 설정 모달 — 운영 바로가기 2종 (공지·업데이트 노트 · 건의·버그 제보) */
+.set-ops{display:flex; flex-direction:column; gap:6px; margin-top:9px}
+.set-ops .set-op{width:100%; min-height:46px; font-size:12.5px; text-decoration:none; position:relative}
+.set-ops a.set-op{color:var(--ink)}
+.set-ops .set-new{
+  display:inline-block; margin-left:4px; padding:1px 5px; border-radius:3px; line-height:1.3;
+  font-family:'JetBrains Mono','Pretendard',monospace; font-size:9px; font-weight:800; letter-spacing:.03em;
+  color:#1a0a0e; background:linear-gradient(180deg,#ffe08e,#f2a24e);
+  box-shadow:inset 0 0 0 1px rgba(120,20,30,.55), 0 0 6px rgba(255,140,90,.55);
+}
+.set-privacy{
+  width:100%; min-height:40px; margin-top:8px; font-size:11.5px; font-weight:700;
+  color:#b7aa8e; background:transparent; border:1px dashed #4a4030;
+}
+.set-privacy:active{color:#ffe9a8; border-color:#9c7c3c}
+/* 타이틀 화면 설정 버튼 NEW 칩 */
+.title-sub-btn .title-new{
+  display:none; position:absolute; top:-4px; right:-4px; z-index:1;
+  padding:0 4px; border-radius:3px; line-height:1.45;
+  font-family:'JetBrains Mono','Pretendard',monospace; font-size:8px; font-weight:800; letter-spacing:.02em;
+  color:#1a0a0e; background:linear-gradient(180deg,#ffe08e,#f2a24e);
+  box-shadow:0 0 0 1px #2a060c, 0 0 6px rgba(255,140,90,.55);
+}
+.title-sub-btn.has-news .title-new{display:block}
+
+/* 💾 세이브 코드 백업 안내 (설정 모달 세이브 영역) */
+.save-backup-note{margin-top:7px; padding:8px 9px; border-radius:9px; border:1px solid rgba(255,224,142,.4); background:linear-gradient(180deg, rgba(255,224,142,.12), rgba(255,224,142,.03))}
+.save-backup-note p{font-size:10.5px; line-height:1.55; color:#ffe9a8; margin:0}
+.save-backup-note p + p{margin-top:4px; color:#e6d9b8}
+
+/* ❓ 초보자 도움말 상단 — 세이브 백업 · 홈 화면 추가 안내 */
+.guide-save-note{margin:8px 0 2px; padding:9px 10px; border-radius:10px; border:1px solid rgba(127,192,255,.45); background:linear-gradient(180deg, rgba(127,192,255,.13), rgba(127,192,255,.03))}
+.guide-save-note b{display:block; font-size:11.5px; color:#bfe1ff}
+.guide-save-note p{font-size:11px; color:#cbd9ee; line-height:1.55; margin-top:3px}
+
+/* 📜 공지 · 업데이트 노트 모달 */
+.news-modal, .privacy-modal{text-align:left}
+.news-sec-title{font-family:var(--gf-krserif,'Pretendard',sans-serif); font-weight:900; font-size:12.5px; color:#ffe08e; margin-top:12px; padding-left:9px; position:relative}
+.news-sec-title::before{content:""; position:absolute; left:0; top:50%; width:4px; height:12px; margin-top:-6px; background:linear-gradient(180deg,#ffd76a,#b01a2e); box-shadow:0 0 0 1px #2a060c}
+.news-sec-title small{font-family:'Pretendard',sans-serif; font-size:10px; color:#9a917e; font-weight:500; margin-left:5px}
+.news-banner{margin-top:7px; padding:9px 10px; border-radius:10px; border:1px solid #6e2531; background:linear-gradient(180deg, #2a141a, #151018)}
+.news-banner b{display:block; font-size:12px; color:#ffb3b9}
+.news-banner p{font-size:11px; color:#d8c8c8; line-height:1.6; margin-top:4px}
+.news-card{margin-top:7px; padding:9px 10px; border-radius:10px; border:1px solid var(--line); background:#121723}
+.news-card.latest{border-color:#8c6d33; background:linear-gradient(180deg, rgba(216,162,60,.14), #12141d)}
+.news-head{display:flex; align-items:center; gap:6px}
+.news-head b{font-family:'JetBrains Mono','Pretendard',monospace; font-size:12.5px; font-weight:800; color:#ffe08e}
+.news-card.latest .news-head b{color:#ffd76a}
+.news-head span{font-family:'JetBrains Mono','Pretendard',monospace; font-size:10px; color:var(--dim)}
+.news-tag{margin-left:auto; font-style:normal; font-size:9px; font-weight:800; padding:1px 6px; border-radius:3px; color:#1a0a0e; background:linear-gradient(180deg,#ffe08e,#f2a24e)}
+.news-title{margin-top:3px; font-size:12px; font-weight:800; color:var(--ink)}
+.news-card ul{margin:5px 0 0 0; padding:0; list-style:none}
+.news-card li{position:relative; padding-left:11px; margin-top:3px; font-size:11px; line-height:1.55; color:var(--muted)}
+.news-card li::before{content:""; position:absolute; left:2px; top:.6em; width:4px; height:4px; transform:rotate(45deg); background:#d8a23c}
+.news-card.latest li{color:#d9cfb8}
+
+/* 📄 개인정보처리방침 모달 */
+.privacy-item{margin-top:8px; padding:9px 10px; border-radius:10px; border:1px solid var(--line); background:#121723}
+.privacy-item b{display:block; font-size:12px; color:#ffe08e}
+.privacy-item p{font-size:11px; color:var(--muted); line-height:1.6; margin-top:3px}
+.privacy-item em{font-style:normal; color:#ffe9a8; font-weight:700}
+.privacy-item code{font-family:'JetBrains Mono',monospace; font-size:10px; color:#bfe1ff}
 
 
 /* ==== ads.css (범용 웹 배포: 광고 슬롯 · 하단 배너 · 모의 보상형 모달) ==== */

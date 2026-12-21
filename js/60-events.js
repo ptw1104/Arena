@@ -204,6 +204,14 @@ function handleAct(act, node){
       showGuideModal();
       break;
 
+    case 'patchNotes':
+      showPatchNoteModal();
+      break;
+
+    case 'privacy':
+      showPrivacyModal();
+      break;
+
     case 'settings':
       showSettingsModal();
       break;
@@ -1892,6 +1900,12 @@ var GUIDE_STEPS = [
 function showGuideModal(){
   var h = '<div class="guide-modal">';
   h += '<h2>❓ 초보자 도움말</h2>';
+  /* v1.5 — 세이브 백업 · 홈 화면 추가 안내 (도움말 상단) */
+  h += '<div class="guide-save-note">';
+  h += '<b>💾 세이브 백업 · 홈 화면 추가 안내</b>';
+  h += '<p>' + SAVE_BACKUP_TIP + '</p>';
+  h += '<p>' + HOME_SCREEN_TIP + '</p>';
+  h += '</div>';
   h += '<div class="guide-tip">💡 초반 성장 팁 — 스테이지가 안 밀릴 땐 [원정 → 전투·던전]의 황금 유적(골드) · 보석 광산(보석)을 돌아 용병 뽑기와 유물 단련을 올려 보세요!</div>';
   h += '<div class="m-sub">크림슨 아레나: 무한 윤회 — 처음 시작했을 때 꼭 알아야 할 5가지만 정리했습니다.</div>';
   for (var i = 0; i < GUIDE_STEPS.length; i++){
@@ -1900,6 +1914,57 @@ function showGuideModal(){
   h += '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">확인</button></div>';
   h += '</div>';
   openModal(h);
+}
+
+/* ---- 📜 공지 · 업데이트 노트 모달 (v1.5 운영) ----
+   공지사항(NEWS_NOTICES) + 최근 패치노트(PATCH_NOTES)를 다크 판타지 모달로 보여 준다.
+   열어보는 순간 PATCH_NOTE_VER 을 'cg:newsSeen' 에 기록해 NEW 표식이 사라진다. */
+function patchNotesHtml(){
+  var h = '<div class="news-modal">';
+  h += '<h2>📜 공지 · 업데이트 노트</h2>';
+  h += '<div class="m-sub">크림슨 아레나: 무한 윤회 — 공지사항과 최근 패치 내역을 확인합니다.</div>';
+  h += '<div class="news-sec-title">📢 공지사항</div>';
+  for (var i = 0; i < NEWS_NOTICES.length; i++){
+    var n = NEWS_NOTICES[i];
+    h += '<div class="news-banner"><b>' + n.icon + ' ' + n.title + '</b>';
+    for (var j = 0; j < n.lines.length; j++) h += '<p>' + n.lines[j] + '</p>';
+    h += '</div>';
+  }
+  h += '<div class="news-sec-title">🛠️ 업데이트 노트<small>최신 ' + PATCH_NOTE_VER + '</small></div>';
+  for (var k = 0; k < PATCH_NOTES.length; k++){
+    var pn = PATCH_NOTES[k];
+    h += '<div class="news-card' + (k === 0 ? ' latest' : '') + '">';
+    h += '<div class="news-head"><b>' + pn.ver + '</b><span>' + pn.date + '</span>' + (k === 0 ? '<em class="news-tag">최신</em>' : '') + '</div>';
+    h += '<div class="news-title">' + pn.title + '</div>';
+    h += '<ul>';
+    for (var m = 0; m < pn.items.length; m++) h += '<li>' + pn.items[m] + '</li>';
+    h += '</ul></div>';
+  }
+  h += '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">확인</button></div>';
+  h += '</div>';
+  return h;
+}
+function showPatchNoteModal(){
+  markPatchNoteSeen();   /* 1번 열어보면 NEW 표식이 사라진다 */
+  openModal(patchNotesHtml(), 'news');
+}
+
+/* ---- 📄 개인정보처리방침 모달 (v1.5 운영) ---- */
+function privacyModalHtml(){
+  var h = '<div class="privacy-modal">';
+  h += '<h2>📄 개인정보처리방침</h2>';
+  h += '<div class="m-sub">최종 수정: ' + PRIVACY_UPDATED + ' · 크림슨 아레나: 무한 윤회</div>';
+  h += '<div class="privacy-item"><b>1. 게임 진행 데이터</b><p>게임 진행 데이터(스테이지, 보유 용병, 골드·보석 등)는 <em>서버로 전송되지 않으며</em>, 사용자 기기의 브라우저 저장소(<code>localStorage</code>)에만 저장됩니다. Pickle 앱 안에서 실행하는 경우에도 동일합니다.</p></div>';
+  h += '<div class="privacy-item"><b>2. 세이브 백업</b><p>브라우저 방문 기록·캐시를 지우면 로컬 저장 데이터가 사라질 수 있습니다. ⚙️ 설정 → 📦 세이브 코드 백업에서 코드를 내보내 보관해 주세요.</p></div>';
+  h += '<div class="privacy-item"><b>3. 외부 광고 서비스</b><p>외부 웹 버전(https://ptw1104.github.io/Arena/)은 추후 Google AdSense, Kakao AdFit 등 제3자 광고 서비스가 쿠키나 기기 식별자를 사용할 수 있습니다. 광고가 적용되면 이 방침을 갱신합니다.</p></div>';
+  h += '<div class="privacy-item"><b>4. 건의 · 버그 제보</b><p>제보는 Google Forms(Google LLC)를 통해 접수되며, 보내 주신 유형·진행 상황·자세한 내용만 수집합니다. 이메일 주소는 수집하지 않습니다. 자세한 내용에 이름·연락처 등 개인정보를 적지 않도록 주의해 주세요. 제보 내용은 게임 개선 목적으로만 사용합니다.</p></div>';
+  h += '<div class="privacy-item"><b>5. 문의</b><p>게임에 대한 문의·건의는 ⚙️ 설정 → 💬 건의 · 버그 제보로 보내 주세요.</p></div>';
+  h += '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">확인</button></div>';
+  h += '</div>';
+  return h;
+}
+function showPrivacyModal(){
+  openModal(privacyModalHtml(), 'privacy');
 }
 
 /* ---- ⚙️ 설정 모달 — BGM · 효과음(SFX) · 스킬 이펙트 · 수동 저장 · 기록 초기화 통합 ---- */
@@ -1927,7 +1992,14 @@ function settingsModalHtml(){
   h += '</div>';
   h += '<button class="btn set-save" type="button" data-act="save">💾 수동 저장</button>';
   h += saveSectionHtml();
+  /* v1.5 운영 — 📜 공지 · 업데이트 노트 (새 버전이면 NEW) · 💬 건의 · 버그 제보(Google Form 새 탭) */
+  var newsNew = (typeof patchNoteUnseen === 'function') ? patchNoteUnseen() : false;
+  h += '<div class="set-ops">';
+  h += '<button class="btn set-op" type="button" data-act="patchNotes">📜 공지 · 업데이트 노트' + (newsNew ? ' <span class="set-new" aria-label="새 소식">NEW</span>' : '') + '</button>';
+  h += '<a class="btn set-op" href="' + BUG_REPORT_FORM_URL + '" target="_blank" rel="noopener noreferrer">💬 건의 · 버그 제보</a>';
+  h += '</div>';
   h += '<button class="btn set-title" type="button" data-act="titleOpen">🏠 타이틀 화면으로</button>';
+  h += '<button class="btn set-privacy" type="button" data-act="privacy">📄 개인정보처리방침</button>';
   /* 하단 초기화/삭제 위험 영역 없음 — 슬롯 삭제는 각 슬롯 카드 아래 개별 🗑️ 삭제 버튼으로 */
   h += '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">닫기</button></div>';
   h += '</div>';

@@ -831,6 +831,29 @@ function updateCountdowns(){
   _cdSentinel = false;
 }
 
+/* ---- 📜 공지 · 업데이트 노트 NEW 표식 ----
+   PATCH_NOTE_VER 보다 사용자가 마지막으로 열어본 버전(localStorage 'cg:newsSeen')이 작으면
+   ⚙️ 설정 버튼(상단 HUD · 타이틀 화면)에 룬 젬(--dot)을 띄운다. 한 번 열어보면 markPatchNoteSeen() 이 기록해 사라진다. */
+var _newsSeenVer = null;
+function patchNoteSeenVersion(){
+  if (_newsSeenVer === null){
+    try { _newsSeenVer = localStorage.getItem(PATCH_NOTE_SEEN_KEY) || ''; } catch (e) { _newsSeenVer = ''; }
+  }
+  return _newsSeenVer;
+}
+function patchNoteUnseen(){ return patchNoteSeenVersion() !== PATCH_NOTE_VER; }
+function markPatchNoteSeen(){
+  _newsSeenVer = PATCH_NOTE_VER;
+  writeRawStorage(PATCH_NOTE_SEEN_KEY, PATCH_NOTE_VER);
+  refreshNewsBadge();
+}
+function refreshNewsBadge(){
+  if (typeof document === 'undefined' || !document.getElementById) return;
+  var unseen = patchNoteUnseen();
+  toggleCls(document.getElementById('settingsBtn'), 'has-news', unseen);
+  toggleCls(document.getElementById('titleSettingsBtn'), 'has-news', unseen);
+}
+
 function updateHud(){
   if (!S) return;
   setText('#stageVal', String(S.stage));
@@ -879,6 +902,8 @@ function updateHud(){
     var attAria = attPend ? '7일 출석체크 — 오늘 보상 받기' : '7일 출석체크';
     if (attBtn.setAttribute && (!attBtn.getAttribute || attBtn.getAttribute('aria-label') !== attAria)) attBtn.setAttribute('aria-label', attAria);
   }
+  /* 📜 공지 · 업데이트 노트 — 새 버전을 아직 안 열어봤으면 ⚙️ 설정 버튼에 룬 젬(.dot) */
+  if (typeof refreshNewsBadge === 'function') refreshNewsBadge();
 
   /* 아레나 정보 */
   var info;

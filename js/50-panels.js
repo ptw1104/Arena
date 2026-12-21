@@ -879,6 +879,11 @@ function saveSectionHtml(){
     + '<button class="btn small" type="button" data-act="exportSave">📤 코드 내보내기</button>'
     + '<button class="btn small" type="button" data-act="importSaveAsk">📥 코드 불러오기</button>'
     + '</div>';
+  /* v1.5 — 세이브 백업 · 홈 화면 추가 안내 */
+  h += '<div class="save-backup-note">'
+    + '<p>⚠️ ' + SAVE_BACKUP_TIP + '</p>'
+    + '<p>' + HOME_SCREEN_TIP + '</p>'
+    + '</div>';
   if (_saveUi.exportCode){
     h += '<div class="save-code-wrap">';
     h += '<textarea class="save-code-box" id="saveCodeBox" readonly rows="3" data-act="selectSaveCode" aria-label="내보낸 세이브 코드">' + escHtmlText(_saveUi.exportCode) + '</textarea>';

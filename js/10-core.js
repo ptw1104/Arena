@@ -35,7 +35,15 @@ function readActiveSlot(){
    {"bgm":0|1,"sfx":0|1} 로 저장하며, 사용자가 설정에서 토글할 때 기록된다.
    옛 저장(글로벌 키 없음)은 슬롯 flags 의 bgm/sfx 를 그대로 따른다. */
 var AUDIO_PREF_KEY = 'cg:audio';
+var AUDIO_VOL_DEFAULT = { bgm: 0.35, sfx: 0.75 };   /* 기본 믹싱: BGM 35% · SFX 75% — 'BGM 이 너무 커서 효과음을 덮는다' 피드백 반영(2026-12-21) */
 var _audioPref = null;
+function _clampVol(v, dflt){
+  if (v === undefined || v === null || v === '') return dflt;
+  var n = Number(v);
+  if (!isFinite(n)) return dflt;
+  if (n > 1) n = n / 100;                          /* 0~100 정수로 저장된 옛/외부 값도 허용 */
+  return Math.max(0, Math.min(1, n));
+}
 function readAudioPref(){
   if (_audioPref) return _audioPref;
   try {
@@ -43,7 +51,8 @@ function readAudioPref(){
     if (!raw) return null;
     var o = JSON.parse(raw);
     if (!o || typeof o !== 'object') return null;
-    _audioPref = { bgm: o.bgm !== 0 && o.bgm !== false, sfx: o.sfx !== 0 && o.sfx !== false };
+    _audioPref = { bgm: o.bgm !== 0 && o.bgm !== false, sfx: o.sfx !== 0 && o.sfx !== false,
+                   bgmVol: _clampVol(o.bgmVol, AUDIO_VOL_DEFAULT.bgm), sfxVol: _clampVol(o.sfxVol, AUDIO_VOL_DEFAULT.sfx) };
     return _audioPref;
   } catch (e) { return null; }
 }
@@ -51,12 +60,45 @@ function applyAudioPref(st){
   if (!st) return st;
   var pref = readAudioPref();
   if (pref){ st.bgm = pref.bgm; st.sfx = pref.sfx; }
+  st.bgmVol = pref ? pref.bgmVol : _clampVol(st.bgmVol, AUDIO_VOL_DEFAULT.bgm);
+  st.sfxVol = pref ? pref.sfxVol : _clampVol(st.sfxVol, AUDIO_VOL_DEFAULT.sfx);
   return st;
 }
-function saveAudioPref(bgm, sfx){
-  _audioPref = { bgm: bgm !== false, sfx: sfx !== false };
-  writeRawStorage(AUDIO_PREF_KEY, JSON.stringify({ bgm: _audioPref.bgm ? 1 : 0, sfx: _audioPref.sfx ? 1 : 0 }));
+function saveAudioPref(bgm, sfx, bgmVol, sfxVol){
+  var prev = readAudioPref() || { bgm: true, sfx: true, bgmVol: AUDIO_VOL_DEFAULT.bgm, sfxVol: AUDIO_VOL_DEFAULT.sfx };
+  _audioPref = { bgm: bgm !== false, sfx: sfx !== false,
+                 bgmVol: _clampVol(bgmVol, prev.bgmVol), sfxVol: _clampVol(sfxVol, prev.sfxVol) };
+  writeRawStorage(AUDIO_PREF_KEY, JSON.stringify({ bgm: _audioPref.bgm ? 1 : 0, sfx: _audioPref.sfx ? 1 : 0,
+                                                   bgmVol: _audioPref.bgmVol, sfxVol: _audioPref.sfxVol }));
   return _audioPref;
+}
+/* 현재 볼륨(0~1) — 저장값이 없으면 기본값(BGM 35% · SFX 75%) */
+function bgmVolNow(){
+  var pref = readAudioPref();
+  if (pref) return pref.bgmVol;
+  return (typeof S !== 'undefined' && S) ? _clampVol(S.bgmVol, AUDIO_VOL_DEFAULT.bgm) : AUDIO_VOL_DEFAULT.bgm;
+}
+function sfxVolNow(){
+  var pref = readAudioPref();
+  if (pref) return pref.sfxVol;
+  return (typeof S !== 'undefined' && S) ? _clampVol(S.sfxVol, AUDIO_VOL_DEFAULT.sfx) : AUDIO_VOL_DEFAULT.sfx;
+}
+/* 볼륨 설정(0~100%) — 즉시 반영 + localStorage(cg:audio) 저장. 0% → 자동 OFF, 올리면 자동 ON */
+function setBgmVolPct(pct){
+  var v = _clampVol(pct, AUDIO_VOL_DEFAULT.bgm);
+  var turnOn = v > 0;
+  saveAudioPref(turnOn, (typeof S !== 'undefined' && S) ? (S.sfx !== false) : true, v, sfxVolNow());
+  if (typeof S !== 'undefined' && S){ S.bgmVol = v; S.bgm = turnOn; }
+  if (turnOn && typeof S !== 'undefined' && S){ try { saveGame('flag'); } catch (e) {} }
+  return v;
+}
+function setSfxVolPct(pct){
+  var v = _clampVol(pct, AUDIO_VOL_DEFAULT.sfx);
+  var turnOn = v > 0;
+  saveAudioPref((typeof S !== 'undefined' && S) ? (S.bgm !== false) : true, turnOn, bgmVolNow(), v);
+  if (typeof S !== 'undefined' && S){ S.sfxVol = v; S.sfx = turnOn; }
+  if (turnOn && typeof S !== 'undefined' && S){ try { saveGame('flag'); } catch (e) {} }
+  return v;
 }
 
 function defaultState(){
@@ -1513,6 +1555,7 @@ function claimOffline(reward){
   S.gold += reward.gold;
   S.totalGold += reward.gold;
   saveGame('offline');
+  S.prevSavedAt = nowMs();         /* 한 번 수령하면 다시 오프라인 보상이 중복 계산되지 않게 기준 시각을 갱신 */
 }
 
 /* ===== 세이브 슬롯 1 · 2 · 3 ===== */
@@ -1734,7 +1777,14 @@ function currentSlotRaw(){
 
 /* 세이브 코드 내보내기 — 현재 슬롯의 6키 JSON 을 UTF-8 안전 Base64(CA1:...) 로 인코딩 */
 function exportSaveCode(){
+  /* export 는 클라우드 동기화용 직렬화일 뿐 — saveGame('export') 가 S.lastSavedAt·meta.lastSavedAt 을 now 로 덮어쓰면
+     오프라인 보상 판정(offlineReward)이 리셋되어 버린다(2026-12-21 버그 수정). 실제 마지막 활동 시각을 보존한다. */
+  var keepAt = (S && Number(S.lastSavedAt)) ? Number(S.lastSavedAt) : 0;
   if (S) saveGame('export');
+  if (S){
+    if (keepAt){ S.lastSavedAt = keepAt; writeKey('meta', {lastSavedAt: keepAt, rebirths: S.rebirths, bestStage: S.maxStage}); }
+    else { keepAt = Number(S.lastSavedAt) || nowMs(); }
+  }
   var keys = currentSlotRaw();
   if (!keys.stats){
     /* 저장본이 아직 없으면 메모리 상태로 구성 */
@@ -1783,8 +1833,21 @@ function parseSaveCode(code){
   return {ok:true, keys:clean, count:count, slot:payload.slot || 0, at:payload.at || 0};
 }
 
-/* 세이브 코드 불러오기 — 검증 통과 시 현재 슬롯에 덮어쓰고 즉시 리로드 */
-function importSaveCode(code){
+/* 세이브 키(meta)에 기록된 실제 마지막 저장 시각 — 오프라인 보상 복원용 */
+function saveKeysSavedAt(keys){
+  try {
+    if (keys && keys.meta){
+      var m = JSON.parse(keys.meta);
+      if (m && typeof m.lastSavedAt === 'number' && m.lastSavedAt > 0) return m.lastSavedAt;
+    }
+  } catch (e) {}
+  return 0;
+}
+/* 세이브 코드 불러오기 — 검증 통과 시 현재 슬롯에 덮어쓰고 즉시 리로드.
+   opts.preserveSavedAt=true(클라우드 자동 동기화)면 세이브에 기록된 실제 lastSavedAt 을 S.prevSavedAt 으로 복원해
+   오프라인 보상(offlineReward)이 정상 계산되게 한다. 수동 불러오기 기본값은 지금처럼 now 리셋(치트 방지). */
+function importSaveCode(code, opts){
+  opts = opts || {};
   var parsed = parseSaveCode(code);
   if (!parsed.ok) return parsed;
   var p = slotPrefix(activeSlot);
@@ -1798,11 +1861,13 @@ function importSaveCode(code){
   }
   _saveCache = {};
   loadGame();
-  S.prevSavedAt = nowMs();
+  var keepAt = opts.preserveSavedAt ? saveKeysSavedAt(parsed.keys) : 0;
+  S.prevSavedAt = keepAt || nowMs();
   S.lastSavedAt = nowMs();
   refreshAfterLoad();
   saveGame('import');
-  return {ok:true, slot:activeSlot, stage:S.stage, msg:'세이브 코드를 불러왔습니다'};
+  if (keepAt) S.prevSavedAt = keepAt;              /* saveGame('import') 은 lastSavedAt 만 갱신 · prevSavedAt 은 원래 시각 유지 */
+  return {ok:true, slot:activeSlot, stage:S.stage, prevSavedAt:S.prevSavedAt, msg:'세이브 코드를 불러왔습니다'};
 }
 
 /* ===== 3슬롯 번들 세이브 코드 (웹 클라우드 저장 전용 · 하위호환: 단일 CA1 코드도 그대로 읽는다) =====
@@ -1844,10 +1909,11 @@ function parseSaveBundle(code){
 }
 /* 3슬롯 번들 코드 불러오기 — 번들이면 슬롯 1·2·3 전체를 한 번에 복원하고, 활성 슬롯도 번들의 값으로 맞춘다.
    단일 CA1 코드(번들 없음)는 기존 importSaveCode 와 100% 동일하게 현재 슬롯만 덮어쓴다. */
-function importSaveBundle(code){
+function importSaveBundle(code, opts){
+  opts = opts || {};
   var pb = parseSaveBundle(code);
   if (!pb.ok) return pb;
-  if (!pb.hasBundle) return importSaveCode(code);
+  if (!pb.hasBundle) return importSaveCode(code, opts);
   for (var n = 1; n <= 3; n++){
     var p = slotPrefix(n);
     var ks = pb.slots[n];
@@ -1875,11 +1941,13 @@ function importSaveBundle(code){
     writeRawStorage(SAVE_PREFIX + SAVE_SLOT_KEY, String(target));
   }
   loadGame();
-  S.prevSavedAt = nowMs();
+  var keepAt = opts.preserveSavedAt ? saveKeysSavedAt(pb.slots[activeSlot]) : 0;
+  S.prevSavedAt = keepAt || nowMs();
   S.lastSavedAt = nowMs();
   refreshAfterLoad();
   saveGame('import');
-  return {ok:true, slot:activeSlot, stage:S.stage, bundle:true, slots:Object.keys(pb.slots).map(Number), msg:'세이브 코드(3슬롯)를 불러왔습니다'};
+  if (keepAt) S.prevSavedAt = keepAt;              /* saveGame('import') 은 lastSavedAt 만 갱신 · prevSavedAt 은 원래 시각 유지 */
+  return {ok:true, slot:activeSlot, stage:S.stage, bundle:true, slots:Object.keys(pb.slots).map(Number), prevSavedAt:S.prevSavedAt, msg:'세이브 코드(3슬롯)를 불러왔습니다'};
 }
 
 /* 클립보드 복사 시도 — 모바일 웹뷰/iPhone 은 거부되므로 실패하면 false (모달의 텍스트 박스로 복사 안내) */

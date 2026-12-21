@@ -32,19 +32,39 @@ var _sfxPlayed = {};         /* 이름별 실제 재생 횟수 (소리를 낸 �
 var _sfxAt = {};             /* 이름별 마지막 재생 시각 — 연타 소리 제한 */
 var _sfxTotal = 0;
 var _sfxPlayedTotal = 0;
-var SFX_VOL = 0.32;
+var SFX_VOL = 0.42;            /* 100% 볼륨일 때 마스터 게인 — 기본은 SFX 음량 75%(sfxVolNow) × 이 값 */
 var SFX_SPRITE_URL = 'assets/sfx_sprite.mp3';
 var SFX_SPRITE_DATA_URI = '';  /* build.py --inline-sfx 로 단일 HTML 공유용 폴백을 심을 때만 채워진다(정식 빌드는 상대경로 사용) */
 var SFX_HTML_POOL_SIZE = 6;
 /* v14 — iOS 연타 보호: 종류별 최소 50ms 쿨다운(기존 click 40ms → 50ms). 연타해도 같은 소리가
    1초에 20번 넘게 겹치지 않게 하고, <audio> 풀이 전부 바쁘면 재생 중인 요소를 강제로 되감지 않고 소리를 버린다. */
 var SFX_MIN_GAP_MS = 50;
+/* 🎚 뽑기·전설/신화 강림 믹스 보강(2026-12-21 태완님 — "뽑기 오픈·신화 강림 효과음이 전투 타격음 대비 시원하게"):
+   스프라이트 메타(SFX_DEFS.gain)는 원본 그대로 두고, 재생 시 추가 게인 배율만 얹는다.
+   hit 0.80 → 실효 0.80 : gacha 0.82×1.28=1.05 · gachaGood 0.92×1.33=1.22 · gachaBig 0.95×1.42=1.35 · mythic 1.00×1.50=1.50 */
+var SFX_BOOST = { gacha: 1.28, gachaGood: 1.33, gachaBig: 1.42, mythic: 1.50 };
+function sfxGainOf(def, name){
+  var g = (def && def.gain != null) ? def.gain : 1;
+  if (name && SFX_BOOST[name]) g *= SFX_BOOST[name];
+  return g;
+}
 function sfxGapMs(name){
   var g = (typeof SFX_THROTTLE !== 'undefined' && SFX_THROTTLE[name] != null) ? SFX_THROTTLE[name] : 0.05;
   return Math.max(SFX_MIN_GAP_MS, Math.round(g * 1000));
 }
 
 function sfxOn(){ return !S || S.sfx !== false; }
+/* 마스터 게인 = 기준 게인 × 사용자 효과음 음량(기본 75%) — 0% 로 내리면 무음 */
+function sfxMasterGain(){
+  var v = (typeof sfxVolNow === 'function') ? sfxVolNow() : 0.75;
+  return Math.max(0, Math.min(1.2, SFX_VOL * v));
+}
+/* 설정 슬라이더 즉시 반영 — Web Audio 마스터 게인 + HTML 폴백 풀은 다음 재생 때 새 음량 사용 */
+function sfxApplyVolume(){
+  var g = sfxMasterGain();
+  if (_sfxMaster && _sfxMaster.gain){ try { _sfxMaster.gain.value = g; } catch (e) {} }
+  return g;
+}
 
 function sfxAvailable(){
   return typeof window !== 'undefined' && !!(window.AudioContext || window.webkitAudioContext);
@@ -58,7 +78,7 @@ function sfxCtxGet(){
     _sfxCtx = new AC();
     if (_sfxCtx && _sfxCtx.createGain){
       _sfxMaster = _sfxCtx.createGain();
-      _sfxMaster.gain.value = SFX_VOL;
+      _sfxMaster.gain.value = sfxMasterGain();
       _sfxMaster.connect(_sfxCtx.destination);
     }
   } catch (e) { _sfxCtx = null; _sfxMaster = null; }
@@ -176,7 +196,7 @@ function _sfxStartBuf(ctx, def, name){
     var src = ctx.createBufferSource();
     if (!src) return false;
     src.buffer = _sfxBuf;
-    var gainVal = (def.gain == null ? 1 : def.gain);
+    var gainVal = sfxGainOf(def, name);
     var out = src;
     var g = null;                         /* v12: 재생 종료 후 disconnect 하기 위해 참조 유지 */
     if (typeof ctx.createGain === 'function'){
@@ -290,10 +310,10 @@ function _sfxHtmlPlay(def, name){
   if (!a) return false;
   var startT = def.start || 0;
   var durS = Math.max(0.05, def.dur || 0.2);
-  var gainVal = (def.gain == null ? 1 : def.gain);
+  var gainVal = sfxGainOf(def, name);
   try {
     a.__sfxBusy = true;
-    try { a.volume = Math.max(0, Math.min(1, SFX_VOL * 1.9 * gainVal)); } catch (e) {}
+    try { a.volume = Math.max(0, Math.min(1, sfxMasterGain() * 1.9 * gainVal)); } catch (e) {}
     try { a.currentTime = startT; } catch (e) {}
     var seekAndPlay = function(){
       try {

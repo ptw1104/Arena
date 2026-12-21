@@ -447,7 +447,10 @@ function caCloudApplyCloudSave(cloud){
   var hold = _cloudHold;
   _cloudHold = true;
   try {
-    var r = (typeof importSaveBundle === 'function') ? importSaveBundle(cloud.saveCode) : importSaveCode(cloud.saveCode);
+    /* preserveSavedAt: 세이브에 기록된 실제 lastSavedAt 을 S.prevSavedAt 으로 복원 — 클라우드 자동 불러오기 직후에도
+       오프라인 보상(offlineReward)이 정상 계산되게 한다 (2026-12-21 버그 수정) */
+    var keepOpt = { preserveSavedAt: true };
+    var r = (typeof importSaveBundle === 'function') ? importSaveBundle(cloud.saveCode, keepOpt) : importSaveCode(cloud.saveCode, keepOpt);
     if (!r || !r.ok) return { ok: false, msg: (r && r.msg) || '세이브 코드를 불러오지 못했습니다' };
     _cloudLastCode = cloud.saveCode;
     _cloudDirty = false;
@@ -463,6 +466,8 @@ function caCloudApplyCloudSave(cloud){
       _cloudAuth.lastSyncStage = r.stage;
       caCloudPersistAuth();
     }
+    /* 타이틀이 이미 닫혀 본게임 중이면 오프라인 보상 모달을 즉시 확인 (타이틀 중이면 titlePostEntry 가 처리) */
+    if (typeof checkOfflineRewardNow === 'function'){ try { checkOfflineRewardNow(); } catch (e) {} }
     return r;
   } catch (e) {
     return { ok: false, msg: '세이브를 불러오는 중 오류가 발생했습니다' };

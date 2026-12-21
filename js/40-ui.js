@@ -171,7 +171,11 @@ function pullToast(msg){
   if (n) pullNotice(msg);
   if (typeof toast === 'function') toast(msg, true);
 }
-/* 상단 재화 HUD 는 그대로 두고, 뽑기 오버레이가 HUD 아래 ~ 게임 창 하단 영역만 덮도록 배치 */
+/* 뽑기 오버레이 배치 —
+   · 모바일(<860px): 상단 재화 HUD(#hud)까지 덮고 화면 최상단(top:0)부터 연다 (2026-12-21 태완님 확정 —
+     "위에 골드 보석 헤더까지 살릴 필요는 없지 않나 싶은데 그 자리까지 덮어서 조금 화면을 넓게 쓰는 게…").
+     다이나믹 아일랜드·노치 회피는 CSS `.gacha-screen{padding-top:env(safe-area-inset-top)}` 가 맡는다.
+   · PC 와이드(≥860px): 지금처럼 상단 HUD 아래부터 게임 창 영역을 덮는다. */
 function positionGachaOverlay(){
   var bg = document.getElementById('modalBg');
   if (!bg) return;
@@ -187,7 +191,8 @@ function positionGachaOverlay(){
   var winW = (typeof window !== 'undefined' && window.innerWidth) || (root ? root.clientWidth : 0) || 0;
   var winH = (typeof window !== 'undefined' && window.innerHeight) || (root ? root.clientHeight : 0) || 0;
   var top = 0, left = 0, right = 0, bottom = 0;
-  if (hud && hud.getBoundingClientRect){ var hr = hud.getBoundingClientRect(); top = Math.max(0, Math.round(hr.bottom)); }
+  var mobileOverlay = winW < 860;                       /* 모바일: HUD 까지 덮는다 (top:0 + safe-area) */
+  if (!mobileOverlay && hud && hud.getBoundingClientRect){ var hr = hud.getBoundingClientRect(); top = Math.max(0, Math.round(hr.bottom)); }
   if (app && app.getBoundingClientRect){
     var ar = app.getBoundingClientRect();
     left = Math.max(0, Math.round(ar.left));

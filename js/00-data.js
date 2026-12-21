@@ -483,7 +483,10 @@ var ENEMY = {
   earlyMul: 0.85, earlyHold: 24, earlyEnd: 35,
   /* v11 — Stage 90+(제2 순환 후반) HP 초후반 완만 곡선: ultraFrom 이후 lateHpG 에 곱해지는 3차 성장 계수(×0.75).
      공격력은 위 제2 순환 패치로 Stage 60 부터 ultraAtkFrom·ultraAtkG 곡선을 따로 적용한다. */
-  ultraFrom: 90, ultraHpG: 0.75, ultraAtkFrom: 60, ultraAtkG: 0.9
+  /* ⚖️ 제2 순환 후반 추가 완화(2026-12-21 밤, Stage 104 용암 골렘·정예 평타에 -247해 한방 위험 제보):
+     ultraAtkG 0.90(층당 ×1.675)에서도 Stage 100+ 정예가 Lv228 풀초월 탱커(체력 17.4해)를 원콤 → 0.80(층당 ×1.489)으로 추가 완화.
+     Stage 1~60 밸런스(첫 벽 34 · Stage 60 관문)는 그대로이고, Stage 61+ 적 공격력만 추가로 꺾인다. */
+  ultraFrom: 90, ultraHpG: 0.75, ultraAtkFrom: 60, ultraAtkG: 0.8
 };
 var STAT_G = 1.145;         /* 레벨당 스탯 (등급 가산은 GRADE_GROW) */
 var STAR_ATK = 0.28, STAR_HP = 0.34;             /* ★1~★5 일반 별 승급 배율 */

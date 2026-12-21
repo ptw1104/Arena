@@ -604,6 +604,10 @@ function handleAct(act, node){
       maybeOpenAttendanceModal();
       break;
 
+    case 'installApp':            /* 📲 앱처럼 홈 화면에 추가 (웹 전용 · 49-pwa.js) */
+      if (typeof caPwaInstallClick === 'function') caPwaInstallClick();
+      break;
+
     case 'closeModal':
       _heroModalId = null;
       closeModal();
@@ -1992,6 +1996,8 @@ function settingsModalHtml(){
   h += '</div>';
   h += '<button class="btn set-save" type="button" data-act="save">💾 수동 저장</button>';
   h += saveSectionHtml();
+  /* 📲 앱처럼 홈 화면에 추가 (웹 전용 PWA · 49-pwa.js) */
+  if (typeof caPwaInstallSectionHtml === 'function') h += caPwaInstallSectionHtml();
   /* v1.5 운영 — 📜 공지 · 업데이트 노트 (새 버전이면 NEW) · 💬 건의 · 버그 제보(Google Form 새 탭) */
   var newsNew = (typeof patchNoteUnseen === 'function') ? patchNoteUnseen() : false;
   h += '<div class="set-ops">';

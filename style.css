@@ -2823,3 +2823,77 @@ html.has-ad-banner .toast{bottom:calc(104px + 62px + var(--safe-b))}
 .noscript-box ul{margin:0; padding-left:20px}
 .noscript-box li{margin:4px 0; font-size:14px}
 .noscript-box a{color:var(--gold); text-decoration:underline}
+
+
+/* ==== pwa.css (웹 전용: 앱처럼 홈 화면에 추가 버튼 · 수동 설치 안내) ==== */
+/* ==== 웹 전용 PWA — ⚙️ 설정 모달 [📲 앱처럼 홈 화면에 추가] 버튼 · 수동 설치 안내 오버레이 (49-pwa.js) ==== */
+.set-install{margin-top:8px}
+.set-install-btn{
+  width:100%; min-height:52px; padding:7px 12px; gap:10px; justify-content:flex-start; text-align:left; white-space:normal;
+  border-color:#9c7c3c; color:#ffe9b0;
+  background:linear-gradient(180deg,#2c2416 0%,#1c1710 52%,#0d0b08 100%);
+  box-shadow:inset 0 1px 0 rgba(255,224,150,.28), inset 0 -2px 0 rgba(0,0,0,.55), 0 0 0 1px #05060a;
+}
+.set-install-btn:active{transform:translateY(1px)}
+.set-install-ico{font-size:20px; line-height:1; flex:0 0 auto; filter:drop-shadow(0 0 6px rgba(255,190,110,.5))}
+.set-install-txt{display:flex; flex-direction:column; gap:2px; min-width:0; white-space:normal}
+.set-install-txt b{font-family:'Galmuri11','Pretendard',sans-serif; font-size:13px; color:#ffe6a8; letter-spacing:.01em; line-height:1.3}
+.set-install-txt small{font-size:10px; color:#c9b98e; font-weight:600; line-height:1.35}
+.set-install-status{
+  display:flex; flex-direction:column; gap:2px; padding:10px 12px; border-radius:10px;
+  border:1px solid rgba(127,224,150,.45); background:linear-gradient(180deg, rgba(111,207,139,.14), rgba(111,207,139,.03));
+}
+.set-install-status b{font-size:12.5px; color:#bff0c8; line-height:1.35}
+.set-install-status span{font-size:10.5px; color:#cbd9c8; line-height:1.45}
+
+/* ---- 수동 설치 안내 오버레이 (다크 판타지 톤 · 모달 위 z-index 245) ---- */
+.ca-install-overlay{
+  position:fixed; inset:0; z-index:245; display:flex; align-items:center; justify-content:center;
+  padding:18px; background:rgba(3,4,8,.9); animation:fadeIn .18s ease-out; overflow-y:auto;
+  box-sizing:border-box;
+}
+.ca-install-box{
+  width:100%; max-width:360px; max-height:calc(100vh - 36px); overflow-y:auto; box-sizing:border-box;
+  border-radius:14px; border:1px solid #6b5320; padding:16px 15px 14px; text-align:left;
+  background:
+    radial-gradient(110% 60% at 50% 0%, rgba(226,59,78,.22), transparent 62%),
+    linear-gradient(180deg,#1d1a22 0%,#10121a 100%);
+  box-shadow:0 24px 70px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.06); color:var(--ink);
+}
+.ca-ig-top{text-align:center}
+.ca-ig-crest{display:block; margin:0 auto 6px; width:48px; height:48px}
+.ca-ig-crest img{width:100%; height:100%; display:block; border-radius:50%; box-shadow:0 0 18px rgba(226,59,78,.55)}
+.ca-install-box h2{font-family:'Galmuri11','Pretendard',sans-serif; font-size:15px; color:#ffe6a8; margin:0 0 4px; letter-spacing:.01em; text-align:center; line-height:1.35}
+.ca-ig-sub{font-size:11.5px; color:var(--muted); line-height:1.55; margin:0 0 10px}
+.ca-ig-warn{
+  margin:0 0 10px; padding:8px 10px; border-radius:9px; border:1px solid rgba(255,170,90,.5);
+  background:linear-gradient(180deg, rgba(255,150,70,.16), rgba(255,150,70,.04));
+  font-size:11px; line-height:1.55; color:#ffd7a8;
+}
+.ca-ig-warn b{color:#ffe6a8}
+.ca-ig-plat{display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin:0 0 8px}
+.ca-ig-plat span{
+  font-family:'JetBrains Mono','Pretendard',monospace; font-size:9px; font-weight:800; letter-spacing:.08em;
+  color:#0c0e14; background:#d8b15c; padding:1px 5px; border-radius:2px;
+}
+.ca-ig-plat b{font-size:11.5px; color:#ffe08e}
+.ca-ig-steps{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:7px}
+.ca-ig-steps li{
+  display:flex; align-items:flex-start; gap:8px; padding:9px 10px; border-radius:10px;
+  border:1px solid #3a3348; background:linear-gradient(180deg,#171522,#11131c);
+}
+.ca-ig-num{
+  flex:0 0 auto; width:20px; height:20px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+  font-family:'JetBrains Mono',monospace; font-size:11px; font-weight:800; color:#1a0a0e;
+  background:linear-gradient(180deg,#ffe08e,#d8a65c); box-shadow:0 0 0 1px #2a060c;
+}
+.ca-ig-step-txt{font-size:11.5px; line-height:1.55; color:#e9dfca; min-width:0}
+.ca-ig-step-txt b{color:#ffe6a8}
+.ca-ig-step-txt small{display:block; margin-top:3px; font-size:10px; color:var(--muted); line-height:1.45}
+.ca-ig-key{
+  display:inline-flex; align-items:center; justify-content:center; min-width:24px; padding:1px 5px; border-radius:5px;
+  border:1px solid #8a7440; background:#241d12; font-size:12px; line-height:1.3; vertical-align:middle;
+}
+.ca-ig-note{margin:9px 0 0; font-size:10.5px; color:#9a917e; line-height:1.5}
+.ca-ig-btns{display:flex; margin-top:12px}
+.ca-ig-btns .btn{flex:1 1 0; min-height:42px}

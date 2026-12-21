@@ -23,11 +23,12 @@ crimson-arena-web-dist/
 ├─ robots.txt · sitemap.xml # 검색엔진용 (사이트맵 5개 URL: index + 콘텐츠 4종)
 ├─ ads.txt                  # Google AdSense 게시자 승인 (pub-1456491177559049)
 ├─ _redirects               # Cloudflare Pages: .html 주소를 308 없이 200 서빙
-├─ style.css                # 게임 스타일 + 광고 슬롯 스타일 (ads.css 포함)
+├─ style.css                # 게임 스타일 + 광고 슬롯 스타일 (ads.css · pwa.css 포함)
 ├─ manifest.webmanifest     # PWA 매니페스트 (이름 · standalone · 테마 #0c0b10 · 아이콘)
 ├─ js/
 │  ├─ 00-data.js … 45-sfx.js # 게임 본체 (기존 빌드 조각 그대로)
 │  ├─ 48-ads.js             # ★ 광고: CA_AD_BRIDGE · 보상형 3종 · 하단 배너 · AD_CONFIG
+│  ├─ 49-pwa.js             # 📲 앱처럼 홈 화면에 추가: beforeinstallprompt · 설정 버튼 · 수동 설치 안내 오버레이
 │  ├─ 50-panels.js          # (광고 버튼 2곳: 던전 카드 · 용병 모집 카드)
 │  ├─ 60-events.js          # (광고 버튼 1곳: 오프라인 보상 모달 + 광고 액션 처리)
 │  └─ 90-boot.js
@@ -75,6 +76,18 @@ Safari로 사이트를 연 뒤 **공유 → 홈 화면에 추가**. 이때:
 - 앱 이름 **크림슨 아레나: 무한 윤회**, `display: standalone`, 다크 테마 `#0c0b10`
 - 아이콘 `assets/apple-touch-icon.png` (180×180)
 - 상태바 `black-translucent` + `viewport-fit=cover` (노치·홈 인디케이터 대응)
+
+### 📲 인게임 설정 → "앱처럼 홈 화면에 추가" 버튼 (`js/49-pwa.js`)
+
+⚙️ 설정 모달의 `📦 세이브 코드 백업` 영역 바로 아래에 **`📲 앱처럼 홈 화면에 추가`** 버튼이 있습니다.
+- **홈 화면 앱(standalone)으로 실행 중**이면 버튼 대신 `✅ 이미 홈 화면 앱으로 실행 중입니다` 상태를 보여 줍니다.
+- **안드로이드·데스크톱 크롬** 등 `beforeinstallprompt` 를 지원하는 브라우저: 페이지 로드 시 설치 이벤트를
+  잡아 두었다가(`window._caInstallPrompt`) 버튼 클릭 시 브라우저 네이티브 설치 팝업을 한 번에 띄웁니다
+  (1회성 이벤트라 사용 후 `null` 처리).
+- **아이폰 사파리 등** 네이티브 팝업이 없는 브라우저: 다크 판타지 톤 안내 오버레이가 열립니다 —
+  iOS 사파리 `공유 ⬆️ → 홈 화면에 추가 → 추가` 3단계, iOS Chrome 등 타 브라우저 `메뉴(⋯/⋮) → 홈 화면에 추가 / 앱 설치`,
+  안드로이드 `메뉴(⋮) → 홈 화면에 추가 → 설치`, PC `주소창 설치 아이콘 또는 메뉴 → 앱 설치` 를 기기에 맞게 안내합니다.
+- 이 파일과 `pwa.css` 는 외부 웹 배포 전용이며 피클 정식 미니앱 빌드(`work/mercenary-idle-game-build`)에는 포함되지 않습니다.
 
 ---
 

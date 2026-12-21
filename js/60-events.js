@@ -671,7 +671,11 @@ function pullAutoStop(reason){
   _pullAuto = false;
   cancelPullAutoTimer();
   syncPullAutoUi();
-  if (was && reason && typeof toast === 'function') toast(reason);
+  if (was && reason){
+    /* 뽑기 화면이 열려 있으면 토스트 대신 뽑기 하단 안내 줄(#pullNotice)에만 표시 — 천장 게이지 바·카드를 가리지 않는다 */
+    if (typeof pullToast === 'function') pullToast(reason);
+    else if (typeof toast === 'function') toast(reason);
+  }
   return false;
 }
 function syncPullAutoUi(){
@@ -949,6 +953,7 @@ function showPullResult(res, keepAuto){
     + pullPityHtml(cur)
     + pullOddsHtml(cur)
     + '<footer class="g-foot">'
+    + '<div class="pull-notice" id="pullNotice" role="status" aria-live="polite" hidden></div>'
     + '<button class="fbtn tc big" type="button" data-act="pullSkip" id="pullSkipBtn"><svg class="fi" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-skip"/></svg>전체 스킵</button>'
     + pullAutoSegHtml()
     + '<div class="frow">'
@@ -980,7 +985,8 @@ function pullAgain(){
   cancelPullAutoTimer();
   var res = repeatPullFromState();
   if (!res || !res.ok){
-    if (typeof toast === 'function') toast((res && res.msg) || '재화가 부족합니다');
+    if (typeof pullToast === 'function') pullToast((res && res.msg) || '재화가 부족합니다');
+    else if (typeof toast === 'function') toast((res && res.msg) || '재화가 부족합니다');
     return false;
   }
   if (typeof markPanelDirty === 'function') markPanelDirty();
@@ -1047,7 +1053,8 @@ function startPullAutoFromPanel(kind, count){
   var n = count || 10;
   var res = pullHeroes(k, n);
   if (!res || !res.ok){
-    if (typeof toast === 'function') toast((res && res.msg) || '재화가 부족합니다');
+    if (typeof pullToast === 'function') pullToast((res && res.msg) || '재화가 부족합니다');
+    else if (typeof toast === 'function') toast((res && res.msg) || '재화가 부족합니다');
     return false;
   }
   _pullAuto = true;
@@ -1622,6 +1629,15 @@ function moonEyeLayout(){
   eye.style.top = ((y0 + th * 0.22854) * sc).toFixed(1) + 'px';
   eye.style.width = ((tw * 0.3194) * sc).toFixed(1) + 'px';
   eye.style.height = ((th * 0.0906) * sc).toFixed(1) + 'px';
+  /* PC·4K 와이드(≥900px): 키아트를 contain 으로 중앙 프레임에 전체 표시 — 눈 좌표를 contain 기준(scale 1)으로 다시 계산 */
+  if (w >= 900){
+    var ch = Math.min(h, w / 0.5625);
+    var cw = ch * 0.5625;
+    var cy0 = (h - ch) / 2;
+    eye.style.top = (cy0 + ch * 0.22854).toFixed(1) + 'px';
+    eye.style.width = (cw * 0.3194).toFixed(1) + 'px';
+    eye.style.height = (ch * 0.0906).toFixed(1) + 'px';
+  }
 }
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function'){
   window.addEventListener('resize', function(){ if (titleOpen()) moonEyeLayout(); });

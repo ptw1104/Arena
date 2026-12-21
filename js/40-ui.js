@@ -99,13 +99,70 @@ function campTabDotReady(){
 
 /* ---- 토스트 ---- */
 var _toastTimer = null;
-function toast(msg){
+function toast(msg, force){
   var el = document.getElementById('toast');
   if (!el) return;
+  /* 🃏 풀스크린 뽑기(카드깡) 화면이 열려 있는 동안에는 전투·일반 토스트가 뽑기 UI(천장 게이지 바·카드) 위를 덮지 않도록 억제한다.
+     뽑기 자체 안내(자동 연속 중지 등)는 pullNotice() 로 뽑기 하단 안내 줄(#pullNotice)에 표시하고,
+     #toast 쪽은 열림 상태에서 z-index 를 뽑기 오버레이 아래(100 < 120)로 내려 화면에 보이지 않게만 둔다. */
+  var _bgT = document.getElementById('modalBg');
+  if (!force && _bgT && _bgT.classList && _bgT.classList.contains('gacha-open')) return;
   el.textContent = String(msg);
   el.classList.add('on');
   try { clearTimeout(_toastTimer); } catch (e) {}
   _toastTimer = setTimeout(function(){ el.classList.remove('on'); }, 2000);
+}
+
+/* 🃏 뽑기(풀스크린 카드깡) 안내 줄 — 토스트처럼 화면을 덮지 않고 뽑기 하단 버튼 영역(#pullNotice) 안에만 표시 */
+var _pullNoticeTimer = null;
+function pullNotice(msg){
+  var el = document.getElementById('pullNotice');
+  if (!el || !msg) return false;
+  el.textContent = String(msg);
+  el.hidden = false;
+  try { clearTimeout(_pullNoticeTimer); } catch (e) {}
+  _pullNoticeTimer = setTimeout(function(){ el.hidden = true; }, 3200);
+  return true;
+}
+/* 뽑기 안내가 필요할 때 — 뽑기 화면이 열려 있으면 안내 줄, 아니면 일반 토스트 */
+function pullToast(msg){
+  var n = document.getElementById('pullNotice');
+  if (n) pullNotice(msg);
+  if (typeof toast === 'function') toast(msg, true);
+}
+/* 상단 재화 HUD 는 그대로 두고, 뽑기 오버레이가 HUD 아래 ~ 게임 창 하단 영역만 덮도록 배치 */
+function positionGachaOverlay(){
+  var bg = document.getElementById('modalBg');
+  if (!bg) return;
+  var on = !!(bg.classList && bg.classList.contains('gacha-open'));
+  var root = (typeof document !== 'undefined') ? document.documentElement : null;
+  if (root && root.classList) toggleCls(root, 'gacha-lock', on);
+  if (!on){
+    bg.style.top = ''; bg.style.left = ''; bg.style.right = ''; bg.style.bottom = '';
+    return;
+  }
+  var hud = document.getElementById('hud');
+  var app = document.getElementById('app');
+  var winW = (typeof window !== 'undefined' && window.innerWidth) || (root ? root.clientWidth : 0) || 0;
+  var winH = (typeof window !== 'undefined' && window.innerHeight) || (root ? root.clientHeight : 0) || 0;
+  var top = 0, left = 0, right = 0, bottom = 0;
+  if (hud && hud.getBoundingClientRect){ var hr = hud.getBoundingClientRect(); top = Math.max(0, Math.round(hr.bottom)); }
+  if (app && app.getBoundingClientRect){
+    var ar = app.getBoundingClientRect();
+    left = Math.max(0, Math.round(ar.left));
+    right = Math.max(0, Math.round(winW - ar.right));
+    bottom = Math.max(0, Math.round(winH - ar.bottom));
+  }
+  bg.style.top = top + 'px';
+  bg.style.left = left + 'px';
+  bg.style.right = right + 'px';
+  bg.style.bottom = bottom + 'px';
+}
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function'){
+  window.addEventListener('resize', function(){
+    var bg = document.getElementById('modalBg');
+    if (bg && bg.classList && bg.classList.contains('gacha-open')) positionGachaOverlay();
+  });
 }
 
 /* ---- 모달 ---- */
@@ -134,6 +191,8 @@ function openModal(html, kind){
   var card = (typeof document !== 'undefined' && document.querySelector) ? document.querySelector('#modalBg .modal') : null;
   if (card && card.classList) toggleCls(card, 'pull-modal', _modalKind === 'pull');
   if (bg.classList) toggleCls(bg, 'gacha-open', _modalKind === 'pull');
+  /* 🃏 뽑기 모달은 상단 재화 HUD 를 덮지 않고 그 아래부터 뜬다 */
+  positionGachaOverlay();
   /* 모달은 항상 맨 위에서 열린다 — 이전 스크롤 위치(특히 iOS)가 남지 않도록 명시 */
   resetModalScroll();
   setTimeout(resetModalScroll, 0);
@@ -147,6 +206,7 @@ function closeModal(){
   var card = (typeof document !== 'undefined' && document.querySelector) ? document.querySelector('#modalBg .modal') : null;
   if (card && card.classList) toggleCls(card, 'pull-modal', false);
   if (bg && bg.classList) toggleCls(bg, 'gacha-open', false);
+  positionGachaOverlay();
   if (body) body.innerHTML = '';
   if (bg) bg.hidden = true;
   _lastClosedKind = _modalKind;

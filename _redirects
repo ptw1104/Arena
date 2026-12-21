@@ -1,0 +1,5 @@
+# .html 주소를 308 리다이렉트 없이 200 으로 서빙 (canonical = .html)
+/guide.html /guide 200
+/heroes.html /heroes 200
+/updates.html /updates 200
+/privacy.html /privacy 200

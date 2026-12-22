@@ -334,8 +334,7 @@ var DUNGEON_TIME = 13;            /* 던전 전투 제한 시간(초) */
 var DUNGEON_HP_MUL = 1.30;        /* 제한시간 동안의 기대 딜량 대비 타겟 HP */
 var DUNGEON_TIER_REWARD = 1.38;   /* 황금 유적 Tier 당 보상 배율 (누적) — 1.38 (건드리지 않음! 황금 유적 전용) */
 var GEM_MINE_TIER_GROW = 0.72;    /* v1.7 보석 광산 — Tier 당 보상 증가율(선형): 배율 = 1 + 0.72 × (Tier - 1). 황금 유적(1.38 지수)과 분리 */
-var DUNGEON_TIER_HP = 1.20;       /* 던전 Tier 당 타겟 HP 배율 (누적) — 황금 유적 전용, 1.40 → 1.20 (불변) */
-var GEM_MINE_TIER_HP = 1.12;      /* v1.7 보석 광산 전용 Tier 당 타겟 HP 배율 — 자동 4.5타 기준 Tier 14·20 처치 보장 */
+var DUNGEON_TIER_HP = 1.20;       /* 던전 Tier 당 타겟 HP 배율 (누적) — 황금 유적·보석 광산 공통 (v1.8: 보석 광산도 동일 1.20 적용) */
 var DUNGEON_TIER_REBIRTH = 1;     /* Tier 2+ 해금에 필요한 환생 횟수 */
 
 /* 파티 시너지 — 같은 태그 용병을 2명/3명 편성하면 발동 */
@@ -519,7 +518,7 @@ var SAVE_PREFIX = 'cg:';
 /* ===== v1.5 운영 — 공지 · 업데이트 노트 / 건의 · 버그 제보 / 개인정보처리방침 =====
    · PATCH_NOTE_VER 이 바뀌면 ⚙️ 설정 버튼과 📜 공지 · 업데이트 노트 버튼에 NEW 룬 젬(◆)이 다시 켜진다.
    · 한 번 열어보면 localStorage 'cg:newsSeen' 에 이 버전이 기록되어 NEW 표시가 사라진다(슬롯 공용). */
-var PATCH_NOTE_VER = 'v1.7';
+var PATCH_NOTE_VER = 'v1.8';
 var PATCH_NOTE_SEEN_KEY = 'cg:newsSeen';
 var BUG_REPORT_FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSc7d5fZm0f9OLauH125fcuOD3-6GCq1CsxzMWdq-7FyGn3HVw/viewform';
 var PRIVACY_UPDATED = '2026-12-21';
@@ -567,6 +566,14 @@ var NEWS_NOTICES = [
    단일 소스: 인게임 [공지 | 패치노트] 모달과 웹 updates.html 모두 이 배열을 읽는다.
    detail 은 updates.html 의 '📝 자세히 보기' 문단 전용(인게임 탭에서는 표시하지 않음). */
 var PATCH_NOTES = [
+  {ver:'v1.8', date:'2026-12-22', title:'보석 광산 체력 핫픽스 · iOS 홈 화면 앱 풀블리드 세이프존 · 전 기종 뷰포트 최적화', items:[
+     '보석 광산 보스 체력을 황금 유적과 동일하게 조정 — Tier HP 배율 1.20 공통 적용 (Tier 14가 5.4초 만에 처치되던 문제 수정 · 보석 보상 선형 공식은 유지)',
+     '📱 iOS 홈 화면 앱 — 화면 끝까지 채우는 풀블리드 배경·프레임 + 노치·홈 인디케이터를 피하는 세이프존 UI (innerHeight 가 화면 높이보다 짧게 잡히는 iOS 버그 자동 감지)',
+     '🖥 전 기종 뷰포트 최적화 — 아이폰·안드로이드·아이패드·폴더블·PC FHD/QHD/4K·울트라와이드 비율별 레이아웃 정리',
+     '⚙️ 설정 · 뽑기 모달의 배경·장식 프레임도 화면 끝까지 확장, 버튼·HUD·재화 줄은 세이프존 안쪽에 정렬 · 공지·패치노트 모달 상단 우측 ✕ 닫기 버튼 추가',
+     '보석·모집권·파편 10만 미만 쉼표 숫자 표기(가독성 개선)'
+  ],
+   detail:'보석 광산 Tier 14 보스가 5.4초 만에 쓰러지던 문제를 고쳤습니다. 보석 광산도 황금 유적과 같은 Tier HP 배율(1.20)을 쓰도록 통일했고, 보석 보상 선형 곡선(1 + 0.72 × (Tier-1))은 그대로입니다. iOS 홈 화면 앱(iPhone 16 Pro Max 실기기 진단: innerHeight 894 · screen.height 956 · safe-t 62 · safe-b 34)에서 상단 62px 만큼 짧게 잡히던 높이를 자동 보정해 배경은 0~956px 끝까지 채우고 버튼·HUD는 세이프존 안쪽에 배치했습니다.'},
   {ver:'v1.7', date:'2026-12-22', title:'보석 광산 밸런스 개편 · 던전 자동 지휘 강타 · 공지/패치노트 분리', items:[
      '보석 광산 보상 곡선 개편 — Tier 선형(기준 × (1 + 0.72 × (Tier-1))). Tier 14 = 약 2,700보석(10연차 10회 · 천장 1회), Tier 20 = 약 3,900보석. 황금 유적(골드)은 변동 없음',
      '보석 광산 전용 Tier HP 배율 1.12 적용 — Tier 14·20 까지 제한시간 안에 처치 가능',

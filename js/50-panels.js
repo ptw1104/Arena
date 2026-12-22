@@ -306,7 +306,7 @@ function soulPouchHtml(hlGrade){
   for (var g = 0; g < SOUL_GRADES; g++){
     var n = soulCount(g);
     h += '<span class="sp-chip ' + GRADE_CLS[g] + (n > 0 ? ' has' : '') + (g === hlGrade ? ' cur' : '') + '" data-soul-grade="' + g + '">'
-      + '<i>' + GRADE_NAME[g] + '</i><b>' + n + '</b></span>';
+      + '<i>' + GRADE_NAME[g] + '</i><b>' + fmtExact(n) + '</b></span>';
   }
   h += '</div>';
   return h;
@@ -477,7 +477,7 @@ function heroModalHtml(hero){
   var shardNeedM = starUpShardNeed(id);
   if (si.starMax) starTxt = '★10 MAX 달성';
   else if (si.tLock) starTxt = '초월 잠금 (윤회 7회)';
-  else starTxt = (o.star >= 5 ? '초월 ★' : '승급 ★') + o.star + '→★' + (o.star + 1) + '<span class="cost">' + (si.need === 0 ? '' : ('중복 ' + o.dup + '/' + si.need + (o.dup < si.need ? (' · 파편 ' + shardNeedM + '/' + soulHaveM) : ' · 중복만으로 승급'))) + '</span>';
+  else starTxt = (o.star >= 5 ? '초월 ★' : '승급 ★') + o.star + '→★' + (o.star + 1) + '<span class="cost">' + (si.need === 0 ? '' : ('중복 ' + o.dup + '/' + si.need + (o.dup < si.need ? (' · 파편 ' + fmtExact(shardNeedM) + '/' + fmtExact(soulHaveM)) : ' · 중복만으로 승급'))) + '</span>';
   h += '<button class="btn gold hm-star-btn" type="button" data-act="starUp" data-id="' + id + '"' + (canStar ? '' : ' disabled') + '>' + starTxt + '</button>';
   if (o.lv > 1)
     h += '<button id="hmReset-' + id + '" class="btn" type="button" data-act="resetHero" data-id="' + id + '">레벨 초기화 <span class="cost">+' + fmtGold(heroRefundGold(id)) + '</span></button>';
@@ -486,7 +486,7 @@ function heroModalHtml(hero){
   h += '<div class="hm-star-note" aria-label="승급 재료">'
     + (si.starMax ? '★10 MAX 달성 — 최고 초월 성급입니다.'
       : (si.tLock ? '★5 → ★6 초월 각성은 윤회 7회 후 해금됩니다.'
-        : '★ ' + (o.star >= 5 ? '초월' : '승급') + ' 재료: 중복 카드 또는 ' + GRADE_NAME[hero.grade] + ' 영혼 파편 ' + SOUL_TO_DUP + '개 = 중복 1장 · 현재 중복 <b>' + o.dup + '/' + si.need + '</b> · ' + GRADE_NAME[hero.grade] + ' 영혼 파편 <b>' + soulHaveM + '</b>개'))
+        : '★ ' + (o.star >= 5 ? '초월' : '승급') + ' 재료: 중복 카드 또는 ' + GRADE_NAME[hero.grade] + ' 영혼 파편 ' + SOUL_TO_DUP + '개 = 중복 1장 · 현재 중복 <b>' + o.dup + '/' + si.need + '</b> · ' + GRADE_NAME[hero.grade] + ' 영혼 파편 <b>' + fmtExact(soulHaveM) + '</b>개'))
     + '</div>';
   /* 💎 등급별 영혼 파편 보유 현황 */
   h += '<div class="hm-souls">' + soulPouchHtml(hero.grade) + '</div>';
@@ -772,13 +772,13 @@ function renderRecruit(){
   h += '</div>';
   h += '<div class="gc-btns two">';
   h += '<button id="freePullBtn" class="btn ' + (freeReady ? 'cyan has-dot' : '') + ' gb" type="button" data-act="freePull" ' + (freeReady ? '' : 'disabled') + ' aria-label="무료 모집"><span class="dot" aria-hidden="true"></span>무료<small id="freePullTxt" data-cd="freePull">' + (freeReady ? '지금 가능' : cdClock(freePullLeft())) + '</small></button>';
-  h += '<button id="ticketPull1Btn" class="btn cyan gb" type="button" data-act="ticketPull" data-id="1" data-cost="1" data-cost-kind="ticket" aria-label="모집권 고급 모집 1회"' + (S.tickets >= 1 ? '' : ' disabled') + '>모집권 1회<small>모집권 1장 · 보유 ' + S.tickets + '장</small></button>';
+  h += '<button id="ticketPull1Btn" class="btn cyan gb" type="button" data-act="ticketPull" data-id="1" data-cost="1" data-cost-kind="ticket" aria-label="모집권 고급 모집 1회"' + (S.tickets >= 1 ? '' : ' disabled') + '>모집권 1회<small>모집권 1장 · 보유 ' + fmtExact(S.tickets) + '장</small></button>';
   h += '</div>';
   h += '<div class="gc-btns one">';
   var t10Label = (t10.mode === 'mixed')
-    ? ('모집권 ' + t10.tickets + '장 + 부족분 ' + t10.gems + '보석' + (t10.can ? ' 소모' : ' (보석 ' + t10.shorts + ' 부족)') + ' · 보유 ' + S.tickets + '장')
-    : (t10.mode === 'ticket' ? ('모집권 10장 일괄 고급 모집 · 보유 ' + S.tickets + '장')
-      : '모집권 10장 일괄 고급 모집 · 보유 ' + S.tickets + '장');
+    ? ('모집권 ' + fmtExact(t10.tickets) + '장 + 부족분 ' + fmtExact(t10.gems) + '보석' + (t10.can ? ' 소모' : ' (보석 ' + fmtExact(t10.shorts) + ' 부족)') + ' · 보유 ' + fmtExact(S.tickets) + '장')
+    : (t10.mode === 'ticket' ? ('모집권 10장 일괄 고급 모집 · 보유 ' + fmtExact(S.tickets) + '장')
+      : '모집권 10장 일괄 고급 모집 · 보유 ' + fmtExact(S.tickets) + '장');
   h += '<button id="ticketPull10Btn" class="btn cyan gb' + (t10dot ? ' has-dot' : '') + '" type="button" data-act="ticketPull" data-id="10" data-cost="10" data-cost-kind="ticket" aria-label="고급 모집 10회 (모집권 우선 · 부족분 보석 혼합 결제)"' + (t10ready ? '' : ' disabled') + '><span class="dot" aria-hidden="true"></span>모집권 10회<small>' + t10Label + '</small></button>';
   h += '</div></div>';
   /* 🎬 보상형 광고 — 보너스 고급 모집 (웹 전용 48-ads.js · 공식 미니앱에서는 함수 없음) */
@@ -947,7 +947,7 @@ function campMainHtml(){
   if (msRw){
     h += '<div class="card camp-slim mile-slim">'
       + '<div class="cs-info"><b>최초 돌파 보상 <span class="tier-tag">Stage ' + nextMs + '</span></b>'
-      + '<span class="sub">보석 +' + msRw.gems + ' · 골드 +' + fmt(msRw.gold) + (msRw.tickets ? ' · 모집권 +' + msRw.tickets : '') + ' · 최초 1회</span></div>'
+      + '<span class="sub">보석 +' + fmtExact(msRw.gems) + ' · 골드 +' + fmt(msRw.gold) + (msRw.tickets ? ' · 모집권 +' + fmtExact(msRw.tickets) : '') + ' · 최초 1회</span></div>'
       + '<span class="mile-prog">돌파 ' + (S.mile || 0) + '</span>'
       + '</div>';
   }
@@ -960,7 +960,7 @@ function campMainHtml(){
   h += '<div id="dgCardGem" class="card camp-slim dg-card gem-dg' + (mineReady ? ' has-dot' : '') + '">'
     + '<span class="dot" aria-hidden="true"></span>'
     + '<div class="cs-info"><b>보석 광산 <span class="tier-tag">Tier ' + mprev.tier + '</span></b>'
-    + '<span class="sub">10분마다 · 13초 미니 전투 · 처치 시 보석 +' + fmt(mprev.gems) + ' (황금 유적 보석 몫 포함)</span>'
+    + '<span class="sub">10분마다 · 13초 미니 전투 · 처치 시 보석 +' + fmtExact(mprev.gems) + ' (황금 유적 보석 몫 포함)</span>'
     + '<span class="sub dg-next">' + (mNextLock ? 'Tier ' + (mprev.tier + 1) + '는 윤회 1회 후 해금' : '처치 시 ' + gemMineNextTierText(mprev.tier + 1)) + '</span></div>'
     + '<button id="dgBtnGem" class="btn cyan cs-btn" type="button" data-act="gemMine" data-cd="gemMine" ' + (mineSt.disabled ? 'disabled' : '') + '>'
     + mineSt.txt + '</button>'
@@ -991,8 +991,8 @@ function campMainHtml(){
     + '<div class="camp-inline">'
     + '<span>전투력 <b>' + fmt(combatPower()) + '</b></span>'
     + '<span>초당 피해 <b>' + fmt(partyDps()) + '</b></span>'
-    + '<span>모집권 <b>' + S.tickets + '</b></span>'
-    + '<span>영혼 파편 <b>' + fmt(soulTotal()) + '</b></span>'
+    + '<span>모집권 <b>' + fmtExact(S.tickets) + '</b></span>'
+    + '<span>영혼 파편 <b>' + fmtExact(soulTotal()) + '</b></span>'
     + '</div>'
     + '</div>';
   /* 1번 서브탭(전투 · 던전) 끝 — 수동/빠른 저장 버튼 삭제 (자동 저장 · 클라우드 자동 동기화만 사용) */

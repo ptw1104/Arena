@@ -989,9 +989,9 @@ function pullRows(n){
   return rows;
 }
 function pullCurrencyPillHtml(cur){
-  if (cur === 'ticket') return '<img src="assets/gui/ic_ticket_s.webp" alt=""><b>' + fmt(S.tickets) + '</b>';
+  if (cur === 'ticket') return '<img src="assets/gui/ic_ticket_s.webp" alt=""><b>' + fmtExact(S.tickets) + '</b>';
   if (cur === 'gold') return '<img src="assets/gui/ic_coin_s.webp" alt=""><b>' + fmt(S.gold) + '</b>';
-  return '<img src="assets/gui/ic_gem_s.webp" alt=""><b>' + fmt(S.gems) + '</b>';
+  return '<img src="assets/gui/ic_gem_s.webp" alt=""><b>' + fmtExact(S.gems) + '</b>';
 }
 function pullOddsHtml(cur){
   if (cur === 'mixed') cur = 'gem';   /* 혼합 결제(모집권+보석)도 고급 확률·천장 동일 */
@@ -1064,10 +1064,10 @@ function showPullResult(res, keepAuto){
   var costTxt;
   if (cur === 'ad') costTxt = '<span>광고 보상 고급 10회</span>';
   else if (cur === 'free') costTxt = '<span>무료</span>';
-  else if (cur === 'ticket') costTxt = '<img src="assets/gui/ic_ticket_s.webp" alt="">' + fmt(res.cost || 1) + ' 모집권';
+  else if (cur === 'ticket') costTxt = '<img src="assets/gui/ic_ticket_s.webp" alt="">' + fmtExact(res.cost || 1) + ' 모집권';
   else if (cur === 'gold') costTxt = '<img src="assets/gui/ic_coin_s.webp" alt="">' + fmt(res.cost || 0);
-  else if (cur === 'mixed') costTxt = '<img src="assets/gui/ic_ticket_s.webp" alt="">' + fmt(res.ticketsUsed || 0) + ' 모집권 + <img src="assets/gui/ic_gem_s.webp" alt="">' + fmt(res.gemsUsed || 0) + ' 보석 소모';
-  else costTxt = '<img src="assets/gui/ic_gem_s.webp" alt="">' + fmt(res.cost || 0) + ' 보석';
+  else if (cur === 'mixed') costTxt = '<img src="assets/gui/ic_ticket_s.webp" alt="">' + fmtExact(res.ticketsUsed || 0) + ' 모집권 + <img src="assets/gui/ic_gem_s.webp" alt="">' + fmtExact(res.gemsUsed || 0) + ' 보석 소모';
+  else costTxt = '<img src="assets/gui/ic_gem_s.webp" alt="">' + fmtExact(res.cost || 0) + ' 보석';
   var rows = pullRows(n);
   var cardsHtml = '';
   for (var ri = 0; ri < rows.length; ri++){
@@ -1233,12 +1233,12 @@ function showDungeonResult(res){
   h += '<div class="m-sub">' + res.target + ' · Tier ' + res.tier + ' · '
     + (res.killed ? ('제한시간 내 처치 성공 (' + res.timeUsed.toFixed(1) + '초)') : ('누적 피해 ' + pctText(res.ratio) + ' 달성')) + '</div>';
   h += '<div class="m-big">'
-    + (isGem ? ('보석 +' + fmt(res.gems)) : ('+' + fmtGold(res.gold)))
-    + '<small>처치 보상 ' + (isGem ? ('보석 +' + fmt(res.fullGems)) : ('+' + fmtGold(res.fullGold))) + '</small></div>';
+    + (isGem ? ('보석 +' + fmtExact(res.gems)) : ('+' + fmtGold(res.gold)))
+    + '<small>처치 보상 ' + (isGem ? ('보석 +' + fmtExact(res.fullGems)) : ('+' + fmtGold(res.fullGold))) + '</small></div>';
   /* 황금 유적은 골드 전용 던전 — 보석 보상 없음 */
   if (res.killed && res.nextTier){
     h += '<div class="m-note dg-next-note">' + (isGem
-      ? ('Tier ' + res.nextTier + ' 해금! 다음 보상이 ' + fmt(gemMineRewardAtTier(res.nextTier)) + ' 보석으로 늘어납니다.')
+      ? ('Tier ' + res.nextTier + ' 해금! 다음 보상이 ' + fmtExact(gemMineRewardAtTier(res.nextTier)) + ' 보석으로 늘어납니다.')
       : ('Tier ' + res.nextTier + ' 해금! 다음 보상이 ' + DUNGEON_TIER_REWARD + '배로 늘어납니다.')) + '</div>';
   } else if (res.killed && res.tierLocked){
     h += '<div class="m-note">Tier ' + (res.tier + 1) + '는 윤회 ' + DUNGEON_TIER_REBIRTH + '회 후 해금됩니다.</div>';
@@ -1263,9 +1263,9 @@ function queueChapterReward(rw){
 }
 function milestoneRewardLine(rw){
   if (!rw) return '';
-  var t = '🎁 최초 돌파 보상 · 보석 +' + fmt(rw.gems);
+  var t = '🎁 최초 돌파 보상 · 보석 +' + fmtExact(rw.gems);
   if (rw.gold) t += ' · 골드 +' + fmt(rw.gold);
-  if (rw.tickets) t += ' · 모집권 +' + rw.tickets;
+  if (rw.tickets) t += ' · 모집권 +' + fmtExact(rw.tickets);
   return t;
 }
 function showMilestoneModal(rw){
@@ -1278,7 +1278,7 @@ function showMilestoneModal(rw){
       + '<b>붉은 눈의 관측 의회</b>'
       + '<span>열세 개의 붉은 눈이 이번 윤회의 기록을 내려다본다.<br>되감기는 모래시계가 다시 뒤집히기 시작한다…</span></div>';
   }
-  h += '<div class="m-big">보석 +' + fmt(rw.gems) + '<small>골드 +' + fmt(rw.gold) + (rw.tickets ? (' · 모집권 +' + rw.tickets) : '') + '</small></div>'
+  h += '<div class="m-big">보석 +' + fmtExact(rw.gems) + '<small>골드 +' + fmt(rw.gold) + (rw.tickets ? (' · 모집권 +' + fmtExact(rw.tickets)) : '') + '</small></div>'
     + '<div class="m-note">최초 돌파 보상은 스테이지당 1회 지급됩니다.</div>'
     + '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">확인</button></div>';
   openModal(h);
@@ -1322,9 +1322,9 @@ function showOfflineModal(rew){
    7일차에는 전설~신화 영웅 1명이 확정 지급된다. (화면 문구에는 확률 퍼센트를 표기하지 않는다) */
 function attendanceRewardText(ar){
   var parts = [];
-  if (ar.gems > 0) parts.push('보석 +' + fmt(ar.gems));
+  if (ar.gems > 0) parts.push('보석 +' + fmtExact(ar.gems));
   if (ar.gold > 0) parts.push('골드 +' + fmt(ar.gold));
-  if (ar.tickets > 0) parts.push('고급 모집권 +' + ar.tickets + '장');
+  if (ar.tickets > 0) parts.push('고급 모집권 +' + fmtExact(ar.tickets) + '장');
   if (ar.legend){
     parts.push('[' + ar.legend.gradeName + '] ' + ar.legend.name + (ar.legend.isNew ? ' 획득!' : ' 확정'));
     parts.push('전설~신화 영웅 확정');
@@ -1334,9 +1334,9 @@ function attendanceRewardText(ar){
 function attendanceRewardCell(dayIdx){
   var rw = attendanceRewardFor(dayIdx);
   var parts = [];
-  if (rw.gems > 0) parts.push('보석 +' + fmt(rw.gems));
+  if (rw.gems > 0) parts.push('보석 +' + fmtExact(rw.gems));
   if (rw.gold > 0) parts.push('골드 +' + fmt(rw.gold));
-  if (rw.tickets > 0) parts.push('모집권 ×' + rw.tickets);
+  if (rw.tickets > 0) parts.push('모집권 ×' + fmtExact(rw.tickets));
   var icon = rw.legend ? '👑' : ((rw.tickets > 0 && !rw.gems) ? '🎫' : '💎');
   var txt = parts.join(' + ');
   if (rw.legend) txt += ' + 전설~신화 영웅 확정';
@@ -1950,14 +1950,16 @@ function setPcScalePref(v){
   return s;
 }
 
-/* ---- 🍎 iOS 홈 화면 앱(standalone PWA) 뷰포트 높이 보정 ----
-   2026-12-22 실기기(IMG_7935 · IMG_7937) 핫픽스:
-   · iOS standalone WebView는 보이는 뷰포트(window.innerHeight)가 실제 화면 높이(screen.height)보다 짧게 잡히고,
-     그 아래 홈인디케이터 띠는 웹뷰 바깥(root 캔버스 배경색)으로 칠해진다.
-   · 이전 패치처럼 --vv-full = max(innerHeight, screen.height) 로 컨테이너를 화면 끝까지 늘리면
-     타이틀 [세계관·도움말]/[설정] 버튼과 뽑기 [확인] 버튼이 보이지 않는 영역으로 밀려 반쯤 잘린다.
-   → 컨테이너(--vv-full)는 항상 보이는 뷰포트(window.innerHeight)에 정확히 맞추고,
-     뷰포트 아래 띠는 root 캔버스 배경색(html.title-open = #04050a · html.gacha-lock = #07080e)으로만 이어 끊김 없이 보이게 한다. */
+/* ---- 🍎 iOS 홈 화면 앱(standalone PWA) 뷰포트 높이 보정 (v1.8) ----
+   실기기 진단(IMG_7947 · iPhone 16 Pro Max):
+     innerH 894 · clientH 894 · screenH 956 · safe-t 62px · safe-b 34px · standalone 1 · --vv-full 894px · titleH 894
+   → iOS Safari PWA 버그: window.innerHeight 가 실제 물리 화면(screen.height)보다 상단 safe-t(62px)만큼
+     짧게 반환된다 (894 + 62 = 956). 그 아래 62px 띠에는 root 캔버스 배경만 칠해지고 타이틀·뽑기·#app 이 잘려 보였다.
+   → 버그가 감지되면(innerH + safe-t ≈ screen.height 또는 innerH + safe-t + safe-b ≈ screen.height):
+       · --vv-full = screen.height px 로 확장 + html.vv-full-fix 클래스
+       · 배경·테두리 장식 프레임은 0 ~ screen.height(풀블리드)로 깔고,
+       · 버튼·HUD·콘텐츠는 padding-top: safe-t / padding-bottom: max(16px, safe-b) 세이프존 안쪽에 배치(CSS).
+   → 버그가 아니면(--vv-full = innerHeight) 보이는 뷰포트에 정확히 맞춘다(이전 동작 유지). */
 function isIosStandalone(){
   try {
     if (typeof navigator !== 'undefined' && navigator.standalone === true) return true;
@@ -1965,12 +1967,36 @@ function isIosStandalone(){
   } catch (e) {}
   return false;
 }
+function readSafeInsetPx(varName){
+  try {
+    var v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(varName));
+    return (isFinite(v) && v > 0) ? v : 0;
+  } catch (e) { return 0; }
+}
+function iosViewportBugHeight(){
+  if (typeof window === 'undefined') return 0;
+  if (!isIosStandalone()) return 0;
+  var ih = window.innerHeight || 0;
+  var sh = (window.screen && window.screen.height) || 0;
+  if (!(ih > 0 && sh > 0)) return 0;
+  if (sh - ih < 4) return 0;                 /* innerHeight 가 화면과 같거나 더 크면 보정할 버그가 없다 */
+  var st = readSafeInsetPx('--safe-t');
+  var sb = readSafeInsetPx('--safe-b');
+  if (Math.abs((ih + st) - sh) <= 4 || Math.abs((ih + st + sb) - sh) <= 4) return Math.round(sh);
+  return 0;
+}
 function iosFullHeightFix(){
   if (typeof document === 'undefined' || !document.documentElement) return 0;
   var root = document.documentElement;
+  try { var cl = root.classList; if (cl) { if (cl.toggle) cl.toggle('vv-full-fix', false); else if (cl.remove) cl.remove('vv-full-fix'); } } catch (e) {}
   if (!isIosStandalone()){ try { root.style.removeProperty('--vv-full'); } catch (e) {} return 0; }
+  var bugH = iosViewportBugHeight();
+  if (bugH > 0){
+    try { root.style.setProperty('--vv-full', bugH + 'px'); } catch (e) {}
+    try { var cl2 = root.classList; if (cl2 && cl2.add) cl2.add('vv-full-fix'); } catch (e) {}
+    return bugH;
+  }
   var ih = (typeof window !== 'undefined' && window.innerHeight) || root.clientHeight || 0;
-  /* screen.height 는 절대 쓰지 않는다 — 보이는 뷰포트(innerHeight)보다 크면 UI 가 화면 밖으로 밀려 잘린다 */
   if (ih > 0){ try { root.style.setProperty('--vv-full', Math.round(ih) + 'px'); } catch (e) {} }
   return ih;
 }
@@ -2461,6 +2487,8 @@ function newsPatchPaneHtml(){
 }
 function patchNotesHtml(){
   var h = '<div class="news-modal">';
+  /* v1.8 — 상단 우측 ✕ 닫기 버튼 (하단 [확인] 버튼도 유지) */
+  h += '<button class="news-close" type="button" data-act="closeModal" aria-label="공지 · 패치노트 닫기" title="닫기">✕</button>';
   h += '<h2>📜 공지 · 패치노트</h2>';
   h += '<div class="m-sub">크림슨 아레나: 무한 윤회 — 운영 공지와 버전별 패치 내역을 탭으로 나눠 확인합니다.</div>';
   h += newsTabsHtml();

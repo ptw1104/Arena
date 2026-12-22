@@ -1073,7 +1073,7 @@ function _pullGem10Draw(){
 function pullMixed10(){
   var plan = ticketGem10Plan();
   if (plan.tickets <= 0) return {ok:false, msg:'모집권이 없습니다'};
-  if (!plan.can) return {ok:false, msg:'보석이 부족합니다 (모집권 ' + plan.tickets + '장 사용 시 부족분 ' + fmt(plan.gems) + ' 보석 필요 · 보유 ' + fmt(S.gems) + ')'};
+  if (!plan.can) return {ok:false, msg:'보석이 부족합니다 (모집권 ' + plan.tickets + '장 사용 시 부족분 ' + fmtExact(plan.gems) + ' 보석 필요 · 보유 ' + fmtExact(S.gems) + ')'};
   S.tickets -= plan.tickets;
   S.gems -= plan.gems;
   var results = _pullGem10Draw();
@@ -1086,9 +1086,9 @@ function pullWithTicket(count){
   count = (count === 10) ? 10 : 1;
   if (count === 10 && S.tickets < 10){
     if (S.tickets >= 1) return pullMixed10();
-    return {ok:false, msg:'모집권이 부족합니다 (필요 10장 · 보유 ' + S.tickets + '장)'};
+    return {ok:false, msg:'모집권이 부족합니다 (필요 10장 · 보유 ' + fmtExact(S.tickets) + '장)'};
   }
-  if (S.tickets < count) return {ok:false, msg:'모집권이 부족합니다 (필요 ' + count + '장 · 보유 ' + S.tickets + '장)'};
+  if (S.tickets < count) return {ok:false, msg:'모집권이 부족합니다 (필요 ' + count + '장 · 보유 ' + fmtExact(S.tickets) + '장)'};
   S.tickets -= count;
   var results;
   if (count === 10){
@@ -1116,7 +1116,7 @@ function highPull10Plan(){
   var t = Math.max(0, Math.min(10, Math.floor((S && S.tickets) || 0)));
   var gemsHave = Math.max(0, Math.floor((S && S.gems) || 0));
   if (t >= 10) return { mode:'ticket', tickets:t, gems:0, can:true, txt:'모집권 10장' };
-  if (t >= 1){ var g = (10 - t) * TICKET_GEM_10_UNIT; return { mode:'mixed', tickets:t, gems:g, can:(gemsHave >= g), shorts:Math.max(0, g - gemsHave), txt:'모집권 ' + t + '장 + ' + g + '보석' }; }
+  if (t >= 1){ var g = (10 - t) * TICKET_GEM_10_UNIT; return { mode:'mixed', tickets:t, gems:g, can:(gemsHave >= g), shorts:Math.max(0, g - gemsHave), txt:'모집권 ' + t + '장 + ' + fmtExact(g) + '보석' }; }
   return { mode:'gem', tickets:0, gems:270, can:(gemsHave >= 270), shorts:Math.max(0, 270 - gemsHave), txt:'270 보석' };
 }
 
@@ -1146,7 +1146,7 @@ function pullHeroes(kind, count){
   var cost = isGem ? GEM_PULL_COST * count : (count === 10 ? pullCostGold10() : pullCostGold());
   if (isGem && count === 10) cost = 270;
   if (isGem){
-    if (S.gems < cost) return {ok:false, msg:'보석이 부족합니다 (필요 ' + fmt(cost) + ')'};
+    if (S.gems < cost) return {ok:false, msg:'보석이 부족합니다 (필요 ' + fmtExact(cost) + ')'};
   } else {
     if (S.gold < cost) return {ok:false, msg:'골드가 부족합니다 (필요 ' + fmt(cost) + ')'};
   }
@@ -1582,8 +1582,7 @@ function gemMineRewardGems(){
 function dungeonTier(kind){ return (S.dgTier && S.dgTier[kind]) || 1; }
 function dungeonTierRewardMul(tier){ return Math.pow(DUNGEON_TIER_REWARD, Math.max(0, tier - 1)); }        /* 황금 유적(골드) 보상 배율 — 불변 */
 function gemMineTierMul(tier){ return 1 + GEM_MINE_TIER_GROW * Math.max(0, tier - 1); }                       /* 보석 광산(보석) 보상 배율 (선형) */
-function dungeonTierHpMul(tier){ return Math.pow(DUNGEON_TIER_HP, Math.max(0, tier - 1)); }                  /* 황금 유적 Tier HP 배율 — 불변 */
-function gemMineTierHpMul(tier){ return Math.pow(GEM_MINE_TIER_HP, Math.max(0, tier - 1)); }                 /* 보석 광산 전용 Tier HP 배율 */
+function dungeonTierHpMul(tier){ return Math.pow(DUNGEON_TIER_HP, Math.max(0, tier - 1)); }                  /* 던전 Tier HP 배율 — 황금 유적·보석 광산 공통 (v1.8) */
 function dungeonTierLocked(tier){ return tier >= 2 && (S.rebirths || 0) < DUNGEON_TIER_REBIRTH; }
 function dungeonRewardPreview(kind){
   var tier = dungeonTier(kind), rmul = dungeonTierRewardMul(tier);
@@ -1592,7 +1591,7 @@ function dungeonRewardPreview(kind){
 }
 /* 원정 카드의 다음 Tier 안내 문구 — 보석 광산은 금액·증가율, 황금 유적은 기존 1.38배 표기 */
 function gemMineNextTierText(tier){
-  return 'Tier ' + tier + ' 해금 · 보상 ' + fmt(gemMineRewardAtTier(tier)) + ' 보석 (+' +
+  return 'Tier ' + tier + ' 해금 · 보상 ' + fmtExact(gemMineRewardAtTier(tier)) + ' 보석 (+' +
     Math.round((gemMineTierMul(tier) / gemMineTierMul(Math.max(1, tier - 1)) - 1) * 100) + '%)';
 }
 
@@ -1676,7 +1675,7 @@ function startDungeon(kind){
   }
   var tier = dungeonTier(kind);
   var rmul = kind === 'gem' ? gemMineTierMul(tier) : dungeonTierRewardMul(tier),
-      hmul = kind === 'gem' ? gemMineTierHpMul(tier) : dungeonTierHpMul(tier);
+      hmul = dungeonTierHpMul(tier);                       /* v1.8 — 보석 광산도 황금 유적과 동일한 Tier HP 배율 1.20 (gem 분기 제거) */
   var full = kind === 'gold'
     ? {gold: Math.ceil(dungeonGold() * rmul), gems: 0}
     : {gold: 0, gems: gemMineRewardGems()};

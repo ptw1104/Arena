@@ -2212,7 +2212,7 @@ h1,h2,h3,p{margin:0}
 }
 .gacha-screen{
   position:relative; display:flex; flex-direction:column; min-height:100vh; min-height:100dvh; overflow:hidden;
-  background:#07080e; color:var(--gf-ink); font-family:var(--gf-sans); padding-bottom:env(safe-area-inset-bottom,0px);
+  background:#07080e; color:var(--gf-ink); font-family:var(--gf-sans); padding-bottom:var(--safe-b, 0px);
 }
 .gacha-screen > *{flex:0 0 auto}
 .gacha-bg{
@@ -2425,7 +2425,7 @@ h1,h2,h3,p{margin:0}
 .gacha-screen.opened .odds{display:none}
 .g-foot{
   position:sticky; bottom:0; z-index:9; display:flex; flex-direction:column; gap:8px; margin-top:auto;
-  padding:10px 16px calc(12px + env(safe-area-inset-bottom,0px));
+  padding:10px 16px calc(12px + var(--safe-b, 0px));
   background:linear-gradient(180deg,rgba(7,8,14,0) 0%,rgba(7,8,14,.9) 22%,#07080e 100%);
 }
 .frow{display:flex; gap:8px}
@@ -2690,6 +2690,11 @@ h1,h2,h3,p{margin:0}
 
 /* 📜 공지 · 업데이트 노트 모달 */
 .news-modal, .privacy-modal{text-align:left}
+/* v1.8 — [공지 | 패치노트] 모달 상단 우측 ✕ 닫기 버튼 (하단 [확인] 과 병행) */
+.news-modal{position:relative}
+.news-modal .news-close{position:absolute; top:-2px; right:-4px; width:36px; height:36px; min-width:36px; min-height:36px; padding:0; border-radius:50%; display:grid; place-items:center; border:1px solid #8c6d33; background:linear-gradient(180deg,#22263a,#10131e); color:#ffe08e; font-size:14px; font-weight:800; line-height:1; z-index:3; box-shadow:inset 0 1px 0 rgba(255,235,180,.2), 0 0 0 1px #05060a}
+.news-modal .news-close:active{transform:scale(.94); background:#2a3148}
+.news-modal h2, .news-modal > .m-sub{padding-right:44px}
 .news-modal .news-tabs{ margin: 6px 0 10px; }
 .news-sec-title{font-family:var(--gf-krserif,'Pretendard',sans-serif); font-weight:900; font-size:12.5px; color:#ffe08e; margin-top:12px; padding-left:9px; position:relative}
 .news-sec-title::before{content:""; position:absolute; left:0; top:50%; width:4px; height:12px; margin-top:-6px; background:linear-gradient(180deg,#ffd76a,#b01a2e); box-shadow:0 0 0 1px #2a060c}
@@ -2828,7 +2833,7 @@ html.gacha-lock, html.gacha-lock body{ background-color:#07080e; }
 .gcard{--gcw:clamp(62px, 18.2vw, 86px)}
 .cgrid.single .gcard{--gcw:clamp(112px, 34vw, 150px)}
 .pity{margin-top:6px}
-.g-foot{gap:6px; padding:8px 16px calc(10px + env(safe-area-inset-bottom, 0px))}
+.g-foot{gap:6px; padding:8px 16px calc(10px + var(--safe-b, 0px))}
 .fbtn.big, .fbtn.tc{height:48px; min-height:48px}
 .fbtn.tg{height:46px; min-height:46px}
 .fbtn.tv.big{height:50px; min-height:50px}
@@ -3016,7 +3021,7 @@ textarea, input, .save-code-box { -webkit-user-select: text; user-select: text; 
 .pity{ padding:3px 9px 4px; margin-top:4px; }
 .pity-top{ margin-bottom:3px; }
 .pity-bar{ height:7px; }
-.g-foot{ padding:4px 16px calc(8px + env(safe-area-inset-bottom, 0px)); gap:5px; }
+.g-foot{ padding:4px 16px calc(8px + var(--safe-b, 0px)); gap:5px; }
 .pull-notice{ height:22px; padding:3px 8px; font-size:10.5px; }
 .fbtn.big, .fbtn.tc{ height:44px; min-height:44px; }
 .fbtn.tg{ height:44px; min-height:44px; }
@@ -3175,11 +3180,11 @@ textarea, input, .save-code-box { -webkit-user-select: text; user-select: text; 
      2026-12-22 — 배경·테두리 프레임은 화면 맨 끝(위~아래)까지 덮고, 프레임·내부는 상·하 safe-area 안쪽에 대칭 배치.
      iOS 홈 화면 앱(standalone)은 --vv-full 로 하단 홈인디케이터 띠까지 덮는다. */
   .modal-bg.gacha-open{ height: var(--vv-full, 100dvh); }
-  .gacha-screen{ padding-top: env(safe-area-inset-top, 0px); padding-bottom: 0; }
+  .gacha-screen{ padding-top: var(--safe-t, 0px); padding-bottom: 0; }
   /* 가챠 내부가 화면 높이를 채워 푸터가 맨 아래(홈인디케이터 위)에 자연스럽게 붙게 */
   .gacha-screen .gacha-inner{ flex:1 1 auto; min-height:0; }
-  .gacha-screen .gacha-frame{ top: calc(6px + env(safe-area-inset-top, 0px)); bottom: calc(6px + env(safe-area-inset-bottom, 0px)); }
-  .gacha-screen .g-foot{ padding-bottom: max(16px, env(safe-area-inset-bottom, 0px)); }
+  .gacha-screen .gacha-frame{ top: calc(6px + var(--safe-t, 0px)); bottom: calc(6px + var(--safe-b, 0px)); }
+  .gacha-screen .g-foot{ padding-bottom: max(16px, var(--safe-b, 0px)); }
   .gacha-screen .g-top{ padding-top: 6px; }
 
   /* --- 3) 천장 게이지 고정 슬롯 (푸터 안) --- */
@@ -3246,34 +3251,70 @@ textarea, input, .save-code-box { -webkit-user-select: text; user-select: text; 
 .set-row.vol-row.off .vol-slider::-webkit-slider-runnable-track{ background:#2a2f3d; }
 
 /* ============================================================================
-   📱 iOS 홈 화면 앱(standalone) 하단 홈 인디케이터 영역 활용 (2026-12-22)
-   · 원인: --vv-full = window.innerHeight 는 iOS standalone 에서 물리 화면 높이보다
-     safe-area-top(≈59~62pt) 만큼 작게 보고돼, 타이틀/뽑기 박스가 화면 맨 아래에서
-     ~1인치 위에서 끝났다(그 아래는 html 단색 배경만 노출 — IMG_7943).
-   · 해결: 박스 높이를 --vv-full(px) 대신 position:fixed; inset:0(뷰포트 전체)로 두고,
-     하단 여백은 '홈 인디케이터 바 바로 위'까지만 남기는 컴팩트 값으로 줄인다.
-     --vv-full 값 자체(버튼·내용 좌표 계산 기준)는 바꾸지 않는다.
+   🖥 v1.8 전 기종 비율 최적화 — 가로 태블릿(1024×768)·저높이 PC(1366×768 등) 뽑기 수납
+   · PC 와이드(≥900px) 5열×2줄 그리드에서 뷰포트 높이가 850px 이하이면 카드 2줄 + 푸터가
+     모달 높이를 넘어 아래 카드가 잘렸다(아이패드 가로 1024×768: 내용 554 vs 모달 523).
+   · 높이 850px 이하에서만 카드 폭·리본을 살짝 압축해 한 화면에 100% 수납한다(FHD 이상 불변).
    ============================================================================ */
-:root{ --vv-compact-b: max(16px, calc(var(--safe-b) * 0.4 + 8px)); }
+@media (min-width: 900px) and (max-height: 850px){
+  .gacha-screen .g-ribbon{ height:34px; }
+  .gacha-screen .g-ribbon h1{ font-size:15px; }
+  .gacha-screen .g-ribbon.small{ height:32px; }
+  .gacha-screen .cgrid{ --cgw: clamp(70px, 6.5vw, 92px); gap:6px 12px; }
+  .gacha-screen .cgrid .gcard{ --gcw: var(--cgw); }
+  .gacha-screen .g-foot{ gap:3px; padding-top:4px; padding-bottom:6px; }
+  .gacha-screen .g-top{ padding-top:2px; }
+  .gacha-screen .g-sub{ margin-top:0; }
+}
 
-html.is-standalone .title-screen{
-  top:0; bottom:0; height:auto;             /* inset:0 — 뷰포트 전체를 배경·프레임으로 채운다 */
-}
-html.is-standalone .title-inner{
-  padding-bottom: var(--vv-compact-b);      /* 홈 인디케이터 바 위까지만 여백 (기존 max(18px, safe-b) 중복 여백 제거) */
+/* ============================================================================
+   📱 iOS 홈 화면 앱(standalone) 풀블리드 배경 + 세이프존 UI (v1.8 · 2026-12-22)
+   · 실기기 진단(IMG_7947): innerH 894 · clientH 894 · screenH 956 · safe-t 62px · safe-b 34px · standalone 1
+     → iOS Safari PWA 버그: window.innerHeight 가 실제 물리 화면(screen.height)보다 상단 safe-t 만큼
+       짧게 보고돼(894 + 62 = 956), 타이틀·뽑기·#app 아래로 62px 띠가 남았다.
+   · JS(iosFullHeightFix)가 innerH + safe-t ≈ screen.height (또는 + safe-b) 를 감지하면
+     --vv-full = screen.height px 로 확장하고 html.vv-full-fix 클래스를 붙인다.
+   · 배경·테두리 장식 프레임 = 0 ~ --vv-full (풀블리드)
+     버튼·HUD·콘텐츠 = padding-top: var(--safe-t) / padding-bottom: max(16px, var(--safe-b)) 세이프존 안쪽
+   ============================================================================ */
+@media (max-width: 899.98px){
+  html.is-standalone .title-screen, html.vv-full-fix .title-screen{
+    top:0; bottom:auto; height:var(--vv-full, 100dvh);       /* 타이틀 배경·프레임 0 ~ 화면 끝 */
+  }
+  html.is-standalone .title-inner, html.vv-full-fix .title-inner{
+    padding-bottom: max(16px, var(--safe-b, 0px));           /* 버튼은 홈 인디케이터 세이프존 위에 */
+  }
+
+  html.is-standalone .modal-bg, html.vv-full-fix .modal-bg{
+    height:var(--vv-full, 100dvh);                           /* 설정·출석 등 모달 배경도 화면 끝까지 */
+  }
+  html.is-standalone .modal, html.vv-full-fix .modal{
+    max-height: calc(var(--vv-full, 100dvh) - 24px - var(--safe-t, 0px) - var(--safe-b, 0px));
+  }
+  html.is-standalone .intro-overlay, html.vv-full-fix .intro-overlay{
+    height:var(--vv-full, 100dvh);
+  }
+
+  html.is-standalone .gacha-screen, html.vv-full-fix .gacha-screen{
+    height:var(--vv-full, 100dvh); padding-top:var(--safe-t, 0px); padding-bottom:0;
+  }
+  html.is-standalone .gacha-screen .gacha-frame, html.vv-full-fix .gacha-screen .gacha-frame{
+    top:6px; bottom:6px;                                      /* 꽉 찬 풀블리드 금테 프레임 */
+  }
+  html.is-standalone .gacha-screen .g-foot, html.vv-full-fix .gacha-screen .g-foot{
+    padding-bottom: max(16px, var(--safe-b, 0px));           /* 확인 버튼은 세이프존 위에 */
+  }
+
+  html.is-standalone .ad-bottom-banner, html.vv-full-fix .ad-bottom-banner{
+    bottom:auto; top: calc(var(--vv-full, 100dvh) - 56px - var(--safe-b, 0px));
+  }
 }
 
-html.is-standalone .modal-bg.gacha-open{
-  top:0; bottom:0; height:auto;             /* --vv-full 고정 높이 → inset:0 */
-}
-html.is-standalone .gacha-screen{
-  padding-bottom: 0;                        /* safe-area 여백은 푸터 한 곳에서만 준다(중복 제거) */
-}
-html.is-standalone .gacha-screen .gacha-frame{
-  bottom: 6px;                              /* 프레임은 화면 맨 끝(홈바 뒤)까지 이어지게 */
-}
-html.is-standalone .gacha-screen .g-foot{
-  padding-bottom: var(--vv-compact-b);      /* 확인 버튼은 홈 인디케이터 바 바로 위에 */
+/* 버그 감지(html.vv-full-fix) 시 메인 #app · 루트도 물리 화면 높이(--vv-full)로 풀블리드 */
+@media (max-width: 899.98px){
+  html.vv-full-fix, html.vv-full-fix body{ height:var(--vv-full); }
+  html.vv-full-fix #app{ height:var(--vv-full); }
+  html.vv-full-fix.has-ad-banner #app{ height:calc(var(--vv-full) - 62px - var(--safe-b, 0px)); }
 }
 
 
@@ -3294,7 +3335,7 @@ html.is-standalone .gacha-screen .g-foot{
 
 /* ---- 하단 고정 슬림 배너 320×50 ---- */
 .ad-bottom-banner{
-  position:fixed; left:50%; bottom:calc(6px + env(safe-area-inset-bottom, 0px)); transform:translateX(-50%);
+  position:fixed; left:50%; bottom:calc(6px + var(--safe-b, 0px)); transform:translateX(-50%);
   width:320px; height:50px; z-index:80; overflow:hidden; border-radius:5px;
   border:1px solid #6b5320; background:linear-gradient(180deg,#1b1720,#0b0d14);
   box-shadow:0 6px 20px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,224,150,.18);
@@ -3330,7 +3371,7 @@ html.has-ad-banner .toast{bottom:calc(72px + var(--safe-b))}
 @media (min-width:860px){
   html[data-wide].has-ad-banner #panel{padding-bottom:84px}
   html[data-wide].has-ad-banner .toast{bottom:96px}
-  html[data-wide] .ad-bottom-banner{bottom:calc(10px + env(safe-area-inset-bottom, 0px))}
+  html[data-wide] .ad-bottom-banner{bottom:calc(10px + var(--safe-b, 0px))}
 }
 
 /* ---- 보상형 광고 버튼 공통 (다크 판타지 톤) ---- */
@@ -3419,7 +3460,7 @@ html.has-ad-banner .toast{bottom:calc(72px + var(--safe-b))}
   html[data-wide].has-ad-banner #panel{padding-bottom:24px}
   html[data-wide].has-ad-banner .toast{bottom:96px}}
 /* iOS 홈 화면 앱(standalone) — 보상형 광고 대기 모달도 상단 안전 영역 아래 */
-.ca-ad-overlay{padding:calc(20px + env(safe-area-inset-top, 0px)) 20px calc(20px + env(safe-area-inset-bottom, 0px));}
+.ca-ad-overlay{padding:calc(20px + var(--safe-t, 0px)) 20px calc(20px + var(--safe-b, 0px));}
 
 
 /* ==== pwa.css (웹 전용: 앱처럼 홈 화면에 추가 버튼 · 수동 설치 안내) ==== */

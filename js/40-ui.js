@@ -1018,9 +1018,9 @@ function updateHud(){
   var finalStage = !B.dungeon && isFinalBossStage(S.stage);
   setHidden('#stageBossTag', !isBossStage(S.stage) || finalStage);
   setText('#goldVal', fmt(S.gold));
-  setText('#gemVal', fmt(S.gems));
-  setText('#soulVal', fmt(soulTotal()));
-  setText('#ticketVal', fmt(S.tickets));
+  setText('#gemVal', fmtExact(S.gems));
+  setText('#soulVal', fmtExact(soulTotal()));
+  setText('#ticketVal', fmtExact(S.tickets));
   /* 상단 HUD 구역 헤더 — 제N 구역 · 지역명 (던전 전투 중에는 원정 표기) */
   if (B.dungeon){
     var zdg = DUNGEONS[B.dungeon.kind];

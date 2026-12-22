@@ -17,7 +17,10 @@ function nodeAct(node){
 function actHasOwnSfx(act){
   return act === 'levelUp' || act === 'relic' || act === 'ultUp' || act === 'talent' || act === 'starUp'
       || act === 'deploy' || act === 'cast' || act === 'claimAttendance' || act === 'sfxToggle'
-      || act === 'saveSlot' || act === 'deleteSlotGo' || act === 'importSaveGo';
+      || act === 'saveSlot' || act === 'deleteSlotGo' || act === 'importSaveGo'
+      /* v1.0.15e — 탭·서브탭 전환은 전용 tabClick 효과음을 따로 낸다(기본 click 과 이중 재생 금지) */
+      || act === 'tab' || act === 'partySubTab' || act === 'upgradeSubTab' || act === 'campSubTab'
+      || act === 'settingsTab' || act === 'newsTab';
 }
 
 function onDocClick(e){
@@ -101,14 +104,18 @@ function handleAct(act, node){
   var kind = node.getAttribute('data-kind') || '';
   switch (act){
     case 'tab':
+      /* v1.0.15e — 하단 메인 탭 전환 클릭음(tabClick · Pixabay Inventory Open 원본 · 스로틀 0.08초) */
+      if (typeof sfxPlay === 'function') sfxPlay('tabClick');
       switchTab(node.getAttribute('data-tab') || id);
       break;
 
     case 'partySubTab':
+      if (typeof sfxPlay === 'function') sfxPlay('tabClick');
       setPartySubTab(node.getAttribute('data-sub') || '');
       break;
 
     case 'upgradeSubTab':
+      if (typeof sfxPlay === 'function') sfxPlay('tabClick');
       setUpgradeSubTab(node.getAttribute('data-sub') || '');
       break;
 
@@ -133,6 +140,7 @@ function handleAct(act, node){
       break;
 
     case 'campSubTab':
+      if (typeof sfxPlay === 'function') sfxPlay('tabClick');
       setCampSubTab(node.getAttribute('data-sub') || '');
       break;
 
@@ -258,10 +266,12 @@ function handleAct(act, node){
       break;
 
     case 'settingsTab':
+      if (typeof sfxPlay === 'function') sfxPlay('tabClick');
       setSettingsTab(node.getAttribute('data-sub') || '');
       break;
 
     case 'newsTab':
+      if (typeof sfxPlay === 'function') sfxPlay('tabClick');
       setNewsTab(node.getAttribute('data-sub') || '');
       break;
 
@@ -449,7 +459,7 @@ function handleAct(act, node){
       var fr = doFreePull();
       if (!fr.ok){ toast(fr.msg); break; }
       /* v1.0.15b — 무료 모집은 결과 모달(gacha-screen) 없이 즉시 지급 + 1줄 토스트.
-         토스트 안 등급·영웅명은 해당 등급 색, 효과음은 등급별(신화 mythic · 전설 legend · 영웅 upgrade · 일반/희귀 select). */
+         토스트 안 등급·영웅명은 해당 등급 색, 효과음은 등급별(신화 gachaBig · 전설 legend · 영웅 upgrade · 일반/희귀 select). */
       var fr0 = (fr.results && fr.results[0]) || null;
       var frHero = fr0 ? HERO_BY_ID[fr0.id] : null;
       var frGrade = frHero ? frHero.grade : 0;
@@ -460,7 +470,8 @@ function handleAct(act, node){
       if (typeof toastHtml === 'function') toastHtml(frHtml); else toast('🎁 무료 모집! [' + GRADE_NAME[frGrade] + '] ' + (frHero ? frHero.name : '') + ' ' + frStat);
       if (typeof markPanelDirty === 'function') markPanelDirty();
       if (typeof updateHud === 'function') updateHud();
-      var frSfx = frGrade >= 4 ? 'mythic' : (frGrade === 3 ? 'legend' : (frGrade === 2 ? 'upgrade' : 'select'));
+      /* v1.0.15e — 신화 등급은 제거된 mythic 대신 gachaBig(오케스트라 승전 풀버전)으로 — 창 없이 즉시 지급되는 무료 모집에서도 신화 소리가 난다 */
+      var frSfx = frGrade >= 4 ? 'gachaBig' : (frGrade === 3 ? 'legend' : (frGrade === 2 ? 'upgrade' : 'select'));
       if (typeof sfxPlay === 'function') sfxPlay(frSfx);
       break;
     }
@@ -801,7 +812,8 @@ function handleAct(act, node){
    · 뒷면 스포일러 없음: 뽑힌 등급과 무관하게 모든 카드가 같은 assets/card_back.png 뒷면(.gcard.back)으로 시작.
      (등급 예고 테두리 빛 없음 — 10장 모두 같은 뒷면)
    · 뒤집히는 순간: 전설(.flip-legend) 금빛 아우라 · 신화(.flip-mythic) 크림슨 심연 아우라
-     + 왕관 크레스트(.oc-crest) + sfxPlay('mythic') + 「신화 강림」 배너(#pullMythicBanner) 폭발.
+     + 왕관 크레스트(.oc-crest) + 「신화 강림」 배너(#pullMythicBanner) 폭발.
+     (v1.0.15e — 신화 카드 뒤집기 전용 mythic 효과음은 제거: 창을 열 때 울리는 gachaBig 오케스트라 풀버전 한 방만 깔끔하게 남긴다)
    · ⚡ 자동 연속 뽑기: 지금 뽑기 방식(보석/골드/모집권/무료)으로 다음 뽑기를 계속 회전하다가
      ① 전설 이상(전설·신화) 획득 ② 재화/티켓 부족 ③ ⏸ 중지 또는 닫기 시 안전하게 정지 + 타이머 전부 정리.
      버튼을 누르면 기존 화면(이전 회차)의 전설/신화 결과와 무관하게 즉시 다음 회차를 실행하고,
@@ -977,7 +989,7 @@ function flipPullCard(i){
   }
   if (c.grade === 4){
     if (node && node.classList) node.classList.add('mythic-impact');
-    if (typeof sfxPlay === 'function') sfxPlay('mythic');
+    /* v1.0.15e — 신화 카드 뒤집기 사운드(mythic) 제거: 창 열림 gachaBig 오케스트라 풀버전 한 방만 (중첩 방지) */
     showMythicBanner(c);
   }
   var all = true;
@@ -1164,7 +1176,7 @@ function showPullResult(res, keepAuto){
     + '<button class="fbtn tv big" type="button" data-act="closeModal" id="pullConfirmBtn">확인</button>'
     + '</footer>'
     + '</div></div>';
-  if (typeof sfxPlay === 'function') sfxPlay(best >= 4 ? 'gachaBig' : (best === 3 ? 'legend' : (best === 2 ? 'gachaGood' : 'gacha')));   /* v1.0.15b — 전설이 최고 등급이면 legend 팡파레 (신화는 기존 유지) */
+  if (typeof sfxPlay === 'function') sfxPlay(best >= 4 ? 'gachaBig' : (best === 3 ? 'legend' : (best === 2 ? 'gachaGood' : 'gacha')));   /* v1.0.15b — 전설이 최고 등급이면 legend 팡파르 · v1.0.15e — 4단 사운드(일반/희귀 카드 셔플 · 영웅 하프 · 전설 트럼펫 · 신화 오케스트라 풀버전) */
   openModal(h, 'pull');
   startPullFlip(results);
   syncPullAutoUi();

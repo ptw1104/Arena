@@ -1,10 +1,11 @@
 /* ===== 45-sfx : 효과음(SFX) — v11 고음질 스테레오 CC0 오디오 스프라이트 ===== */
 /* S.sfx (cg:flags.sfx, 기본 ON) 로 켜고 끈다.
-   assets/sfx_sprite.mp3 한 파일에 25종 효과음을 0.15초 무음 간격으로 담았다 (v1.0.15d).
-   · 44.1kHz 스테레오 192kbps MP3 (약 29.54초 · 약 694KB) · 전체 -16.7 LUFS · True Peak -2.1 dBFS.
-   · 과도한 리미터(-10.5 LUFS 강제 압축) 제거 — 슬롯별 자연 다이나믹(-16.3 ~ -19.0 LUFS, 최상단 피크만
-     룩어헤드 억제, 초단발 click 은 압축 없이 피크 기준) / 모든 원음 CC0 1.0 · v1.0.15d legend·allyDown 은 Pixabay 원본 단일 음원.
-   · 기존 18종 키 + v11 신규 5종(hitSword·hitArrow·hitHammer·hitMagic·ultShield) + v1.0.15b legend + v1.0.15d allyDown — 출처: work/_sfx_cc0/SOURCES.txt.
+   assets/sfx_sprite.mp3 한 파일에 26종 효과음을 0.15초 무음 간격으로 담았다 (v1.0.15e).
+   · 44.1kHz 스테레오 192kbps MP3 (약 45.26초 · 약 1,062KB) · 전체 -16.6 LUFS · True Peak -2.1 dBFS.
+   · 과도한 리미터(-10.5 LUFS 강제 압축) 제거 — 슬롯별 자연 다이나믹(-20.5 ~ -15.5 LUFS, 최상단 피크만
+     룩어헤드 억제, 초단발 click 은 압축 없이 피크 기준) / 모든 원음 CC0 1.0 · v1.0.15d~e Pixabay 원본 단일 음원.
+   · 기존 18종 키 + v11 신규 5종(hitSword·hitArrow·hitHammer·hitMagic·ultShield) + v1.0.15b legend + v1.0.15d allyDown
+     + v1.0.15e tabClick(탭 전환)·defeat(전멸) — mythic 슬롯은 제거(무음 · 호환 안전). 출처: work/_sfx_cc0/SOURCES.txt.
 
    · Web Audio AudioContext 가 있는 환경(PC·웹·안드로이드):
        fetch('assets/sfx_sprite.mp3') → decodeAudioData 1회 → AudioBufferSourceNode.start(0, start, dur)
@@ -35,7 +36,7 @@ var _sfxTotal = 0;
 var _sfxPlayedTotal = 0;
 var SFX_VOL = 0.525;           /* 100% 볼륨일 때 마스터 게인 — 기본 사용자 음량 60%(sfxVolNow) × 이 값 = 0.315
                                   (2026-12-22 60/60 기본 개편: 예전 75% × 0.42 = 0.315 와 같은 체감. 100%까지 올리면 예전보다 크게) */
-var SFX_SPRITE_URL = 'assets/sfx_sprite.mp3?v=1.0.15d';   /* v1.0.15d — legend: Pixabay Success Fanfare Trumpets 원본 단일 음원으로 교체 · allyDown(아군 쓰러짐) 신규 슬롯 · 슬롯 간격 0.15초(전 슬롯 타임스탬프 시프트 · 캐시 갱신) */
+var SFX_SPRITE_URL = 'assets/sfx_sprite.mp3?v=1.0.15e';   /* v1.0.15e — 뽑기 4단 사운드 개편(카드 셔플 · 하프 · 트럼펫 · 오케스트라 풀버전) · mythic 제거 · tabClick · defeat 신규 · upgrade/levelup 653304 · 캐시 갱신 */
 var SFX_SPRITE_DATA_URI = '';  /* build.py --inline-sfx 로 단일 HTML 공유용 폴백을 심을 때만 채워진다(정식 빌드는 상대경로 사용) */
 var SFX_HTML_POOL_SIZE = 6;
 /* v14 — iOS 연타 보호: 종류별 최소 50ms 쿨다운(기존 click 40ms → 50ms). 연타해도 같은 소리가
@@ -43,8 +44,9 @@ var SFX_HTML_POOL_SIZE = 6;
 var SFX_MIN_GAP_MS = 50;
 /* 🎚 뽑기·전설/신화 강림 믹스 보강(2026-12-21 태완님 — "뽑기 오픈·신화 강림 효과음이 전투 타격음 대비 시원하게"):
    스프라이트 메타(SFX_DEFS.gain)는 원본 그대로 두고, 재생 시 추가 게인 배율만 얹는다.
-   hit 0.80 → 실효 0.80 : gacha 0.82×1.28=1.05 · gachaGood 0.92×1.33=1.22 · gachaBig 0.95×1.42=1.35 · mythic 1.00×1.50=1.50 */
-var SFX_BOOST = { gacha: 1.28, gachaGood: 1.33, gachaBig: 1.42, mythic: 1.50, legend: 1.45 };   /* v1.0.15b — legend(전설 전용 황금 팡파레) 추가 */
+   hit 0.80 → 실효 0.80 : gacha 0.82×1.28=1.05 · gachaGood 0.92×1.33=1.22 · gachaBig 0.95×1.42=1.35 · legend 0.92×1.45=1.33
+   (v1.0.15e — mythic 슬롯 제거로 SFX_BOOST.mythic 도 제거. gachaGood 은 스프라이트 자체가 -20.5 LUFS 로 낮아졌다) */
+var SFX_BOOST = { gacha: 1.28, gachaGood: 1.33, gachaBig: 1.42, legend: 1.45 };   /* v1.0.15b — legend(전설 전용 황금 팡파레) 추가 · v1.0.15e mythic 제거 */
 function sfxGainOf(def, name){
   var g = (def && def.gain != null) ? def.gain : 1;
   if (name && SFX_BOOST[name]) g *= SFX_BOOST[name];
@@ -393,21 +395,23 @@ function _sfxHtmlPlay(def, name){
   } catch (e) { a.__sfxBusy = false; return false; }
 }
 
-/* ───────────────────────────── 효과음 정의 (v11 23종 → v1.0.15b 24종 → v1.0.15d 25종: legend 브라스 팡파르 교체 · allyDown 신설) ─────────────────────────────
-   기존 18종 키(click·select·hit·crit·skill·ult·ultHeal·gacha·gachaGood·gachaBig·relic·stageClear·bossClear·
-   upgrade·levelup·deny·enrage·mythic) 100% 호환 + v11 신규 5종(hitSword·hitArrow·hitHammer·hitMagic·ultShield)
-   + v1.0.15b legend(전설 등장 전용 팡파레) + v1.0.15d allyDown(아군 쓰러짐).
+/* ───────────────────────────── 효과음 정의 (v11 23종 → v1.0.15b 24종 → v1.0.15d 25종 → v1.0.15e 26종) ─────────────────────────────
+   v1.0.15e — 뽑기 등급별 사운드 전면 개편 + mythic 제거 + tabClick · defeat 신규 + upgrade/levelup 교체.
+   v1.0.15d — legend(전설 등장 전용 팡파레 · Pixabay 6185) · allyDown(아군 쓰러짐 · Pixabay 250069).
+   기존 18종 키 중 mythic 을 뺀 17종 + v11 신규 5종(hitSword·hitArrow·hitHammer·hitMagic·ultShield) + legend + allyDown + tabClick + defeat = 26종.
+     · mythic 은 v1.0.15e 에서 슬롯 자체를 제거했다(신화 카드 뒤집기 무음 — 창 열림 gachaBig 한 방만).
    값 = { start: 스프라이트 내 시작(초), dur: 길이(초), gain: 게인 밸런스 }.
-   · assets/sfx_sprite.mp3 = 44.1kHz 스테레오 192kbps / 전체 -16.70 LUFS / True Peak -2.10 dBFS (자연 다이나믹 · 슬롯 간격 0.15초).
-   · v1.0.15b — 업그레이드·레벨업 소리를 맑은 크리스탈 차임으로 통일(→ v1.0.15c에서 '찰랑!' 버튼음으로 교체).
-   · v1.0.15c — 태완님 피드백: "소리가 좀 짧아야 안되겠나 버튼 누르는 소리인데 / 너무 쨍한 느낌보다 그냥 버튼 누른다는 느낌으로"
-     → upgrade·levelup 을 0.22초 코인/보석 '찰랑!' 버튼음(item_gem_01 2겹 + item_coins_01 · centroid ~1.7kHz · gain 0.34)으로 교체.
-   · v1.0.15d — legend: 합성 팡파레 대신 Pixabay `Success Fanfare Trumpets`(6185, FunWithSound/Freesound) 원본 단일 음원 그대로
-     (합성·믹싱·레이어 추가 없음 · LUFS -16.6 정규화 · clip 0 · 앞뒤 무음 트림만 · 3.628초 · gain 0.92).
-   · v1.0.15d — allyDown 신규: Pixabay `Character Fall Impact`(250069, Universfield) 원본 단일 음원 그대로
-     (합성·믹싱·레이어 추가 없음 · LUFS -17.0 정규화 · clip 0 · 앞뒤 무음 트림만 · 0.668초 · gain 0.85 · 스로틀 0.25초).
-   · UI/버튼(click·select·upgrade·levelup·deny)은 gain 0.28~0.34 로 크게 낮췄고,
-     전투 타격·뽑기·돌파는 0.80~1.00 으로 유지한다. 타임스탬프는 sfx_sprite_meta_v1015d.json 실측 기준. */
+   · assets/sfx_sprite.mp3 = 44.1kHz 스테레오 192kbps / 약 45.26초 / 전체 -16.60 LUFS / True Peak -2.10 dBFS (슬롯 간격 0.15초).
+   · v1.0.15e — gacha (일반·희귀): Pixabay `Riffle Card Shuffle`(104313) 원본 단일 · 1.00~1.88초(0.88초) · fade in 0.015 / out 0.08 · -17.0 LUFS.
+   · v1.0.15e — gachaGood (영웅): Pixabay `Harp Glissando Descending Short`(103886) 원본 단일 · 앞뒤 무음 제거 후 2.16초 · fade out 0.25 · -20.5 LUFS(하프 볼륨 -4dB 하향).
+   · v1.0.15e — gachaBig (신화): Pixabay `Orchestral Win`(331233) 원본 단일 · 앞 무음만 제거한 풀버전(10.02초) · -15.5 LUFS.
+   · v1.0.15e — legend (전설): Pixabay `Success Fanfare Trumpets`(6185) 그대로 유지 · -16.0 LUFS · 3.628초 · gain 0.92.
+   · v1.0.15e — upgrade·levelup: Pixabay `Item Pickup Sound Effect`(653304, TommasoMotteran) 원본 단일 · 앞뒤 무음 트림(0.397초) · -18.5 LUFS · gain 0.34.
+   · v1.0.15e — tabClick 신규: Pixabay `Inventory Open ...`(640957, TommasoMotteran) 원본 단일 · 앞 공백·뒤 무음 제거(0.395초) · -18.5 LUFS · gain 0.30 · 스로틀 0.08초.
+   · v1.0.15e — defeat 신규: Pixabay `Colossal Bell Stinger - Dark Fantasy Rune Lock`(591739, TommasoMotteran) 원본 단일 · 긴 종 울림 풀버전(9.701초) · -16.0 LUFS · gain 0.95 · 스로틀 1.5초.
+   · v1.0.15d — allyDown 신규: Pixabay `Character Fall Impact`(250069, Universfield) 원본 단일 — 0.668초 · -17.0 LUFS · gain 0.85 · 스로틀 0.25초.
+   · UI/버튼(click·select·upgrade·levelup·deny·tabClick)은 gain 0.28~0.34 로 크게 낮췄고,
+     전투 타격·뽑기·돌파는 0.80~1.00 으로 유지한다. 타임스탬프는 sfx_sprite_meta_v1015e.json 실측 기준. */
 var SFX_DEFS = {
   /* UI — 나무를 톡 두드리는 클릭 (gain 0.28 · 인터페이스 신스 0) */
   click:     { start: 0.000, dur: 0.156, gain: 0.28 },
@@ -423,59 +427,64 @@ var SFX_DEFS = {
   ult:       { start: 2.959, dur: 1.604, gain: 0.95 },
   /* 궁극기 · 전체 치유 — 순수·맑은 성광 하프/천상 차임 + 영롱한 오라 패드 (v11.1) */
   ultHeal:   { start: 4.713, dur: 1.561, gain: 0.92 },
-  /* 뽑기 시작 — 상승 텐션(Rise 연쇄) + 마법 상자 차임 */
-  gacha:     { start: 6.424, dur: 1.419, gain: 0.82 },
-  /* 영웅 — 영롱한 상승 바이브라폰 팡파르 + 크리스탈 벨 */
-  gachaGood: { start: 7.993, dur: 1.920, gain: 0.92 },
-  /* 신화 포함 10연차 오픈 — 브라스 승전 팡파르 + 반짝이는 차임 */
-  gachaBig:  { start: 10.063, dur: 2.050, gain: 0.95 },
+  /* v1.0.15e — 일반·희귀 뽑기: Pixabay `Riffle Card Shuffle`(104313) 원본 단일 카드 셔플 (0.880초 · -17.0 LUFS · gain 0.82) */
+  gacha:     { start: 6.424, dur: 0.880, gain: 0.82 },
+  /* v1.0.15e — 영웅 뽑기: Pixabay `Harp Glissando Descending Short`(103886) 원본 단일 하프 (2.160초 · -20.5 LUFS · gain 0.92) */
+  gachaGood: { start: 7.454, dur: 2.160, gain: 0.92 },
+  /* v1.0.15e — 신화 뽑기: Pixabay `Orchestral Win`(331233) 원본 단일 오케스트라 승전 팡파르 풀버전 (10.020초 · -15.5 LUFS · gain 0.95) */
+  gachaBig:  { start: 9.764, dur: 10.020, gain: 0.95 },
   /* 성물 — 신비로운 종소리 + 보석 차임 */
-  relic:     { start: 12.263, dur: 1.220, gain: 0.82 },
+  relic:     { start: 19.934, dur: 1.220, gain: 0.82 },
   /* 스테이지 돌파 — 심플·경쾌한 짧은 상승 차임 (PIZZI04+SAX04 · 0.57초, v11.1) */
-  stageClear: { start: 13.633, dur: 0.565, gain: 0.88 },
+  stageClear: { start: 21.304, dur: 0.565, gain: 0.88 },
   /* 보스 격파 — 심플하고 또렷한 짧은 승전보 (PIZZI10+SAX10 · 0.99초, v11.1) */
-  bossClear: { start: 14.348, dur: 0.993, gain: 0.95 },
-  /* 강화(유물·스킬) — v1.0.15c: 쨍한 고음 차임 대신 가볍고 경쾌한 코인/보석 '찰랑!' 버튼음 (0.22초 · gain 0.34) */
-  upgrade:   { start: 15.491, dur: 0.220, gain: 0.34 },
-  /* 영웅 레벨업 — v1.0.15c: upgrade 와 똑같은 0.22초 '찰랑!' 버튼음으로 통일 (gain 0.34) */
-  levelup:   { start: 15.861, dur: 0.220, gain: 0.34 },
+  bossClear: { start: 22.019, dur: 0.993, gain: 0.95 },
+  /* v1.0.15e — 강화 버튼음: Pixabay `Item Pickup Sound Effect`(653304) 원본 단일 픽업음 (0.397초 · -18.5 LUFS · gain 0.34) */
+  upgrade:   { start: 23.162, dur: 0.397, gain: 0.34 },
+  /* v1.0.15e — 영웅 레벨업: upgrade 와 똑같은 Pixabay 653304 원본 단일 픽업음으로 통일 (0.397초 · -18.5 LUFS · gain 0.34) */
+  levelup:   { start: 23.709, dur: 0.397, gain: 0.34 },
   /* 거부 — 나무 둔탁음 + 돌 + 책 닫기 (gain 0.30) */
-  deny:      { start: 16.231, dur: 0.335, gain: 0.30 },
+  deny:      { start: 24.257, dur: 0.335, gain: 0.30 },
   /* 보스 광폭화 — 1.64초 길고 깊게 울리는 괴수/용 포효 그로울링 (v11.1) */
-  enrage:    { start: 16.716, dur: 1.643, gain: 0.95 },
-  /* 신화 강림 — 오케스트라 승전 팡파르 + 반짝이는 차임 + 종 */
-  mythic:    { start: 18.509, dur: 2.546, gain: 1.00 },
+  enrage:    { start: 24.742, dur: 1.643, gain: 0.95 },
   /* v11 신규 — 검/도끼 근접: 날카로운 금속 쉬익-촛! 베기 */
-  hitSword:  { start: 21.205, dur: 0.344, gain: 0.84 },
+  hitSword:  { start: 26.534, dur: 0.344, gain: 0.84 },
   /* v11 신규 — 활/창: 바람 가르는 퓩-탁! 꽂히기 */
-  hitArrow:  { start: 21.699, dur: 0.357, gain: 0.82 },
+  hitArrow:  { start: 27.028, dur: 0.357, gain: 0.82 },
   /* v11 신규 — 망치/철퇴: 묵직하고 단단한 쿵! */
-  hitHammer: { start: 22.206, dur: 0.400, gain: 0.86 },
+  hitHammer: { start: 27.535, dur: 0.400, gain: 0.86 },
   /* v11.1 — 마법사/힐러: 판타지 불꽃 파이어볼(훅-퍼석) + 영롱한 마력 울림 (레이저/사이버틱 0) */
-  hitMagic:  { start: 22.756, dur: 0.440, gain: 0.80 },
+  hitMagic:  { start: 28.086, dur: 0.440, gain: 0.80 },
   /* v11.1 — 궁극기 · 방패 돌진: 무거운 철갑 돌진 우르릉 + 성문/강철 방패 쾅! 저음 임팩트 + 금속 잔향 */
-  ultShield: { start: 23.346, dur: 1.593, gain: 0.95 },
-  /* v1.0.15d — 전설 등장: Pixabay `Success Fanfare Trumpets`(6185) 원본 단일 음원 브라스 팡파르 (3.628초 · gain 0.92 · clip 0) */
-  legend:    { start: 25.089, dur: 3.628, gain: 0.92 },
+  ultShield: { start: 28.675, dur: 1.593, gain: 0.95 },
+  /* v1.0.15d — 전설 등장: Pixabay `Success Fanfare Trumpets`(6185) 원본 단일 음원 브라스 팡파르 (3.628초 · -16.0 LUFS · gain 0.92 · clip 0) */
+  legend:    { start: 30.419, dur: 3.628, gain: 0.92 },
   /* v1.0.15d 신규 — 아군 쓰러짐: Pixabay `Character Fall Impact`(250069) 원본 단일 음원 둔탁한 낙하 충격음 (0.668초 · gain 0.85) */
-  allyDown:  { start: 28.867, dur: 0.668, gain: 0.85 }
+  allyDown:  { start: 34.197, dur: 0.668, gain: 0.85 },
+  /* v1.0.15e 신규 — 하단 메인 탭·서브탭 전환 클릭음: Pixabay `Inventory Open ...`(640957) 원본 단일 (0.395초 · -18.5 LUFS · gain 0.30) */
+  tabClick:  { start: 35.015, dur: 0.395, gain: 0.30 },
+  /* v1.0.15e 신규 — 파티 전멸: Pixabay `Colossal Bell Stinger - Dark Fantasy Rune Lock`(591739) 원본 단일 긴 종 울림 (9.701초 · -16.0 LUFS · gain 0.95) */
+  defeat:    { start: 35.560, dur: 9.701, gain: 0.95 }
 };
 
 var SFX_THROTTLE = { click: 0.05, select: 0.05, hit: 0.06, crit: 0.07, skill: 0.12, ult: 0.15, ultHeal: 0.15,
   gacha: 0.15, gachaGood: 0.15, gachaBig: 0.15, relic: 0.15, stageClear: 0.15, bossClear: 0.15,
-  upgrade: 0.06, levelup: 0.06, deny: 0.15, enrage: 0.15, mythic: 0.2, legend: 0.25, allyDown: 0.25,
-  hitSword: 0.06, hitArrow: 0.06, hitHammer: 0.07, hitMagic: 0.07, ultShield: 0.15 };
+  upgrade: 0.06, levelup: 0.06, deny: 0.15, enrage: 0.15, legend: 0.25, allyDown: 0.25,
+  hitSword: 0.06, hitArrow: 0.06, hitHammer: 0.07, hitMagic: 0.07, ultShield: 0.15,
+  tabClick: 0.08, defeat: 1.5 };   /* v1.0.15e — tabClick 0.08초 · defeat 1.5초(전멸 시 딱 1회) · mythic 스로틀 제거 */
 
 function sfxPlay(name){
   name = name || 'click';
   _sfxCalls[name] = (_sfxCalls[name] || 0) + 1;
   _sfxTotal++;
+  /* v1.0.15e — 정의가 없는 이름(제거된 mythic 등)은 오류 없이 무음으로 무시 */
+  if (!SFX_DEFS[name]) return false;
   if (!sfxOn()) return false;
   var t = _sfxNow();
   var gapMs = sfxGapMs(name);
   if (_sfxAt[name] && (t - _sfxAt[name]) < gapMs) return false;
   _sfxAt[name] = t;
-  var def = SFX_DEFS[name] || SFX_DEFS.click;
+  var def = SFX_DEFS[name];   /* v1.0.15e — 미리 정의 확인(sfxPlay 앞부분) · 정의 없는 이름은 무음 */
   var played = false;
   if (sfxAvailable() && !_sfxUseHtml){
     var ctx = sfxCtxGet();

@@ -494,11 +494,15 @@ function checkWipe(){
   if (anyAlive()) return false;
   if (B.dungeon){
     /* 던전에서 전멸하면 그때까지의 누적 피해만큼 보상하고 복귀 */
+    /* v1.0.15e — 파티 전멸 효과음(defeat · Pixabay Colossal Bell Stinger 원본 · SFX_THROTTLE 1.5초로 딱 1회) */
+    if (typeof sfxPlay === 'function') sfxPlay('defeat');
     finishDungeon(false, true);
     return true;
   }
   if (B.wipeT > 0) return true;
   B.wipeT = 3.0;
+  /* v1.0.15e — 파티 전멸 효과음(defeat · 긴 종 울림 9.7초 · allyDown 과 함께 울려도 됨 · 전멸 시 딱 1회) */
+  if (typeof sfxPlay === 'function') sfxPlay('defeat');
   if (!wipeFailTipToast(B.boss)) toast(B.boss ? '전멸 · 보스 도전 실패' : '전멸 · 재정비 중');
   return true;
 }

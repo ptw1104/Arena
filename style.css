@@ -109,13 +109,21 @@ h1,h2,h3,p{margin:0}
   height:clamp(208px, 30dvh, 292px);
   margin:8px 10px 0; border-radius:16px;
   border:1px solid var(--line);
-  --arena-bg:url('assets/arena_bg_1.jpg');
+  /* v1.0.12 — 아레나 배경 이미지는 전용 레이어(#arenaBg.style.backgroundImage)가 담당한다.
+     iOS WebKit 은 자손 있는 조상의 상속 커스텀 프로퍼티(--arena-bg) 변경 시 해제되지 않는 메모리 누수가 있어 제거(진단 P1-7). */
+  background:#0c0e14;
+  touch-action:manipulation; cursor:pointer;
+}
+/* v1.0.12 — 아레나 배경 전용 레이어: backgroundImage 직접 지정 · 그라디언트 비네팅은 ::after */
+.arena-bg{
+  position:absolute; inset:0; z-index:0; pointer-events:none; border-radius:inherit;
+  background-color:#0c0e14; background-position:center; background-size:cover; background-repeat:no-repeat;
+}
+.arena-bg::after{
+  content:""; position:absolute; inset:0; pointer-events:none;
   background:
     linear-gradient(180deg, rgba(7,8,13,.66) 0%, rgba(7,8,13,.16) 25%, rgba(7,8,13,0) 46%, rgba(7,8,13,.24) 70%, rgba(7,8,13,.66) 100%),
-    radial-gradient(120% 88% at 50% 58%, rgba(0,0,0,0) 52%, rgba(0,0,0,.52) 100%),
-    var(--arena-bg) center/cover no-repeat,
-    #0c0e14;
-  touch-action:manipulation; cursor:pointer;
+    radial-gradient(120% 88% at 50% 58%, rgba(0,0,0,0) 52%, rgba(0,0,0,.52) 100%);
 }
 /* 제2 순환 이상 — 아레나 테두리에 은은한 붉은 혈월 오라
    v12 발열 최적화: box-shadow 보간(매 프레임 페인트) 대신 ::after 오버레이의 opacity 만 맥동(GPU 컴포지터). */
@@ -175,7 +183,10 @@ h1,h2,h3,p{margin:0}
 .fx-ground{position:absolute; inset:0; z-index:2; pointer-events:none; overflow:hidden}
 /* ⚔ 전용 Canvas 2D 스킬·궁극기 이펙트 레이어 — 유닛(.arena-stage z 5) 위,
    HUD(.arena-top z 7) · DOM 텍스트(.fx z 8) · 딜미터기(#dpsPip z 9) 아래(z-index 6) */
-#fxCanvas{position:absolute; left:0; top:0; width:100%; height:100%; z-index:6; pointer-events:none; display:block; background:transparent; mix-blend-mode:screen}
+/* v1.0.12 — mix-blend-mode:screen 제거(항상 source-over): 캔버스가 놀아도 아레나 전체가 blend 그룹(≈4MB 백드롭)으로
+   묶여 매 프레임 합성되던 문제 해결(진단 P0-3). 이펙트 OFF 면 fxCanvasSync()가 .fx-off 를 붙여 캔버스를 숨긴다. */
+#fxCanvas{position:absolute; left:0; top:0; width:100%; height:100%; z-index:6; pointer-events:none; display:block; background:transparent}
+#fxCanvas.fx-off, #fxCanvas[hidden]{display:none}
 /* 피격 순간 짧은 움찔/넉백 — transform만 사용(100~140ms) */
 .unit.fxc-knock .unit-body{animation:fxcRecoil .13s ease-out}
 .enemy-wrap.fxc-knock{animation:fxcEnemyKnock .14s ease-out}
@@ -196,6 +207,15 @@ h1,h2,h3,p{margin:0}
   width:112%; max-width:96px; display:flex; justify-content:center; align-items:flex-end; position:relative; z-index:1;
   transform-origin:50% 95%;
 }
+/* v1.0.12 — 피격/회복 섬광은 미리 색 입힌 ::after 오버레이의 opacity 만 애니메이션한다.
+   iOS WebKit 은 filter 키프레임(unitHitRed/enemyHitRed/unitHeal)을 요소별 임시 오프스크린 캔버스로 그려
+   히트마다 그래픽 메모리를 수 MB 씩 쓰고 Jetsam 강제 리로드를 일으켰다(진단 P0-1). 전투 키프레임 filter 0개. */
+.unit-art::after{
+  content:""; position:absolute; inset:4% 6% 2% 6%; border-radius:50%; pointer-events:none; z-index:2; opacity:0;
+  background:radial-gradient(circle at 50% 54%, rgba(255,84,104,.92) 0%, rgba(255,48,70,.56) 44%, rgba(255,40,60,0) 72%);
+}
+.unit.hit .unit-art::after{animation:unitHitGlow .26s linear}
+.unit.healed .unit-art::after{background:radial-gradient(circle at 50% 54%, rgba(126,255,160,.86) 0%, rgba(110,230,150,.46) 46%, rgba(110,230,150,0) 72%); animation:unitHealGlow .45s ease-out}
 /* Live2D풍 호흡 — 발바닥 축 고정(50% 95%) 에서 미세한 상체 호흡(scaleY/scaleX) + 1.2도 좌우 흔들림 */
 .unit-art img{
   width:100%; height:auto; display:block; pointer-events:none;
@@ -259,6 +279,13 @@ h1,h2,h3,p{margin:0}
   pointer-events:none; -webkit-user-drag:none; user-select:none; transform-origin:50% 100%;
   animation:idleSway 2.6s ease-in-out infinite;
 }
+/* v1.0.12 — 적 피격 섬광 오버레이(opacity만 · filter 제거) */
+.enemy-hitfx{
+  position:absolute; left:50%; top:50%; width:124%; height:124%; transform:translate(-50%,-50%); border-radius:50%;
+  pointer-events:none; z-index:2; opacity:0;
+  background:radial-gradient(circle at 50% 52%, rgba(255,88,108,.94) 0%, rgba(255,48,70,.58) 44%, rgba(255,40,60,0) 72%);
+}
+.enemy-box.hit .enemy-hitfx{animation:enemyHitGlow .2s linear}
 .enemy-box.spawn{animation:enemySpawn .28s ease-out}
 .enemy-box.hit{animation:enemyHitRed .2s linear}
 .enemy-box.atk{animation:enemyLunge .22s cubic-bezier(.3,.7,.4,1)}
@@ -324,6 +351,12 @@ h1,h2,h3,p{margin:0}
   color:#ffe9b0; text-shadow:0 1px 0 #000, 0 0 6px rgba(0,0,0,.8);
   animation:dmgPop .78s ease-out forwards; white-space:nowrap;
 }
+/* v1.0.12 — .dmg DOM 풀링: #fxPool 안의 고정 슬롯을 재사용(생성·제거 0). pool-idle 은 display:none 으로 애니메이션 취소,
+   재사용 때 pop-a/pop-b 로 animation-name 을 번갈아 바꿔 강제 리플로우 없이 처음부터 다시 재생한다. */
+.fx-pool{position:absolute; inset:0; pointer-events:none; overflow:hidden; z-index:8}
+.dmg.pool-idle{display:none; animation:none}
+.dmg.pop-a{animation-name:dmgPop}
+.dmg.pop-b{animation-name:dmgPopAlt}
 .dmg.crit{color:#ff7d8a; font-size:18px}
 .dmg.tap{color:#9ff3ff; font-size:15px}
 .dmg.tap.crit{color:#fff; font-size:20px}
@@ -678,18 +711,22 @@ h1,h2,h3,p{margin:0}
   0%{transform:translate(0,0)} 15%{transform:translate(-5px,3px)} 32%{transform:translate(5px,-3px)}
   50%{transform:translate(-4px,-2px)} 68%{transform:translate(3px,2px)} 84%{transform:translate(-2px,1px)} 100%{transform:translate(0,0)}
 }
+/* v1.0.12 — 피격/회복 키프레임에서 filter 완전 제거: transform/opacity 만 (색 섬광은 ::after/.enemy-hitfx 오버레이) */
 @keyframes unitHitRed{
-  0%{filter:brightness(1.55) sepia(1) hue-rotate(-45deg) saturate(7); transform:translateX(-4px) rotate(-4deg)}
-  45%{filter:brightness(1.25) sepia(1) hue-rotate(-45deg) saturate(5); transform:translateX(-2px) rotate(-2deg)}
-  100%{filter:none; transform:translateX(0) rotate(0)}
+  0%{transform:translateX(-4px) rotate(-4deg)}
+  45%{transform:translateX(-2px) rotate(-2deg)}
+  100%{transform:translateX(0) rotate(0)}
 }
+@keyframes unitHitGlow{0%{opacity:.95} 45%{opacity:.55} 100%{opacity:0}}
 @keyframes unitLunge{0%{transform:translateX(0) rotate(0)} 38%{transform:translateX(14px) scale(1.05) rotate(8deg)} 100%{transform:translateX(0) rotate(0)}}
-@keyframes unitHeal{0%{filter:none; transform:translateY(0)} 40%{filter:brightness(1.22) saturate(1.4); transform:translateY(-2px) scale(1.03)} 100%{filter:none; transform:translateY(0)}}
+@keyframes unitHeal{0%{transform:translateY(0)} 40%{transform:translateY(-2px) scale(1.03)} 100%{transform:translateY(0)}}
+@keyframes unitHealGlow{0%{opacity:0} 40%{opacity:.9} 100%{opacity:0}}
 @keyframes enemyHitRed{
-  0%{filter:brightness(1.7) sepia(1) hue-rotate(-45deg) saturate(7); transform:translateX(5px) scale(.98)}
-  50%{filter:brightness(1.25) sepia(1) hue-rotate(-45deg) saturate(5); transform:translateX(2px)}
-  100%{filter:none; transform:translateX(0)}
+  0%{transform:translateX(5px) scale(.98)}
+  50%{transform:translateX(2px)}
+  100%{transform:translateX(0)}
 }
+@keyframes enemyHitGlow{0%{opacity:.95} 45%{opacity:.55} 100%{opacity:0}}
 @keyframes enemyLunge{0%{transform:translateX(0)} 40%{transform:translateX(-13px) scale(1.05)} 100%{transform:translateX(0)}}
 @keyframes idleBreath{
   0%{transform:scale(1,1) rotate(0deg)}
@@ -715,6 +752,12 @@ h1,h2,h3,p{margin:0}
 }
 @keyframes bossPulse{0%,100%{opacity:1} 50%{opacity:.55}}
 @keyframes dmgPop{
+  0%{opacity:0; margin-top:6px; transform:translate(-50%,-50%) scale(.6)}
+  16%{opacity:1; transform:translate(-50%,-50%) scale(1.15)}
+  28%{transform:translate(-50%,-50%) scale(1)}
+  100%{opacity:0; margin-top:-46px; transform:translate(-50%,-50%) scale(.95)}
+}
+@keyframes dmgPopAlt{
   0%{opacity:0; margin-top:6px; transform:translate(-50%,-50%) scale(.6)}
   16%{opacity:1; transform:translate(-50%,-50%) scale(1.15)}
   28%{transform:translate(-50%,-50%) scale(1)}
@@ -3373,6 +3416,27 @@ textarea, input, .save-code-box { -webkit-user-select: text; user-select: text; 
   background:url('assets/gui/ic_coin_s.webp') center/contain no-repeat; -webkit-user-drag:none; pointer-events:none;
 }
 
+/* ============ v1.0.12 🍎 iOS·모바일 저전력(low-power) 합성 레이어 경량화 ============
+   html.low-power 는 32-fxcanvas.js fxcLowPowerSetup() 이 iPhone/iPad/Android 에서 붙인다.
+   무한히 도는 대형 합성 레이어(순환 2+ bloodmoon::after ≈3.87MB · heroAura · 보스/광폭화 오라 · 혈월 고리)를
+   정적 opacity 로 내려 그래픽 메모리(Jetsam) 기준선을 큰 폭으로 줄인다(진단 P2-9). PC 는 기존 그대로. */
+html.low-power #arena.bloodmoon::after{
+  animation:none; opacity:.42;
+  box-shadow:inset 0 0 0 1.5px rgba(255,80,96,.6), inset 0 0 22px rgba(200,24,48,.26);
+}
+html.low-power .unit.hg2 .unit-body::before,
+html.low-power .unit.hg3 .unit-body::before,
+html.low-power .unit.hg4 .unit-body::before{animation:none; transform:translate(-50%,0) scale(1)}
+html.low-power .enemy-wrap.boss .enemy-box::before,
+html.low-power .enemy-wrap.elite .enemy-box::before,
+html.low-power .enemy-wrap.mid .enemy-box::before,
+html.low-power .enemy-wrap.dungeon .enemy-box::before,
+html.low-power .enemy-wrap.final-boss .enemy-box::before,
+html.low-power .enemy-wrap.enraged .enemy-box::before{animation:none}
+html.low-power .enemy-wrap.final-boss .enemy-box::after{animation:none; opacity:.55}
+html.low-power .enemy-wrap.enraged .enemy-name{animation:none; opacity:1}
+html.low-power .final-boss-badge{animation:none}
+
 
 /* ==== ads.css (범용 웹 배포: 광고 슬롯 · 하단 배너 · 모의 보상형 모달) ==== */
 /* =========================== 광고 슬롯 (48-ads.js) ===========================
@@ -3508,16 +3572,21 @@ html.has-ad-banner .toast{bottom:calc(72px + var(--safe-b))}
    · v1.0.11 (태완님 실기기 IMG_7970): v1.0.10b 의 (16px + safe-b) 로도 iOS 26 Safari 일반 탭에서
      소개 글 첫 2줄이 여전히 비쳤다 — env(safe-area-inset-bottom) 이 플로팅 주소창 몫을 충분히 반환하지 않아서다.
      그래서 배너 아래 여백을 safe-b 와 무관하게 max(120px, 24px + safe-b) 로 넉넉히 고정한다.
-     (safe-b 0/34/98 어느 상황에서도 첫 화면 비침 0px · 스크롤하면 바로 아래에서 자연스럽게 등장) */
+     (safe-b 0/34/98 어느 상황에서도 첫 화면 비침 0px · 스크롤하면 바로 아래에서 자연스럽게 등장)
+   · v1.0.12 (태완님 실기기 IMG_7972): 배너 아래 max(120px, …) 여백은 그대로 두고,
+     #app 높이에서만 - var(--safe-b) 를 빼 calc(100dvh - 62px) 로 되돌린다.
+     → iOS 26 Safari 일반 탭에서 주소창 몫(safe-b) 때문에 비던 아래쪽 빈틈이 게임 화면으로 채워져(예: 「화염궁수 에드」
+       카드까지 보임) 배너가 주소창 바로 위에 붙는다. 소개 글은 margin-bottom 덕분에 여전히 첫 화면에 비치지 않는다.
+     (홈 화면 앱 is-standalone 과 PC ≥900px 규칙은 무변경) */
 @media (max-width: 899.98px){
   html:not(.is-standalone) .ad-bottom-banner{
     position:static; left:auto; bottom:auto; transform:none;
     flex:0 0 auto; margin:6px auto max(120px, calc(24px + var(--safe-b, 0px))); width:320px; height:50px;
   }
-  /* 860~899.98px 구간에서도 첫 화면 하단 배너 자리를 똑같이 비워 둔다 (859.98px 이하 기존 규칙과 동일한 값) */
+  /* 860~899.98px 구간에서도 첫 화면 하단 배너 자리를 똑같이 비워 둔다 — v1.0.12: safe-b 를 빼지 않는다 */
   html:not(.is-standalone).has-ad-banner #app{
-    height:calc(100vh - 62px - var(--safe-b));
-    height:calc(100dvh - 62px - var(--safe-b));
+    height:calc(100vh - 62px);
+    height:calc(100dvh - 62px);
   }
 }
 

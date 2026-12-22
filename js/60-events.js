@@ -453,6 +453,10 @@ function handleAct(act, node){
       S.fx = !fxEnabled();
       saveGame('flag');
       toast('스킬 이펙트 ' + (S.fx ? 'ON' : 'OFF'));
+      /* v1.0.12 — OFF 면 #fxCanvas 숨김(.fx-off) · ON 이면 다시 보이고 해상도 재계산 */
+      if (typeof fxCanvasSync === 'function') fxCanvasSync();
+      if (fxEnabled()){ if (typeof fxcResize === 'function') fxcResize(); }
+      else if (typeof fxcStop === 'function') fxcStop();
       refreshSettingsModal();
       markPanelDirty();
       break;
@@ -730,9 +734,13 @@ function handleAct(act, node){
       break;
 
     case 'claimOffline':
+      /* v1.0.12 — 예전 [수령하기] 버튼 호환: 아직 미지급(_claimed 없음)이면 지급하고, 이미 지급됐으면 건너뛴다 */
       if (_pendingOffline){
-        claimOffline(_pendingOffline);
-        toast('+' + fmtGoldText(_pendingOffline.gold) + ' 수령');
+        if (!_pendingOffline._claimed){
+          _pendingOffline._claimed = true;
+          claimOffline(_pendingOffline);
+          toast('+' + fmtGoldText(_pendingOffline.gold) + ' 수령');
+        }
         _pendingOffline = null;
       }
       closeModal();
@@ -749,8 +757,8 @@ function handleAct(act, node){
       _heroModalId = null;
       closeModal();
       markPanelDirty();
-      /* 첫 실행 안내 모달을 닫으면 이어서 오늘 출석 모달 */
-      if (_lastClosedKind === 'intro') maybeOpenAttendanceModal();
+      /* 첫 실행 안내 · 오프라인 보상 모달을 닫으면 이어서 오늘 출석 모달 */
+      if (_lastClosedKind === 'intro' || _lastClosedKind === 'offline') maybeOpenAttendanceModal();
       break;
 
     default:
@@ -1317,9 +1325,17 @@ function showRebirthResultModal(rr){
 }
 
 /* ---- 오프라인 방치 보상 ---- */
+/* v1.0.12 — 모달을 띄우는 시점에 보상을 먼저 claimOffline() 으로 지급 완료한다(버튼 [확인]).
+   예전에는 [수령하기]를 눌러야 지급돼, 모달 바깥 터치·다른 모달에 덮임·새로고침으로 창이 닫히면 보상이 사라졌다.
+   중복 지급 방지: 보상 객체의 _claimed 플래그 + _pendingOffline 은 2배 광고(48-ads.js)용으로만 유지하고 닫을 때 비운다. */
 function showOfflineModal(rew){
   /* v1.0.11 — 오픈베타 이벤트(오프라인 방치 보상 100%) 배지 1줄 (강제 팝업 없음 · 모달 안 배지만) */
   var evtOn = (typeof OFFLINE_EVENT_ACTIVE !== 'undefined') ? !!OFFLINE_EVENT_ACTIVE : !!(rew && rew.event);
+  if (rew && !rew._claimed){
+    rew._claimed = true;                         /* 같은 객체 중복 호출·재오픈에도 1회만 지급 */
+    claimOffline(rew);
+    if (typeof markPanelDirty === 'function') markPanelDirty();
+  }
   var h = '<h2>원정에서 돌아왔습니다</h2>'
     + '<div class="m-sub">용병단이 ' + durationText(rew.ms) + ' 동안 자동으로 사냥했습니다.</div>'
     + (evtOn ? '<div class="offline-event-badge" role="note">🎉 오픈베타 이벤트 · 방치 보상 100% 적용 중!</div>' : '')
@@ -1327,7 +1343,7 @@ function showOfflineModal(rew){
     + '<div class="m-note">최대 ' + Math.round(offlineCapMs() / 3600000) + '시간까지 쌓입니다.</div>'
     + '<div class="m-actions m-stack">'
     + (typeof adOfflineDoubleBtnHtml === 'function' ? adOfflineDoubleBtnHtml(rew) : '')   /* ⏳ 2배 받기 (15초) — rewarded.enabled=false 면 빈 문자열 */
-    + '<button class="btn gold" type="button" data-act="claimOffline">수령하기</button></div>';
+    + '<button class="btn gold" type="button" data-act="closeModal">확인</button></div>';
   openModal(h, 'offline');
 }
 /* v1.0.9 — 오프라인 방치 보상 표시 분기:
@@ -1515,6 +1531,7 @@ function hardReset(){
     for (var i = 0; i < keys.length; i++) localStorage.removeItem(p + keys[i]);
   } catch (e) {}
   _saveCache = {};
+  _pendingOffline = null;          /* v1.0.12 — 초기화 시 이전 세이브의 대기 보상을 새 상태에 지급하지 않도록 비운다 */
   S = defaultState();
   B.cd = {shield:0, meteor:0, heal:0};
   B.wipeT = 0; B.spawnT = 0; B.tapCd = 0; B.guardT = 0; B.guardRed = 0;
@@ -1528,6 +1545,7 @@ function hardReset(){
   renderPartyArt();
   renderTabs();
   closeModal();
+  if (typeof fxCanvasSync === 'function') fxCanvasSync();   /* v1.0.12 — 초기화 기본값(이펙트 ON)에 맞춰 #fxCanvas 표시 동기화 */
   saveGame('reset');
   if (typeof bgmSyncBtn === 'function') bgmSyncBtn();
   /* 초기화로 기본값(BGM ON)이 되면 이어서 재생 */
@@ -1992,6 +2010,7 @@ function isIosStandalone(){
   } catch (e) {}
   return false;
 }
+var _vvFullVal = '';   /* v1.0.12 — 마지막으로 쓴 --vv-full 값 (바뀔 때만 setProperty) */
 function iosFullHeightFix(){
   if (typeof document === 'undefined' || !document.documentElement) return 0;
   var root = document.documentElement;
@@ -2002,7 +2021,14 @@ function iosFullHeightFix(){
   var ch = root.clientHeight || 0;
   var h = ih > 0 ? ih : ch;
   if (ch > 0 && (h <= 0 || ch < h)) h = ch;
-  if (h > 0){ try { root.style.setProperty('--vv-full', Math.round(h) + 'px'); } catch (e) {} }
+  /* v1.0.12 — 값이 실제로 바뀔 때만 커스텀 프로퍼티를 쓴다 (iOS WebKit 상속 커스텀 프로퍼티 쓰기 누수 방지 · 진단 P1-7) */
+  if (h > 0){
+    var px = Math.round(h) + 'px';
+    if (_vvFullVal !== px){
+      _vvFullVal = px;
+      try { root.style.setProperty('--vv-full', px); } catch (e) {}
+    }
+  }
   return Math.round(h);
 }
 

@@ -2,6 +2,8 @@
 function boot(){
   loadGame();
   if (typeof fxcInit === 'function') fxcInit();
+  /* v1.0.12 — 저장된 S.fx(이펙트 OFF)면 #fxCanvas 를 이미 숨긴 상태로 시작 */
+  if (typeof fxCanvasSync === 'function') fxCanvasSync();
   buildUnits(true);
   startStage(S.stage);
   renderPartyArt();

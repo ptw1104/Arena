@@ -45,8 +45,9 @@ var FXC_ELEM_BY_COLOR = {
    (d4 는 v9 에서 원거리 arrow 였으나 v11 에서 적 바로 앞 창 찌르기(spear) 근접으로 되돌렸다) */
 var FXC_MELEE_IDS = { d2:1, d4:1, d5:1 };
 
-/* ---- 고퀄 VFX 텍스처 스프라이트 12종 (gui/vfx_*.webp → 빌드 시 data URI 인라인) ----
-   · 순수 #000 검정 배경 텍스처 → 'lighter' 합성에서 검정은 완전 투명하게 더해진다.
+/* ---- 고퀄 VFX 텍스처 스프라이트 12종 (gui/vfx_*.webp → 외부 assets/gui/*.webp) ----
+   · v1.0.12 — 웹 배포는 CSS mix-blend-mode:screen 제거(source-over 캔버스)에 맞춰 build_web.py 가 vfx_alpha/ 의
+     RGBA(alpha=휘도) 텍스처로 덮어쓴다. 검정 배경은 alpha 0 이라 'lighter' 합성에서 발광부만 남고 검정 박스가 보이지 않는다.
    · 이미지 프리로드 후 회전·확대·알파 페이드 스프라이트로 직접 그리고,
      이미지가 없는 환경(테스트·초기 디코드 전)은 빛망울(fxcGlowDot) 폴백으로 그린다.
    · v9 추가 4종: arrow(궁수·창병 화살/빛창) · hammer(망치·대검 대지 충격파) ·
@@ -316,6 +317,9 @@ function fxcLowPowerSetup(){
   FXC._lowPowerSet = true;
   FXC.lowPower = fxcLowPower();
   if (FXC.lowPower){
+    /* v1.0.12 — 저전력 모드 표식을 html 에 남긴다: style.css 의 html.low-power 규칙이 bloodmoon::after·heroAura·
+       보스/광폭화 오라·혈월 고리 같은 무한 대형 합성 레이어를 정적 opacity 로 경량화한다(진단 P2-9). */
+    try { if (typeof document !== 'undefined' && document.documentElement) document.documentElement.classList.add('low-power'); } catch (e) {}
     /* 🍎 v1.0.7 iOS GPU 추가 다이어트 — 11:14:27 실기기 튕김(/err · Stage 179 · 윤회 20) 대응
        동시 이펙트 96 → 56 · 프레임당 그리기 예산 110 → 80 · heavy 동시 3 → 2
        (PC·데스크톱은 기존 그대로 유지) */
@@ -1548,8 +1552,7 @@ function fxcKnock(who){
     }
   } catch(e){}
   if (!el || !el.classList) return;
-  el.classList.remove('fxc-knock');
-  try { void el.offsetWidth; } catch(e){}
+  if (el.classList.contains('fxc-knock')) return;   /* v1.0.12 — 이미 움찔 중이면 스킵: void offsetWidth 강제 리플로우 제거 */
   el.classList.add('fxc-knock');
   if (typeof setTimeout === 'function'){
     setTimeout(function(){ if (el.classList) el.classList.remove('fxc-knock'); }, 150);

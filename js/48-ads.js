@@ -295,7 +295,8 @@ function handleAdOfflineDouble(){
       return;
     }
     if (typeof _pendingOffline === 'undefined' || !_pendingOffline || _pendingOffline !== rew) return;
-    claimOffline(rew);                         /* 기본 방치 보상 */
+    /* v1.0.12 — 모달 오픈 시 기본 보상이 이미 지급(_claimed)돼 있으면 추가 1배만 지급해 총 2배(중복 지급 방지) */
+    if (!rew._claimed){ rew._claimed = true; claimOffline(rew); }
     claimOffline({gold: rew.gold});            /* 2배 추가 보상 */
     toast('+' + fmtGold(rew.gold * 2) + ' 수령 (2배 보상!)');
     _pendingOffline = null;

@@ -17,7 +17,7 @@ crimson-arena-web-dist/
 ├─ index.html               # 게임 진입 페이지 (PWA 메타 · manifest · style.css · js/*.js 로드)
 ├─ guide.html               # 📖 공략 가이드 (초보자·윤회·제2 순환·100회 천장·영혼 파편)
 ├─ heroes.html              # ⚔️ 영웅 도감 (25명 데이터 + 3축 시너지 15종 + 추천 조합)
-├─ updates.html             # 📜 공지사항 · 이벤트 · 패치노트 v1.0.1~v1.0.11 · 시즌2 로드맵 · 건의·버그 제보
+├─ updates.html             # 📜 공지사항 · 이벤트 · 패치노트 v1.0.1~v1.0.12 · 시즌2 로드맵 · 건의·버그 제보
 ├─ privacy.html             # 📄 개인정보처리방침 (localStorage 원칙 · Google AdSense 쿠키 안내)
 ├─ site.css                 # 위 정적 페이지 4종 공용 다크 판타지 테마 (게임 style.css와 분리)
 ├─ robots.txt · sitemap.xml # 검색엔진용 (사이트맵 5개 URL: index + 콘텐츠 4종)

@@ -270,6 +270,18 @@ function openModal(html, kind){
   setTimeout(resetModalScroll, 0);
 }
 function closeModal(){
+  /* v1.0.12 — 미지급 오프라인 보상(_pendingOffline)이 모달 닫힘과 함께 사라지지 않도록 자동 지급(중복 방지: _claimed + null).
+     showOfflineModal 이 여는 순간 이미 지급하므로, 여기 걸리는 건 예외 경로(인트로 대기 중 다른 모달 닫힘 등)뿐이다. */
+  if (typeof _pendingOffline !== 'undefined' && _pendingOffline){
+    var _rw = _pendingOffline;
+    _pendingOffline = null;
+    if (!_rw._claimed && typeof claimOffline === 'function'){
+      _rw._claimed = true;
+      claimOffline(_rw);
+      if (typeof toast === 'function' && typeof fmtGoldText === 'function') toast('방치 보상 +' + fmtGoldText(_rw.gold) + ' 자동 수령');
+      if (typeof markPanelDirty === 'function') markPanelDirty();
+    }
+  }
   if (typeof pullAutoStop === 'function') pullAutoStop();
   if (typeof clearPullFlipTimers === 'function') clearPullFlipTimers();
   if (typeof resetAffordCache === 'function') resetAffordCache();
@@ -370,6 +382,15 @@ var FX_TEXT_CLASSES = { 'dmg':1, 'fx-hitword':1 };
 var FX_PARTICLE_CLASSES = { 'fx-skillname':1 };
 /* 스킬 이펙트 토글 (S.fx, 기본 ON) — OFF 면 화려한 이펙트·화면 흔들림만 끄고 데미지 숫자·전투 모션은 유지 */
 function fxEnabled(){ return !S || S.fx !== false; }
+/* v1.0.12 — 이펙트 OFF 면 #fxCanvas 를 아예 숨긴다(display:none · 블렌드 그룹 해제). S.fx 가 바뀌는 곳(토글·로드·초기화)에서 호출 */
+function fxCanvasSync(){
+  var c = null;
+  try { c = document.getElementById('fxCanvas'); } catch (e) {}
+  if (!c) return;
+  var on = fxEnabled();
+  if (c.classList){ if (on) c.classList.remove('fx-off'); else c.classList.add('fx-off'); }
+  if (c.hidden !== !on) c.hidden = !on;
+}
 function fxLayer(){ return document.getElementById('fx'); }
 function countFx(){
   var l = fxLayer(); if (!l) return 0;
@@ -409,15 +430,48 @@ function pushFx(el, force){
   l.appendChild(el);
   return el;
 }
+/* v1.0.12 — .dmg DOM 풀링: 매 타격 createElement/removeChild 대신 미리 만든 고정 슬롯(iOS lowPower 12 · 그 외 16)을 재사용한다.
+   iOS WKWebView 는 제거된 요소·완료 애니메이션을 GC 하지 않아 장시간 전투에서 메모리가 누적된다(진단 P1-4).
+   슬롯은 #fxPool 에 상주(pool-idle = display:none)하며 text/left/top/class 만 교체한다. */
+var DMG_POOL_MAX = 16;
+var DMG_POOL_LOW = 12;
+var _dmgPool = null, _dmgPoolCap = 0, _dmgPoolIdx = 0, _dmgPoolAlt = false;
+function dmgPoolReady(){
+  if (_dmgPool) return _dmgPool;
+  var layer = null;
+  try { layer = document.getElementById('fxPool'); } catch (e) {}
+  if (!layer) return null;
+  var low = false;
+  try { low = !!(typeof FXC !== 'undefined' && FXC && FXC.lowPower); } catch (e2) {}
+  _dmgPoolCap = low ? DMG_POOL_LOW : DMG_POOL_MAX;
+  _dmgPool = []; _dmgPoolIdx = 0;
+  for (var i = 0; i < _dmgPoolCap; i++){
+    var d = document.createElement('div');
+    d.className = 'dmg pool-idle';
+    d.setAttribute('aria-hidden', 'true');
+    d._t = 0;
+    layer.appendChild(d);
+    _dmgPool.push(d);
+  }
+  return _dmgPool;
+}
 function fxText(text, cls, xPct, yPct, color){
-  var d = document.createElement('div');
-  d.className = 'dmg ' + (cls || '');
+  var pool = dmgPoolReady();
+  if (!pool || !pool.length) return;
+  var d = pool[_dmgPoolIdx];
+  _dmgPoolIdx = (_dmgPoolIdx + 1) % _dmgPoolCap;
+  if (d._t){ clearTimeout(d._t); d._t = 0; }
   d.textContent = text;
   d.style.left = xPct.toFixed(1) + '%';
   d.style.top = yPct.toFixed(1) + '%';
-  if (color) d.style.color = color;
-  if (!pushFx(d)) return;
-  setTimeout(function(){ if (d.parentNode) d.parentNode.removeChild(d); }, 820);
+  d.style.color = color || '';
+  /* pop-a/pop-b 로 animation-name 을 번갈아 바꿔 강제 리플로우 없이 재시작 */
+  _dmgPoolAlt = !_dmgPoolAlt;
+  d.className = 'dmg ' + (cls || '') + (_dmgPoolAlt ? ' pop-a' : ' pop-b');
+  d._t = setTimeout(function(){
+    d._t = 0;
+    if (d.className !== 'dmg pool-idle'){ d.className = 'dmg pool-idle'; d.textContent = ''; }
+  }, 820);
 }
 /* 화면 왼쪽부터 힐러(후위) → 딜러(중위) → 탱커(전위) — 탱커가 적 바로 앞 */
 function unitPos(role){
@@ -723,9 +777,10 @@ function fxUltShield(){}
 function fxUltHeal(){}
 /* 던전 클리어 — 보석/골드가 우르르 쏟아지는 연출 */
 function fxRain(kind, killed){
+  if (!fxEnabled()) return;                /* v1.0.12 — 이펙트 OFF: 연출·DOM 생성 0 */
   var color = kind === 'gold' ? '#f2c14e' : '#5ee1e8';
   var glyph = kind === 'gold' ? '●' : '◆';
-  var n = killed ? 30 : 14;
+  var n = killed ? 12 : 8;                 /* v1.0.12 — 30개 → 12개(최대)로 축소 · 이펙트 ON 전용 */
   for (var i = 0; i < n; i++){
     var d = document.createElement('div');
     d.className = 'fx-rain ' + kind;
@@ -746,30 +801,28 @@ function shakeRemove(a){
 function shakeArena(power){
   if (!fxEnabled()) return;
   var a = document.getElementById('arena');
-  if (!a) return;
-  shakeRemove(a);
-  /* 리플로우 없이 애니메이션 재시작 */
-  void a.offsetWidth;
+  if (!a || !a.classList) return;
+  if (a.classList.contains('shake')) return;   /* v1.0.12 — 이미 흔들리는 중이면 스킵(void offsetWidth 강제 리플로우 제거) */
   a.classList.add('shake');
   if (power === 'soft' || power === 'hard') a.classList.add(power);
   setTimeout(function(){ shakeRemove(a); }, power === 'hard' ? 300 : 240);
 }
 function flashUnit(role, cls){
+  if (!fxEnabled()) return;                    /* v1.0.12 — 이펙트 OFF: 클래스 토글·강제 리플로우 0회 */
   var map = {tank: 'unitTank', dealer: 'unitDealer', healer: 'unitHealer'};
   var el = document.getElementById(map[role] || 'unitTank');
   if (!el || !el.classList) return;
-  el.classList.remove(cls);
-  void el.offsetWidth;
+  if (el.classList.contains(cls)) return;      /* 이미 재생 중이면 스킵 — void offsetWidth 강제 리플로우 제거 */
   el.classList.add(cls);
   var ms = cls === 'cast' ? 560 : (cls === 'healed' ? 480 : 240);
   setTimeout(function(){ el.classList.remove(cls); }, ms);
 }
 /* 적 피격(붉은 플래시) · 적 공격(전진) · 쓰러짐 연출 */
 function flashEnemy(cls){
+  if (!fxEnabled()) return;                    /* v1.0.12 — 이펙트 OFF: 클래스 토글·강제 리플로우 0회 */
   var el = document.getElementById('enemyBox');
   if (!el || !el.classList) return;
-  el.classList.remove(cls);
-  void el.offsetWidth;
+  if (el.classList.contains(cls)) return;      /* 이미 재생 중이면 스킵 — void offsetWidth 강제 리플로우 제거 */
   el.classList.add(cls);
   var ms = cls === 'dying' ? 280 : (cls === 'atk' ? 230 : 210);
   setTimeout(function(){ el.classList.remove(cls); }, ms);
@@ -792,23 +845,27 @@ function arenaBgSrc(){
   }
   return 'assets/arena_bg_' + arenaBgIdx(S ? S.stage : 1) + '.jpg';
 }
+var _arenaBgSwapT = 0;
 function renderArenaBg(force){
-  var el = document.getElementById('arena');
+  /* v1.0.12 — #arena 커스텀 프로퍼티(--arena-bg) 대신 전용 배경 레이어(#arenaBg)의 style.backgroundImage 직접 지정 */
+  var el = document.getElementById('arenaBg');
   if (!el || !el.style) return;
   var src = arenaBgSrc();
   if (!force && _arenaBgKey === src) return;
   var swapped = _arenaBgKey !== '' && _arenaBgKey !== src;
   _arenaBgKey = src;
   var bg = "url('" + src + "')";
-  if (el.style.setProperty) el.style.setProperty('--arena-bg', bg);
-  else el.style.backgroundImage = bg;
-  if (swapped && el.classList){
-    el.classList.remove('bg-swap');
-    void el.offsetWidth;
-    el.classList.add('bg-swap');
-    setTimeout(function(){ if (el.classList) el.classList.remove('bg-swap'); }, 520);
+  if (el.style.backgroundImage !== bg) el.style.backgroundImage = bg;
+  if (swapped){
+    var arena = document.getElementById('arena');
+    if (arena && arena.classList){
+      if (_arenaBgSwapT){ clearTimeout(_arenaBgSwapT); _arenaBgSwapT = 0; }
+      if (!arena.classList.contains('bg-swap')) arena.classList.add('bg-swap');   /* 강제 리플로우 없이 토글 */
+      _arenaBgSwapT = setTimeout(function(){ _arenaBgSwapT = 0; if (arena.classList) arena.classList.remove('bg-swap'); }, 520);
+    }
   }
 }
+var _enemySpawnT = 0;
 function renderEnemy(force){
   renderArenaBg();
   var wrap = document.getElementById('enemyWrap');
@@ -840,7 +897,21 @@ function renderEnemy(force){
   toggleCls(wrap, 'final-boss', isFinal && !B.dungeon);
   if (force || B.artistSig !== sig){
     B.artistSig = sig;
-    if (box) box.innerHTML = '<img class="enemy-img' + (bossLike ? ' boss-img' : '') + '" src="' + info.art + '" alt="" draggable="false" decoding="async">';
+    if (box){
+      /* v1.0.12 — 스테이지마다 box.innerHTML 재생성 대신 #enemyImg 1개를 유지하며 .src 만 교체 (제거·재생성 0, 진단 P1-6) */
+      var img = document.getElementById('enemyImg');
+      if (!img || img.parentNode !== box){
+        img = document.createElement('img');
+        img.id = 'enemyImg';
+        img.alt = '';
+        img.setAttribute('draggable', 'false');
+        img.setAttribute('decoding', 'async');
+        box.appendChild(img);
+      }
+      var imgCls = 'enemy-img' + (bossLike ? ' boss-img' : '');
+      if (img.className !== imgCls) img.className = imgCls;
+      if (img.getAttribute('src') !== info.art) img.setAttribute('src', info.art);
+    }
     if (nm){
       var nmTxt = info.name + (info.kind === 'elite' ? ' · 정예' : (info.kind === 'normal' ? '  Lv' + B.stage : ''));
       /* 제2 순환 이상: 적 이름 앞에 [순환 II] · [순환 III] … */
@@ -848,11 +919,10 @@ function renderEnemy(force){
       nm.textContent = nmTxt;
     }
     if (box && box.classList){
-      box.classList.remove('spawn');
       if (!bossLike){
-        void box.offsetWidth;
-        box.classList.add('spawn');
-        setTimeout(function(){ box.classList.remove('spawn'); }, 320);
+        if (_enemySpawnT){ clearTimeout(_enemySpawnT); _enemySpawnT = 0; }
+        if (!box.classList.contains('spawn')) box.classList.add('spawn');   /* 강제 리플로우 없이 토글 */
+        _enemySpawnT = setTimeout(function(){ _enemySpawnT = 0; if (box && box.classList) box.classList.remove('spawn'); }, 320);
       }
     }
   }
@@ -1254,7 +1324,19 @@ function refreshAffordability(){
 }
 
 /* ---- 메인 루프 ---- */
-var _lastTs = 0, _acc = 0, _hudAcc = 0, _running = false;
+/* v1.0.12 — rAF 체인은 항상 1개만 유지한다.
+   기존 stopLoop 은 _running=false 만 해서 예약된 rAF 가 남고, 백그라운드 복귀(startLoop)마다 체인이 하나씩 늘어
+   복귀 N회 후 60×N fps 로 돌았다(진단 P2-8 · 실측 120/s). _rafId 취소 + _loopSeq 토큰으로 옛 체인을 버린다. */
+var _lastTs = 0, _acc = 0, _hudAcc = 0, _running = false, _rafId = 0, _loopSeq = 0;
+function _armLoop(){
+  if (!_running || typeof requestAnimationFrame !== 'function') return;
+  var seq = _loopSeq;
+  _rafId = requestAnimationFrame(function(ts){
+    if (!_running || seq !== _loopSeq) return;   /* 무효화된 옛 체인 — 새 체인만 유지 */
+    _rafId = 0;
+    loop(ts);
+  });
+}
 function loop(ts){
   if (!_running) return;
   if (!_lastTs) _lastTs = ts;
@@ -1267,7 +1349,7 @@ function loop(ts){
     _acc = 0;
     _hudAcc += dt;
     if (_hudAcc >= 0.09){ _hudAcc = 0; updateHud(); }
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(loop);
+    _armLoop();
     return;
   }
   _acc += dt;
@@ -1280,12 +1362,20 @@ function loop(ts){
   if (guard >= 24) _acc = 0;
   _hudAcc += dt;
   if (_hudAcc >= 0.09){ _hudAcc = 0; updateHud(); }
-  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(loop);
+  _armLoop();
 }
 function startLoop(){
   if (_running) return;
   _running = true;
+  _loopSeq++;
+  if (_rafId && typeof cancelAnimationFrame === 'function'){ try { cancelAnimationFrame(_rafId); } catch (e) {} }
+  _rafId = 0;
   _lastTs = 0; _acc = 0; _hudAcc = 0;
-  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(loop);
+  _armLoop();
 }
-function stopLoop(){ _running = false; }
+function stopLoop(){
+  _running = false;
+  _loopSeq++;
+  if (_rafId && typeof cancelAnimationFrame === 'function'){ try { cancelAnimationFrame(_rafId); } catch (e) {} }
+  _rafId = 0;
+}

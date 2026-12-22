@@ -443,7 +443,7 @@ function fxDamage(amount, kind, o){
     var hp = unitPos(o.unit ? o.unit.role : 'healer');
     fxText('+' + txt, 'heal', hp.x + randBetween(-4, 4), hp.y + randBetween(-4, 4));
   } else if (kind === 'gold'){
-    fxText('+' + txt + ' G', 'gold', enemyPos().x + randBetween(-4, 4), enemyPos().y - 14);
+    fxText('+' + txt, 'gold', enemyPos().x + randBetween(-4, 4), enemyPos().y - 14);   /* 골드 획득 플로팅 텍스트 — 단위 'G'와 골드 'G' 충돌 방지(2026-12-22) */
   }
 }
 
@@ -1198,8 +1198,9 @@ function refreshAffordability(){
       continue;
     }
     var raw = el.getAttribute('data-cost');
-    var c = parseInt(raw, 10);
-    if (raw === null || !isFinite(c)) continue;
+    /* parseInt 로는 1e21 이상(지수 표기 '8.15e+21') 비용이 8 로 읽혀 버려 — 보유 골드가 있다고 버튼이 활성화되던 버그(2026-12-22 IMG_7940). Number() 로 정확히 읽는다. */
+    var c = (raw === null || raw === '') ? NaN : Number(raw);
+    if (!isFinite(c)) continue;
     var kind = el.getAttribute('data-cost-kind') || 'gold';
     var have = kind === 'gem' ? S.gems : (kind === 'medal' ? S.medals : (kind === 'ticket' ? S.tickets : (kind === 'free' ? 1 : S.gold)));
     var can = have >= c;

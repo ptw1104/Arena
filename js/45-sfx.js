@@ -63,6 +63,8 @@ function sfxMasterGain(){
 /* 설정 슬라이더 즉시 반영 — Web Audio 마스터 게인 + HTML 폴백 풀은 다음 재생 때 새 음량 사용 */
 function sfxApplyVolume(){
   var g = sfxMasterGain();
+  /* 뮤트 후 해제(2026-12-22): 게인 노드가 사라졌으면 다시 만든다 */
+  if (!_sfxMaster && g > 0 && sfxAvailable()){ try { sfxCtxGet(); } catch (e) {} }
   if (_sfxMaster && _sfxMaster.gain){ try { _sfxMaster.gain.value = g; } catch (e) {} }
   return g;
 }
@@ -73,7 +75,14 @@ function sfxAvailable(){
 
 function sfxCtxGet(){
   if (!sfxAvailable()) return null;
-  if (_sfxCtx) return _sfxCtx;
+  /* iOS 가 컨텍스트를 닫아버린 경우(closed) 와 게인 노드 누락 복구 — 2026-12-22 소리 먹통 픽스 */
+  if (_sfxCtx && _sfxCtx.state === 'closed'){ _sfxCtx = null; _sfxMaster = null; }
+  if (_sfxCtx){
+    if (!_sfxMaster && typeof _sfxCtx.createGain === 'function'){
+      try { _sfxMaster = _sfxCtx.createGain(); _sfxMaster.gain.value = sfxMasterGain(); _sfxMaster.connect(_sfxCtx.destination); } catch (e) { _sfxMaster = null; }
+    }
+    return _sfxCtx;
+  }
   try {
     var AC = window.AudioContext || window.webkitAudioContext;
     _sfxCtx = new AC();
@@ -86,14 +95,25 @@ function sfxCtxGet(){
   return _sfxCtx;
 }
 
+/* iOS 는 AudioContext 상태가 'suspended' 뿐 아니라 'interrupted'(중단) 로도 멈춘다
+   → running 이 아니면 항상 resume (2026-12-22 소리 먹통 픽스: suspended 만 보던 조건 보정) */
+function sfxResumeCtx(ctx){
+  if (!ctx) return false;
+  if (ctx.state !== 'running' && typeof ctx.resume === 'function'){
+    try {
+      var r = ctx.resume();
+      if (r && typeof r.then === 'function') r.then(function(){}, function(){});
+    } catch (e) {}
+  }
+  return true;
+}
+
 /* 첫 사용자 터치에서 AudioContext 를 만들고 잠긴 상태면 깨운다 (iOS 자동재생 정책).
    AudioContext 가 없으면 <audio> 풀을 만들고 무음 재생으로 잠금을 해제한다. */
 function sfxUnlock(){
   var ctx = sfxCtxGet();
   if (ctx){
-    if (ctx.state === 'suspended' && typeof ctx.resume === 'function'){
-      try { ctx.resume(); } catch (e) {}
-    }
+    sfxResumeCtx(ctx);
     if (!_sfxBuf && !_sfxBufFailed && !_sfxBufLoading) _sfxLoadBuf();
     return true;
   }
@@ -105,9 +125,7 @@ function sfxResume(){
     if (!sfxAvailable()) _sfxHtmlUnlock();
     return false;
   }
-  if (_sfxCtx.state === 'suspended' && typeof _sfxCtx.resume === 'function'){
-    try { _sfxCtx.resume(); } catch (e) {}
-  }
+  sfxResumeCtx(_sfxCtx);
   return true;
 }
 
@@ -422,9 +440,7 @@ function sfxPlay(name){
   if (sfxAvailable() && !_sfxUseHtml){
     var ctx = sfxCtxGet();
     if (ctx){
-      if (ctx.state === 'suspended' && typeof ctx.resume === 'function'){
-        try { ctx.resume(); } catch (e) {}
-      }
+      sfxResumeCtx(ctx);
       if (!_sfxBuf && !_sfxBufFailed) _sfxLoadBuf();
       if (_sfxBuf){
         played = _sfxStartBuf(ctx, def, name);

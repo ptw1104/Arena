@@ -283,7 +283,7 @@ function handleAdDungeon(kind){
 function adOfflineDoubleBtnHtml(rew){
   if (!caAdsRewardedEnabled() || !rew) return '';
   var sec = caAdsWaitSecs();
-  return '<button class="btn ad-btn ad-offline" type="button" data-act="adOfflineDouble">⏳ 2배 받기 (' + sec + '초)<small>+' + fmt(rew.gold * 2) + ' G</small></button>';
+  return '<button class="btn ad-btn ad-offline" type="button" data-act="adOfflineDouble">⏳ 2배 받기 (' + sec + '초)<small>+' + fmtGold(rew.gold * 2) + '</small></button>';
 }
 function handleAdOfflineDouble(){
   if (!caAdsRewardedEnabled()) return;
@@ -297,7 +297,7 @@ function handleAdOfflineDouble(){
     if (typeof _pendingOffline === 'undefined' || !_pendingOffline || _pendingOffline !== rew) return;
     claimOffline(rew);                         /* 기본 방치 보상 */
     claimOffline({gold: rew.gold});            /* 2배 추가 보상 */
-    toast('+' + fmt(rew.gold * 2) + ' G 수령 (2배 보상!)');
+    toast('+' + fmtGold(rew.gold * 2) + ' 수령 (2배 보상!)');
     _pendingOffline = null;
     closeModal();
     if (typeof markPanelDirty === 'function') markPanelDirty();

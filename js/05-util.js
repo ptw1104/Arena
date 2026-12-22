@@ -56,6 +56,10 @@ function fmtShort(n){
   if (n < (_numUnit === 'ko' ? 10000 : 1000)) return String(Math.ceil(n));
   return fmt(n);
 }
+/* 골드 금액 표기 — 영문 숫자 단위의 'G'(1000^7 = 10^21)와 골드 약자 'G'가 겹쳐 '13.5GG'·'438GG'·'140HG'처럼 보이던 문제(2026-12-22 실기기 IMG_7936·IMG_7938) 정리.
+   → 숫자 뒤에 골드 'G'를 붙이지 않고, HUD 골드(코인 아이콘 + 44.4G)와 같은 규칙으로 동전 표시(🪙)를 앞에 붙인다.
+   → '13.5G'(단위) 골드 = '🪙13.5G' · 28 골드 = '🪙28' · 한글 단위 '13.5해' 골드 = '🪙13.5해' */
+function fmtGold(n){ return '🪙' + fmt(n); }
 function pctText(v){ return Math.round(v * 1000) / 10 + '%'; }
 /* 별 표시는 항상 5개 슬롯 기준.
    ★1~5: 노란 별(금빛) star개 + 빈 별 5-star개

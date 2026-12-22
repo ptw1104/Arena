@@ -238,8 +238,10 @@ function fxcPixelRatio(){
   var r = 1;
   if (typeof window !== 'undefined' && window && window.devicePixelRatio) r = window.devicePixelRatio;
   if (!(r > 0)) r = 1;
-  /* v12 — Retina 3x 과부하 방지: 최대 1.5 배율 */
-  return Math.min(FXC_MAX_DPR, Math.max(1, r));
+  /* v12 — Retina 3x 과부하 방지: 최대 1.5 배율
+     🍎 iOS 저전력 가드 — 캔버스 픽셀 수를 줄여 가산 합성 GPU 메모리 급증 완화 (최대 1.25) */
+  var cap = (FXC.lowPower ? Math.min(FXC_MAX_DPR, 1.25) : FXC_MAX_DPR);
+  return Math.min(cap, Math.max(1, r));
 }
 function fxcResize(){
   var c = FXC.canvas, ctx = FXC.ctx;
@@ -280,9 +282,56 @@ function fxcInit(){
   if (FXC.ctx) return true;
   if (FXC.inited) return false;
   FXC.inited = true;
+  fxcLowPowerSetup();
   var ok = fxcBind();
   if (ok) fxcPreloadTextures();
   return ok;
+}
+
+/* ===== 🍎 iOS GPU 오버드로우 가드 (2026-12-22 실기기 핫픽스) =====
+   같은 순간에 궁극기(성광 폭발·심판) + 스킬(흡혈 베기·천상의 빛기둥) + 다수 파티클이
+   'lighter' 가산 합성으로 겹치면, iOS WKWebView 는 캔버스 한 프레임의 가산 블렌딩 면적이 커질 때
+   GPU 메모리가 급증해 프로세스가 강제 종료(리로드)된다 — Stage 144 실기기 43초 기록.
+   → iOS·모바일(저사양) 에서는 ① 동시 이펙트 상한·프레임당 그리기 예산을 낮추고
+     ② 한 번에 그리는 'heavy'(대형 텍스처/마법진) 이펙트 수를 3개로 제한하고
+     ③ 캔버스 해상도(DPR)도 1.25 로 제한한다. PC·데스크톱은 기존 그대로. */
+function fxcLowPower(){
+  try {
+    if (typeof navigator === 'undefined') return false;
+    var ua = navigator.userAgent || '';
+    if (/iPad|iPhone|iPod/.test(ua)) return true;
+    if (navigator.standalone === true && /Macintosh/.test(ua)) return true;
+    if (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1) return true;
+    if (/Android/.test(ua) && (navigator.maxTouchPoints || 0) > 0) return true;   /* 안드로이드 폼 — 같은 GPU 부담 */
+  } catch (e) {}
+  return false;   /* PC·데스크톱은 기존 그대로 (brief: iOS/모바일만 보강) */
+}
+function fxcLowPowerSetup(){
+  if (FXC._lowPowerSet) return FXC.lowPower;
+  FXC._lowPowerSet = true;
+  FXC.lowPower = fxcLowPower();
+  if (FXC.lowPower){
+    FXC.limit = 96;          /* 동시 이펙트 180 → 96 */
+    FXC.drawBudget = 110;    /* 프레임당 그리기 예산 */
+    FXC.heavyCap = 3;        /* 동시 heavy(대형) 이펙트 3개 */
+  } else {
+    FXC.drawBudget = 260;
+    FXC.heavyCap = 8;
+  }
+  return FXC.lowPower;
+}
+/* heavy 판정 — 대형 텍스처·다층 마법진·거대 링 계열 */
+var FXC_HEAVY_KINDS = { holyRay:1, hammer:1, clawRake:1, ultCircle:1, meteorImpact:1, meteor:1, shieldDome:1, lightRune:1, darkSlash:1 };
+function fxcHeavyCount(){
+  var n = 0;
+  for (var i = 0; i < FXC.items.length; i++){ if (FXC_HEAVY_KINDS[FXC.items[i].kind]) n++; }
+  return n;
+}
+function fxcDropOneHeavy(){
+  for (var i = 0; i < FXC.items.length; i++){
+    if (FXC_HEAVY_KINDS[FXC.items[i].kind]){ FXC.items.splice(i, 1); return true; }
+  }
+  return false;
 }
 
 /* ---- 아레나 상대 좌표 (DOM 실제 좌표 우선, 실패 시 기존 % 좌표 폴백) ---- */
@@ -327,6 +376,8 @@ function fxcAdd(it){
   if (!it || !it.kind) return null;
   if (!fxcInit()) return null;
   if (!fxcEnabledAll()) return null;
+  /* 🍎 iOS: heavy 이펙트 동시 3개 제한 — 가장 오래된 heavy 를 내보내고 새 것을 넣는다 */
+  if (FXC.lowPower && FXC_HEAVY_KINDS[it.kind] && fxcHeavyCount() >= (FXC.heavyCap || 3)) fxcDropOneHeavy();
   if (FXC.items.length >= FXC.limit){
     for (var i = 0; i < FXC.items.length; i++){
       if (FXC.items[i].kind === 'vignette'){ FXC.items.splice(i, 1); break; }
@@ -431,20 +482,39 @@ function fxcTick(dt){
 }
 
 /* ---- 빛 헬퍼 (선·호 미사용) — 그라디언트 사각 채움 + 스프라이트만 사용 ---- */
+/* 🍎 그라디언트 캐시 — 예전에는 빛망울/링 1회마다 createRadialGradient 를 새로 만들어(프레임당 수십~수백 개)
+   iOS WKWebView 에서 GC·GPU 부담이 졌다. 팔레트 색·반지름 버킷 단위로 재사용한다. */
+var FXC_GRAD_CACHE = {}, FXC_GRAD_CACHE_N = 0;
+function fxcGradCacheKey(kind, r, c1, c2, c3){
+  return kind + '|' + Math.max(1, Math.round(r / 4) * 4) + '|' + c1 + '|' + c2 + '|' + c3;
+}
+function fxcCachePut(key, g){
+  if (FXC_GRAD_CACHE_N > 240){ FXC_GRAD_CACHE = {}; FXC_GRAD_CACHE_N = 0; }
+  FXC_GRAD_CACHE[key] = g; FXC_GRAD_CACHE_N++;
+}
 /* 부드러운 빛망울 — 원형 그라디언트를 사각 채움(fillRect)으로 그린다 (경로·호·스트로크 미사용) */
 function fxcGlowDot(ctx, x, y, r, pal, a){
   if (!(r > 0) || !(a > 0)) return;
   if (typeof ctx.createRadialGradient === 'function'){
-    var g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    if (g && g.addColorStop){
-      g.addColorStop(0, pal.core);
-      g.addColorStop(0.28, pal.main);
-      g.addColorStop(0.62, fxcRgba(pal.edge, 0.55));
-      g.addColorStop(1, fxcRgba(pal.edge, 0));
+    var e55 = fxcRgba(pal.edge, 0.55), e0 = fxcRgba(pal.edge, 0);
+    var gk = fxcGradCacheKey('dot', r, pal.core, pal.main, pal.edge);
+    var g = FXC_GRAD_CACHE[gk];
+    if (!g){
+      g = ctx.createRadialGradient(0, 0, 0, 0, 0, Math.max(1, r));
+      if (g && g.addColorStop){
+        g.addColorStop(0, pal.core);
+        g.addColorStop(0.28, pal.main);
+        g.addColorStop(0.62, e55);
+        g.addColorStop(1, e0);
+        fxcCachePut(gk, g);
+      } else { g = null; }
+    }
+    if (g){
       ctx.save();
       ctx.globalAlpha = fxcClamp01(a);
+      ctx.translate(x, y);
       ctx.fillStyle = g;
-      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      ctx.fillRect(-r, -r, r * 2, r * 2);
       ctx.restore();
       return;
     }
@@ -461,18 +531,28 @@ function fxcSoftRing(ctx, x, y, r, color, alpha, flat, thick){
   if (!(r > 0) || !(alpha > 0)) return;
   var bw = Math.max(0.12, thick == null ? 0.34 : thick);
   if (typeof ctx.createRadialGradient === 'function'){
-    var g = ctx.createRadialGradient(0, 0, r * (1 - bw), 0, 0, r * 1.08);
-    if (g && g.addColorStop){
-      g.addColorStop(0, fxcRgba(color, 0));
-      g.addColorStop(0.52, fxcRgba(color, 0.9));
-      g.addColorStop(0.8, fxcRgba(color, 0.32));
-      g.addColorStop(1, fxcRgba(color, 0));
+    var rk = Math.max(1, Math.round(r / 4) * 4);
+    var rk0 = Math.round(rk * (1 - bw) / 4) * 4;
+    var gk = 'ring|' + rk + '|' + rk0 + '|' + color;
+    var g = FXC_GRAD_CACHE[gk];
+    if (!g){
+      g = ctx.createRadialGradient(0, 0, Math.max(0, rk0), 0, 0, rk * 1.08);
+      if (g && g.addColorStop){
+        g.addColorStop(0, fxcRgba(color, 0));
+        g.addColorStop(0.52, fxcRgba(color, 0.9));
+        g.addColorStop(0.8, fxcRgba(color, 0.32));
+        g.addColorStop(1, fxcRgba(color, 0));
+        fxcCachePut(gk, g);
+      } else { g = null; }
+    }
+    if (g){
       ctx.save();
       ctx.translate(x, y);
       if (flat) ctx.scale(1, flat);
       ctx.globalAlpha = fxcClamp01(alpha);
       ctx.fillStyle = g;
-      ctx.fillRect(-r * 1.12, -r * 1.12, r * 2.24, r * 2.24);
+      var rr = 1.12 * Math.max(1, Math.round(r / 4) * 4) / r;
+      ctx.fillRect(-r * rr, -r * rr, r * rr * 2, r * rr * 2);
       ctx.restore();
       return;
     }
@@ -516,10 +596,14 @@ function fxcDrawAll(){
   var arr = FXC.items, i, it;
   try {
     ctx.clearRect(0, 0, FXC.w || 360, FXC.h || 240);
+    var budget = FXC.drawBudget || 260;
+    var drawn = 0;
     for (i = 0; i < arr.length; i++){
       it = arr[i];
       if (it.t < 0) continue;
       if (it.kind === 'vignette'){ fxcDrawVignette(ctx, it); continue; }
+      if (drawn >= budget) continue;        /* 🍎 프레임당 그리기 예산 — 가산 합성 면적 폭증 방지 */
+      drawn++;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       fxcDrawItem(ctx, it);

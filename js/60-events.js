@@ -68,15 +68,15 @@ function patchHeroModal(){
   var c1 = maxed ? 0 : lvCost(id), c10 = maxed ? 0 : lvCostTotal(id, 10);
   var aStepM = maxed ? 0 : adaptiveUnitStep('hero', id);
   var aCostM = maxed ? 0 : lvCostTotal(id, aStepM);
-  patchCostBtn(document.getElementById('hmB1-' + id), { cost: c1, locked: maxed, span: maxed ? 'MAX' : fmt(c1) + 'G' });
-  patchCostBtn(document.getElementById('hmB10-' + id), { cost: c10, locked: maxed, span: maxed ? 'MAX' : fmt(c10) + 'G' });
-  patchCostBtn(document.getElementById('hmBA-' + id), { cost: aCostM, step: aStepM, locked: (maxed || aStepM < 1), text: 'Lv+' + aStepM + ' ', span: maxed ? 'MAX' : (aStepM > 0 ? fmt(aCostM) + 'G' : '골드 부족') });
+  patchCostBtn(document.getElementById('hmB1-' + id), { cost: c1, locked: maxed, span: maxed ? 'MAX' : fmtGold(c1) });
+  patchCostBtn(document.getElementById('hmB10-' + id), { cost: c10, locked: maxed, span: maxed ? 'MAX' : fmtGold(c10) });
+  patchCostBtn(document.getElementById('hmBA-' + id), { cost: aCostM, step: aStepM, locked: (maxed || aStepM < 1), text: 'Lv+' + aStepM + ' ', span: maxed ? 'MAX' : (aStepM > 0 ? fmtGold(aCostM) : '골드 부족') });
   patchCostBtn(document.getElementById('hmBM-' + id), { cost: 0, locked: maxed });
   /* 이미 존재하는 레벨 초기화 버튼의 환급액만 갱신 (Lv 1→2 첫 레벨업은 forceFull 로 새로 그림) */
   var rh = document.getElementById('hmReset-' + id);
   if (rh && typeof rh.querySelector === 'function'){
     var costEl = rh.querySelector('.cost');
-    var rtxt = '+' + fmt(heroRefundGold(id)) + 'G';
+    var rtxt = '+' + fmtGold(heroRefundGold(id));
     if (costEl && costEl.textContent !== rtxt) costEl.textContent = rtxt;
   }
   if (typeof refreshAffordability === 'function') refreshAffordability();
@@ -386,7 +386,7 @@ function handleAct(act, node){
 
     case 'resetHero': {
       var rh = doResetHero(id);
-      toast(rh.ok ? (HERO_BY_ID[id].name + ' Lv ' + rh.before + ' → 1 · ' + fmt(rh.refund) + ' G 환급') : rh.msg);
+      toast(rh.ok ? (HERO_BY_ID[id].name + ' Lv ' + rh.before + ' → 1 · ' + fmtGold(rh.refund) + ' 환급') : rh.msg);
       if (rh.ok){ markPanelDirty(); refreshHeroModal(true); }
       break;
     }
@@ -718,7 +718,7 @@ function handleAct(act, node){
     case 'claimOffline':
       if (_pendingOffline){
         claimOffline(_pendingOffline);
-        toast('+' + fmt(_pendingOffline.gold) + ' G 수령');
+        toast('+' + fmtGold(_pendingOffline.gold) + ' 수령');
         _pendingOffline = null;
       }
       closeModal();
@@ -1061,7 +1061,7 @@ function showPullResult(res, keepAuto){
   if (cur === 'ad') costTxt = '<span>광고 보상 고급 10회</span>';
   else if (cur === 'free') costTxt = '<span>무료</span>';
   else if (cur === 'ticket') costTxt = '<img src="assets/gui/ic_ticket_s.webp" alt="">' + fmt(res.cost || 1) + ' 모집권';
-  else if (cur === 'gold') costTxt = '<img src="assets/gui/ic_coin_s.webp" alt="">' + fmt(res.cost || 0) + ' G';
+  else if (cur === 'gold') costTxt = '<img src="assets/gui/ic_coin_s.webp" alt="">' + fmt(res.cost || 0);
   else if (cur === 'mixed') costTxt = '<img src="assets/gui/ic_ticket_s.webp" alt="">' + fmt(res.ticketsUsed || 0) + ' 모집권 + <img src="assets/gui/ic_gem_s.webp" alt="">' + fmt(res.gemsUsed || 0) + ' 보석 소모';
   else costTxt = '<img src="assets/gui/ic_gem_s.webp" alt="">' + fmt(res.cost || 0) + ' 보석';
   var rows = pullRows(n);
@@ -1229,8 +1229,8 @@ function showDungeonResult(res){
   h += '<div class="m-sub">' + res.target + ' · Tier ' + res.tier + ' · '
     + (res.killed ? ('제한시간 내 처치 성공 (' + res.timeUsed.toFixed(1) + '초)') : ('누적 피해 ' + pctText(res.ratio) + ' 달성')) + '</div>';
   h += '<div class="m-big">'
-    + (isGem ? ('보석 +' + fmt(res.gems)) : ('+' + fmt(res.gold) + ' G'))
-    + '<small>처치 보상 ' + (isGem ? ('보석 +' + fmt(res.fullGems)) : ('+' + fmt(res.fullGold) + ' G')) + '</small></div>';
+    + (isGem ? ('보석 +' + fmt(res.gems)) : ('+' + fmtGold(res.gold)))
+    + '<small>처치 보상 ' + (isGem ? ('보석 +' + fmt(res.fullGems)) : ('+' + fmtGold(res.fullGold))) + '</small></div>';
   /* 황금 유적은 골드 전용 던전 — 보석 보상 없음 */
   if (res.killed && res.nextTier){
     h += '<div class="m-note dg-next-note">Tier ' + res.nextTier + ' 해금! 다음 보상이 ' + dungeonTierRewardText(res.kind) + '배로 늘어납니다.</div>';
@@ -1304,7 +1304,7 @@ function showRebirthResultModal(rr){
 function showOfflineModal(rew){
   var h = '<h2>원정에서 돌아왔습니다</h2>'
     + '<div class="m-sub">용병단이 ' + durationText(rew.ms) + ' 동안 자동으로 사냥했습니다.</div>'
-    + '<div class="m-big">+' + fmt(rew.gold) + ' G<small>Stage ' + S.stage + ' 방치 보상</small></div>'
+    + '<div class="m-big">+' + fmtGold(rew.gold) + '<small>Stage ' + S.stage + ' 방치 보상</small></div>'
     + '<div class="m-note">최대 ' + Math.round(offlineCapMs() / 3600000) + '시간까지 쌓입니다.</div>'
     + '<div class="m-actions m-stack">'
     + (typeof adOfflineDoubleBtnHtml === 'function' ? adOfflineDoubleBtnHtml(rew) : '')   /* ⏳ 2배 받기 (15초) — rewarded.enabled=false 면 빈 문자열 */
@@ -1577,6 +1577,10 @@ function bindEvents(){
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function'){
     window.addEventListener('resize', function(){ applyPcScale(); iosFullHeightFix(); });
     window.addEventListener('orientationchange', function(){ setTimeout(function(){ applyPcScale(); iosFullHeightFix(); }, 120); });
+    /* iOS Safari 주소창·홈바 변화처럼 innerHeight 만 바뀌는 경우도 즉시 반영 */
+    if (window.visualViewport && window.visualViewport.addEventListener){
+      window.visualViewport.addEventListener('resize', function(){ iosFullHeightFix(); });
+    }
   }
   /* 모바일 자동재생 정책 — 첫 사용자 터치/클릭에 BGM · SFX 재생 시작 */
   var unlockBgm = function(){ if (typeof bgmStartOnGesture === 'function') bgmStartOnGesture(); };
@@ -1602,6 +1606,7 @@ function bindEvents(){
 var BGM_VOL = 0.36;            /* 내부 기준 게인 — 기본 슬라이더 60% × 0.36 = 0.216 (예전 35% 체감과 비슷) · 100% → 0.36 */
 var _bgmCtx = null, _bgmGain = null, _bgmNode = null, _bgmBuf = null;
 var _bgmBufLoading = false, _bgmBufFailed = false, _bgmNodeWant = false, _bgmFallback = false;
+var _bgmNodeAt = 0;            /* 현재 소스 노드를 시작한 시각 — 비정상 종료(onended) 시 무한 재시작 방지 */
 var _bgmUnlocked = false;
 var _bgmNeedRetry = false;    /* 숨김/차단 뒤 다시 재생이 필요한 상태 */
 var _bgmBlocked = false;      /* Autoplay blocked 판정 */
@@ -1616,6 +1621,8 @@ function bgmGainVal(){
 /* 슬라이더 변경 즉시 반영 — GainNode.gain 실시간 + (폴백) <audio>.volume */
 function bgmApplyGain(){
   var g = bgmGainVal();
+  /* 무음 해제(2026-12-22): 게인 노드가 사라졌으면 다시 만든다 */
+  if (!_bgmGain && g > 0 && typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext)){ try { _bgmCtxGet(); } catch (e) {} }
   if (_bgmGain && _bgmGain.gain){ try { _bgmGain.gain.value = g; } catch (e) {} }
   var a = bgmEl();
   if (a){ try { a.volume = Math.max(0, Math.min(1, (typeof bgmVolNow === 'function') ? bgmVolNow() : 0.6)); } catch (e) {} }
@@ -1635,11 +1642,13 @@ function bgmSyncBtn(){
 }
 function _bgmCtxGet(){
   if (typeof window === 'undefined' || !(window.AudioContext || window.webkitAudioContext)) return null;
-  if (_bgmCtx) return _bgmCtx;
+  /* iOS 가 컨텍스트를 닫아버린 경우(closed) · 게인 누락 복구 — 2026-12-22 소리 먹통 픽스 */
+  if (_bgmCtx && _bgmCtx.state === 'closed'){ _bgmCtx = null; _bgmGain = null; _bgmNode = null; }
+  if (_bgmCtx && _bgmGain) return _bgmCtx;
   try {
-    _bgmCtx = (typeof sfxCtxGet === 'function') ? sfxCtxGet() : null;
+    if (!_bgmCtx) _bgmCtx = (typeof sfxCtxGet === 'function') ? sfxCtxGet() : null;
     if (!_bgmCtx){ var AC = window.AudioContext || window.webkitAudioContext; _bgmCtx = new AC(); }
-    if (_bgmCtx && typeof _bgmCtx.createGain === 'function'){
+    if (_bgmCtx && !_bgmGain && typeof _bgmCtx.createGain === 'function'){
       _bgmGain = _bgmCtx.createGain();
       _bgmGain.gain.value = bgmGainVal();
       _bgmGain.connect(_bgmCtx.destination);
@@ -1673,7 +1682,7 @@ function _bgmLoadBuf(){
       });
     }).then(function(buf){
       _bgmBuf = buf || null; _bgmBufLoading = false;
-      if (_bgmBuf && _bgmNodeWant && bgmOn() && _bgmUnlocked) bgmStartNode();
+      if (_bgmBuf && _bgmNodeWant && bgmOn() && _bgmUnlocked){ if (!bgmStartNode()) bgmPlay(); }
     }, function(){
       _bgmBufLoading = false;
       _bgmBufFallback();
@@ -1693,13 +1702,24 @@ function bgmStartNode(){
   var ctx = _bgmCtxGet();
   if (!ctx || !_bgmBuf) return false;
   if (_bgmNode) return true;
+  /* iOS WKWebView: AudioContext 가 suspended/interrupted 상태일 때 start(0) 한 소스는
+     재개(resume) 후에도 소리가 안 나는 경우가 있어, running 일 때만 노드를 만든다 (bgmPlay 가 resume 후 재시도) */
+  if (ctx.state !== 'running') return false;
   try {
     var src = ctx.createBufferSource();
     src.buffer = _bgmBuf;
     src.loop = true;
+    var self = src;
+    src.onended = function(){
+      if (_bgmNode !== self) return;          /* 의도적 정지(교체·일시정지)는 무시 */
+      _bgmNode = null;
+      /* 뮤트/중단으로 소스가 예기치 않게 끝났으면 — 재생을 원하는 상태일 때만 새 소스로 재시작 */
+      if (_bgmNodeWant && bgmOn() && _bgmUnlocked && (Date.now() - _bgmNodeAt) > 300) bgmPlay();
+    };
     if (_bgmGain) src.connect(_bgmGain); else src.connect(ctx.destination);
     src.start(0);
     _bgmNode = src;
+    _bgmNodeAt = Date.now();
     _bgmBufFailed = false;
     return true;
   } catch (e) { return false; }
@@ -1725,15 +1745,22 @@ function bgmPlay(){
   if (!_bgmFallback){
     var ctx = _bgmCtxGet();
     if (ctx){
-      if (ctx.state !== 'running' && typeof ctx.resume === 'function'){
+      if (ctx.state !== 'running'){
+        /* 2026-12-22 소리 먹통 픽스 — iOS 는 'suspended' 뿐 아니라 'interrupted' 로도 멈춘다.
+           1) 멈춘 컨텍스트에서 만든 이전 소스 노드는 버리고,
+           2) 반드시 지금(사용자 제스처 안) ctx.resume() 을 건 뒤
+           3) resume 이 완료되면 새 AudioBufferSourceNode 를 만들어 시작한다. */
+        bgmStopNode();
         try {
-          var rp = ctx.resume();
+          var rp = (typeof ctx.resume === 'function') ? ctx.resume() : null;
           if (rp && typeof rp.then === 'function'){
             rp.then(function(){
               if (_bgmNodeWant && bgmOn() && _bgmUnlocked){ _bgmBlocked = false; _bgmNeedRetry = false; bgmDisarmRetry(); bgmStartNode(); }
             }, function(){ _bgmBlocked = true; _bgmNeedRetry = true; bgmArmRetry(); });
           }
         } catch (e) {}
+        if (!_bgmBuf){ _bgmLoadBuf(); }
+        return true;
       }
       if (_bgmBuf){ if (bgmStartNode()) return true; }
       else { _bgmLoadBuf(); return true; }         /* 디코딩 끝나면 자동 시작 */
@@ -1791,7 +1818,11 @@ function bgmStartOnGesture(){
   var first = !_bgmUnlocked;
   _bgmUnlocked = true;
   if (!bgmOn()) return;
-  if (first || _bgmNeedRetry || _bgmBlocked) bgmPlay();
+  /* 재생이 필요한 경우에만 시도 — 첫 재생 · 차단 · 소스 노드 없음(뮤트/종료 후) · 멈춘 컨텍스트(interrupted 등) */
+  var bctx = _bgmFallback ? null : _bgmCtxGet();
+  var ctxStopped = !!(bctx && bctx.state !== 'running' && _bgmNodeWant);
+  var noNode = !_bgmFallback && !_bgmNode && _bgmNodeWant;
+  if (first || _bgmNeedRetry || _bgmBlocked || noNode || ctxStopped) bgmPlay();
 }
 function bgmToggle(){
   if (!S) return;
@@ -1912,11 +1943,14 @@ function setPcScalePref(v){
   return s;
 }
 
-/* ---- 🍎 iOS 홈 화면 앱(standalone PWA) 전체 높이 보정 ----
-   iOS standalone WebView는 레이아웃 뷰포트(innerHeight)가 화면 맨 아래 홈인디게이터 띠만큼 짧게 잡히고 위에 붙는다.
-   → 타이틀·카드깡(가챠) 배경과 테두리 프레임이 하단에서 끊기고 그 아래 검은 띠가 보임.
-   standalone 일 때만 --vv-full = max(innerHeight, screen.height) 를 심어 타이틀·뽑기 화면이 화면 맨 끝까지 덮게 한다.
-   (일반 브라우저·PC·데스크톱은 아무것도 하지 않는다) */
+/* ---- 🍎 iOS 홈 화면 앱(standalone PWA) 뷰포트 높이 보정 ----
+   2026-12-22 실기기(IMG_7935 · IMG_7937) 핫픽스:
+   · iOS standalone WebView는 보이는 뷰포트(window.innerHeight)가 실제 화면 높이(screen.height)보다 짧게 잡히고,
+     그 아래 홈인디케이터 띠는 웹뷰 바깥(root 캔버스 배경색)으로 칠해진다.
+   · 이전 패치처럼 --vv-full = max(innerHeight, screen.height) 로 컨테이너를 화면 끝까지 늘리면
+     타이틀 [세계관·도움말]/[설정] 버튼과 뽑기 [확인] 버튼이 보이지 않는 영역으로 밀려 반쯤 잘린다.
+   → 컨테이너(--vv-full)는 항상 보이는 뷰포트(window.innerHeight)에 정확히 맞추고,
+     뷰포트 아래 띠는 root 캔버스 배경색(html.title-open = #04050a · html.gacha-lock = #07080e)으로만 이어 끊김 없이 보이게 한다. */
 function isIosStandalone(){
   try {
     if (typeof navigator !== 'undefined' && navigator.standalone === true) return true;
@@ -1928,11 +1962,10 @@ function iosFullHeightFix(){
   if (typeof document === 'undefined' || !document.documentElement) return 0;
   var root = document.documentElement;
   if (!isIosStandalone()){ try { root.style.removeProperty('--vv-full'); } catch (e) {} return 0; }
-  var ih = (typeof window !== 'undefined' && window.innerHeight) || 0;
-  var sh = (typeof window !== 'undefined' && window.screen && window.screen.height) || 0;
-  var full = Math.max(ih, sh);
-  if (full > 0){ try { root.style.setProperty('--vv-full', full + 'px'); } catch (e) {} }
-  return full;
+  var ih = (typeof window !== 'undefined' && window.innerHeight) || root.clientHeight || 0;
+  /* screen.height 는 절대 쓰지 않는다 — 보이는 뷰포트(innerHeight)보다 크면 UI 가 화면 밖으로 밀려 잘린다 */
+  if (ih > 0){ try { root.style.setProperty('--vv-full', Math.round(ih) + 'px'); } catch (e) {} }
+  return ih;
 }
 
 /* ---- 클라우드 자동 동기화 직후 오프라인 보상 확인 ----
@@ -2100,6 +2133,8 @@ function showTitleScreen(fromBoot){
   var bg = (el.querySelector ? el.querySelector('.title-bg') : null);
   if (bg && bg.style) bg.style.backgroundImage = '';
   el.hidden = false;
+  /* 뷰포트 밖(홈인디케이터 띠) root 캔버스 배경을 타이틀 하단 색(#04050a)과 맞춰 끊김 없는 밤색으로 */
+  if (typeof document !== 'undefined' && document.documentElement && document.documentElement.classList) toggleCls(document.documentElement, 'title-open', true);
   if (el.classList){
     el.classList.remove('show');
     void el.offsetWidth;
@@ -2110,6 +2145,7 @@ function showTitleScreen(fromBoot){
 }
 function hideTitleScreen(){
   var el = document.getElementById('titleScreen');
+  if (typeof document !== 'undefined' && document.documentElement && document.documentElement.classList) toggleCls(document.documentElement, 'title-open', false);
   if (el){
     el.hidden = true;
     /* 타이틀 키아트(title_keyart.jpg, 디코딩 ≈3.5MB)를 GPU 메모리에서 즉시 해제 — 전투 중 메모리 확보.

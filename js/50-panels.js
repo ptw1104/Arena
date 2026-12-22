@@ -164,14 +164,14 @@ function partySlotHtml(role){
     + '<span class="ps-stat tag" style="--tc:' + tg.color + '">' + tg.name + '</span>'
     + '</div>';
   h += '<div class="ps-acts">';
-  h += '<button id="psB1-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="1" data-cost="' + c1 + '"' + (maxed ? ' data-locked="1" disabled' : '') + '>+1<small>' + (maxed ? 'MAX' : fmt(c1) + 'G') + '</small></button>';
-  h += '<button id="psB10-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="10" data-cost="' + c10 + '"' + (maxed ? ' data-locked="1" disabled' : '') + '>+10<small>' + (maxed ? 'MAX' : fmt(c10) + 'G') + '</small></button>';
-  h += '<button id="psB50-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="50" data-cost="' + c50 + '"' + (maxed ? ' data-locked="1" disabled' : '') + '>+50<small>' + (maxed ? 'MAX' : fmt(c50) + 'G') + '</small></button>';
+  h += '<button id="psB1-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="1" data-cost="' + c1 + '"' + (maxed ? ' data-locked="1" disabled' : '') + '>+1<small>' + (maxed ? 'MAX' : fmtGold(c1)) + '</small></button>';
+  h += '<button id="psB10-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="10" data-cost="' + c10 + '"' + (maxed ? ' data-locked="1" disabled' : '') + '>+10<small>' + (maxed ? 'MAX' : fmtGold(c10)) + '</small></button>';
+  h += '<button id="psB50-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="50" data-cost="' + c50 + '"' + (maxed ? ' data-locked="1" disabled' : '') + '>+50<small>' + (maxed ? 'MAX' : fmtGold(c50)) + '</small></button>';
   var kA = maxed ? 0 : lvAffordableCount(id);
   var aStep = maxed ? 0 : adaptiveUnitStep('hero', id);
   var aCost = maxed ? 0 : lvCostTotal(id, aStep);
   var aLock = (maxed || aStep < 1) ? ' data-locked="1" disabled' : '';
-  h += '<button id="psBA-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="adaptive" data-step="' + aStep + '" data-cost="' + aCost + '"' + aLock + '>+' + aStep + '<small>' + (maxed ? 'MAX' : (aStep > 0 ? fmt(aCost) + 'G' : '골드 부족')) + '</small></button>';
+  h += '<button id="psBA-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="adaptive" data-step="' + aStep + '" data-cost="' + aCost + '"' + aLock + '>+' + aStep + '<small>' + (maxed ? 'MAX' : (aStep > 0 ? fmtGold(aCost) : '골드 부족')) + '</small></button>';
   var maxSmall = maxed ? 'MAX' : (kA > 0 ? ('+' + kA) : '0');
   h += '<button id="psBM-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="max" data-cost="0"' + (maxed ? ' data-locked="1" disabled' : '') + '>MAX<small>' + maxSmall + '</small></button>';
   h += '</div>';
@@ -465,12 +465,12 @@ function heroModalHtml(hero){
   h += inParty
     ? '<button class="btn" type="button" disabled>편성 중</button>'
     : '<button class="btn" type="button" data-act="deploy" data-id="' + id + '">파티 편성</button>';
-  h += '<button id="hmB1-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="1" data-cost="' + c1 + '"' + lock + '>Lv+1 <span class="cost">' + (maxed ? 'MAX' : fmt(c1) + 'G') + '</span></button>';
-  h += '<button id="hmB10-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="10" data-cost="' + c10 + '"' + lock + '>Lv+10 <span class="cost">' + (maxed ? 'MAX' : fmt(c10) + 'G') + '</span></button>';
+  h += '<button id="hmB1-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="1" data-cost="' + c1 + '"' + lock + '>Lv+1 <span class="cost">' + (maxed ? 'MAX' : fmtGold(c1)) + '</span></button>';
+  h += '<button id="hmB10-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="10" data-cost="' + c10 + '"' + lock + '>Lv+10 <span class="cost">' + (maxed ? 'MAX' : fmtGold(c10)) + '</span></button>';
   var kM = maxed ? 0 : lvAffordableCount(id);
   var aStepM = maxed ? 0 : adaptiveUnitStep('hero', id);
   var aCostM = maxed ? 0 : lvCostTotal(id, aStepM);
-  h += '<button id="hmBA-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="adaptive" data-step="' + aStepM + '" data-cost="' + aCostM + '"' + ((maxed || aStepM < 1) ? ' data-locked="1" disabled' : '') + '>Lv+' + aStepM + ' <span class="cost">' + (maxed ? 'MAX' : (aStepM > 0 ? fmt(aCostM) + 'G' : '골드 부족')) + '</span></button>';
+  h += '<button id="hmBA-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="adaptive" data-step="' + aStepM + '" data-cost="' + aCostM + '"' + ((maxed || aStepM < 1) ? ' data-locked="1" disabled' : '') + '>Lv+' + aStepM + ' <span class="cost">' + (maxed ? 'MAX' : (aStepM > 0 ? fmtGold(aCostM) : '골드 부족')) + '</span></button>';
   h += '<button id="hmBM-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="max" data-cost="0"' + lock + '>' + (maxed ? 'Lv MAX' : 'Lv MAX') + '</button>';
   var starTxt;
   var soulHaveM = soulCount(hero.grade);
@@ -480,7 +480,7 @@ function heroModalHtml(hero){
   else starTxt = (o.star >= 5 ? '초월 ★' : '승급 ★') + o.star + '→★' + (o.star + 1) + '<span class="cost">' + (si.need === 0 ? '' : ('중복 ' + o.dup + '/' + si.need + (o.dup < si.need ? (' · 파편 ' + shardNeedM + '/' + soulHaveM) : ' · 중복만으로 승급'))) + '</span>';
   h += '<button class="btn gold hm-star-btn" type="button" data-act="starUp" data-id="' + id + '"' + (canStar ? '' : ' disabled') + '>' + starTxt + '</button>';
   if (o.lv > 1)
-    h += '<button id="hmReset-' + id + '" class="btn" type="button" data-act="resetHero" data-id="' + id + '">레벨 초기화 <span class="cost">+' + fmt(heroRefundGold(id)) + 'G</span></button>';
+    h += '<button id="hmReset-' + id + '" class="btn" type="button" data-act="resetHero" data-id="' + id + '">레벨 초기화 <span class="cost">+' + fmtGold(heroRefundGold(id)) + '</span></button>';
   h += '</div>';
   /* ★ 승급 재료 안내 — 중복 카드 우선, 부족분은 같은 등급 영혼 파편 10개가 중복 1장 대체 */
   h += '<div class="hm-star-note" aria-label="승급 재료">'
@@ -528,10 +528,10 @@ function renderSkills(){
       + '<div class="us-bottom">'
       + '<div class="ult-desc">' + u.desc + '</div>'
       + '<div class="ult-btns">'
-      + '<button id="ultB1-' + u.id + '" class="btn small gold" type="button" data-act="ultUp" data-id="' + u.id + '" data-mode="1" data-cost="' + (maxed ? 0 : cost) + '"' + lock + '><b>+1</b><span class="cost">' + (maxed ? 'MAX' : fmt(cost) + 'G') + '</span></button>'
-      + '<button id="ultB10-' + u.id + '" class="btn small gold" type="button" data-act="ultUp" data-id="' + u.id + '" data-mode="10" data-cost="' + c10 + '"' + lock + '><b>+10</b><span class="cost">' + (maxed ? 'MAX' : fmt(c10) + 'G') + '</span></button>'
-      + '<button id="ultB50-' + u.id + '" class="btn small gold" type="button" data-act="ultUp" data-id="' + u.id + '" data-mode="50" data-cost="' + c50 + '"' + lock + '><b>+50</b><span class="cost">' + (maxed ? 'MAX' : fmt(c50) + 'G') + '</span></button>'
-      + '<button id="ultBA-' + u.id + '" class="btn small gold" type="button" data-act="ultUp" data-id="' + u.id + '" data-mode="adaptive" data-step="' + aStepU + '" data-cost="' + aCostU + '"' + aLockU + '><b>+' + aStepU + '</b><span class="cost">' + (maxed ? 'MAX' : (aStepU > 0 ? fmt(aCostU) + 'G' : '골드 부족')) + '</span></button>'
+      + '<button id="ultB1-' + u.id + '" class="btn small gold" type="button" data-act="ultUp" data-id="' + u.id + '" data-mode="1" data-cost="' + (maxed ? 0 : cost) + '"' + lock + '><b>+1</b><span class="cost">' + (maxed ? 'MAX' : fmtGold(cost)) + '</span></button>'
+      + '<button id="ultB10-' + u.id + '" class="btn small gold" type="button" data-act="ultUp" data-id="' + u.id + '" data-mode="10" data-cost="' + c10 + '"' + lock + '><b>+10</b><span class="cost">' + (maxed ? 'MAX' : fmtGold(c10)) + '</span></button>'
+      + '<button id="ultB50-' + u.id + '" class="btn small gold" type="button" data-act="ultUp" data-id="' + u.id + '" data-mode="50" data-cost="' + c50 + '"' + lock + '><b>+50</b><span class="cost">' + (maxed ? 'MAX' : fmtGold(c50)) + '</span></button>'
+      + '<button id="ultBA-' + u.id + '" class="btn small gold" type="button" data-act="ultUp" data-id="' + u.id + '" data-mode="adaptive" data-step="' + aStepU + '" data-cost="' + aCostU + '"' + aLockU + '><b>+' + aStepU + '</b><span class="cost">' + (maxed ? 'MAX' : (aStepU > 0 ? fmtGold(aCostU) : '골드 부족')) + '</span></button>'
       + '<button id="ultBM-' + u.id + '" class="btn small gold" type="button" data-act="ultUp" data-id="' + u.id + '" data-mode="max" data-cost="' + (maxed ? 0 : cost) + '"' + lock + '><b>MAX</b><span class="cost">' + (maxed ? 'MAX' : '가능') + '</span></button>'
       + '</div></div></div>';
   }
@@ -761,8 +761,8 @@ function renderRecruit(){
   /* 1) 일반 모집 (골드) */
   h += '<div class="recruit-sec"><div class="recruit-lbl"><b>일반 모집</b><span>골드</span></div>';
   h += '<div class="gc-btns two">';
-  h += '<button class="btn gb" type="button" data-act="pull" data-kind="gold" data-id="1" data-cost="' + gc + '" aria-label="일반 모집 1회">일반 1회<small>' + fmt(gc) + ' G</small></button>';
-  h += '<button class="btn gb" type="button" data-act="pull" data-kind="gold" data-id="10" data-cost="' + gc10 + '" aria-label="일반 모집 10회">일반 10회<small>' + fmt(gc10) + ' G</small></button>';
+  h += '<button class="btn gb" type="button" data-act="pull" data-kind="gold" data-id="1" data-cost="' + gc + '" aria-label="일반 모집 1회">일반 1회<small>' + fmtGold(gc) + '</small></button>';
+  h += '<button class="btn gb" type="button" data-act="pull" data-kind="gold" data-id="10" data-cost="' + gc10 + '" aria-label="일반 모집 10회">일반 10회<small>' + fmtGold(gc10) + '</small></button>';
   h += '</div></div>';
   /* 2) 고급 모집 (보석 · 무료 · 모집권) */
   h += '<div class="recruit-sec"><div class="recruit-lbl"><b>고급 모집</b><span>보석 · 모집권</span></div>';
@@ -856,10 +856,10 @@ function renderRelics(){
       + '</div>'
       + '</div>'
       + '<div class="rs-btns">'
-      + '<button id="rlB1-' + r.id + '" class="btn" type="button" data-act="relic" data-id="' + r.id + '" data-mode="1" data-cost="' + c1 + '"' + lock + '><b>x1</b><span>' + (maxed ? 'MAX' : fmt(c1) + 'G') + '</span></button>'
-      + '<button id="rlB10-' + r.id + '" class="btn" type="button" data-act="relic" data-id="' + r.id + '" data-mode="10" data-cost="' + c10 + '"' + lock + '><b>x' + (maxed ? 10 : n10) + '</b><span>' + (maxed ? 'MAX' : fmt(c10) + 'G') + '</span></button>'
-      + '<button id="rlB50-' + r.id + '" class="btn" type="button" data-act="relic" data-id="' + r.id + '" data-mode="50" data-cost="' + c50 + '"' + lock + '><b>x' + (maxed ? 50 : Math.min(50, relicRemain(r.id))) + '</b><span>' + (maxed ? 'MAX' : fmt(c50) + 'G') + '</span></button>'
-      + '<button id="rlBA-' + r.id + '" class="btn" type="button" data-act="relic" data-id="' + r.id + '" data-mode="adaptive" data-step="' + aStepR + '" data-cost="' + aCostR + '"' + aLockR + '><b>x' + aStepR + '</b><span>' + (maxed ? 'MAX' : (aStepR > 0 ? fmt(aCostR) + 'G' : '골드 부족')) + '</span></button>'
+      + '<button id="rlB1-' + r.id + '" class="btn" type="button" data-act="relic" data-id="' + r.id + '" data-mode="1" data-cost="' + c1 + '"' + lock + '><b>x1</b><span>' + (maxed ? 'MAX' : fmtGold(c1)) + '</span></button>'
+      + '<button id="rlB10-' + r.id + '" class="btn" type="button" data-act="relic" data-id="' + r.id + '" data-mode="10" data-cost="' + c10 + '"' + lock + '><b>x' + (maxed ? 10 : n10) + '</b><span>' + (maxed ? 'MAX' : fmtGold(c10)) + '</span></button>'
+      + '<button id="rlB50-' + r.id + '" class="btn" type="button" data-act="relic" data-id="' + r.id + '" data-mode="50" data-cost="' + c50 + '"' + lock + '><b>x' + (maxed ? 50 : Math.min(50, relicRemain(r.id))) + '</b><span>' + (maxed ? 'MAX' : fmtGold(c50)) + '</span></button>'
+      + '<button id="rlBA-' + r.id + '" class="btn" type="button" data-act="relic" data-id="' + r.id + '" data-mode="adaptive" data-step="' + aStepR + '" data-cost="' + aCostR + '"' + aLockR + '><b>x' + aStepR + '</b><span>' + (maxed ? 'MAX' : (aStepR > 0 ? fmtGold(aCostR) : '골드 부족')) + '</span></button>'
       + '<button id="rlBM-' + r.id + '" class="btn gold" type="button" data-act="relic" data-id="' + r.id + '" data-mode="max" data-cost="0"' + lock + '><b>' + (aw ? '✨MAX' : 'MAX') + '</b><span>' + (maxed ? 'MAX' : (aw ? '각성 한도' : (inf ? '골드 한도' : '전부'))) + '</span></button>'
       + '</div></div>';
   }
@@ -976,7 +976,7 @@ function campMainHtml(){
   h += '<div id="dgCardGold" class="card camp-slim dg-card gold-dg' + (ready ? ' has-dot' : '') + '">'
     + '<span class="dot" aria-hidden="true"></span>'
     + '<div class="cs-info"><b>황금 유적 <span class="tier-tag">Tier ' + gprev.tier + '</span></b>'
-    + '<span class="sub">10분마다 · 13초 미니 전투 · 처치 시 +' + fmt(gprev.gold) + ' G</span>'
+    + '<span class="sub">10분마다 · 13초 미니 전투 · 처치 시 +' + fmtGold(gprev.gold) + '</span>'
     + '<span class="sub dg-next">' + (gNextLock ? 'Tier ' + (gprev.tier + 1) + '는 윤회 1회 후 해금' : '처치 시 Tier ' + (gprev.tier + 1) + ' 해금 · 보상 ' + DUNGEON_TIER_REWARD + '배') + '</span></div>'
     + '<button id="dgBtnGold" class="btn gold cs-btn" type="button" data-act="dungeon" data-cd="dungeon" ' + (goldSt.disabled ? 'disabled' : '') + '>'
     + goldSt.txt + '</button>'
@@ -1113,10 +1113,8 @@ function saveSectionHtml(){
   var h = '<div class="set-saves">';
   h += '<div class="set-sec-title">💾 세이브<small>단일 세이브 · 자동 저장</small></div>';
   h += '<div class="set-single-save" id="singleSaveCard">'
-    + '<span class="sss-ico" aria-hidden="true">💾</span>'
-    + '<span class="sss-txt"><b>' + (sm.exists ? ('Stage ' + fmt(sm.stage) + ' · 최고 Stage ' + fmt(sm.maxStage) + ' · 윤회 ' + sm.rebirths + '회') : '새 회차') + '</b>'
-    + '<span>진행 상황은 자동 저장됩니다 · 로그인하면 클라우드에도 자동 동기화됩니다</span></span>'
-    + '</div>';
+    + '<span class="sss-txt"><span class="sss-line">' + (sm.exists ? ('Stage ' + fmt(sm.stage) + ' · 최고 Stage ' + fmt(sm.maxStage) + ' · 윤회 ' + sm.rebirths + '회') : '새 회차') + '</span><br>'
+    + '진행 상황은 자동 저장됩니다 · 로그인하면 클라우드에도 자동 동기화됩니다</span></div>';
   h += '<div class="set-sec-title">📦 세이브 코드 백업<small>다른 기기로 옮기거나 되돌릴 때</small></div>';
   h += '<div class="save-backup-row">'
     + '<button class="btn small" type="button" data-act="exportSave">📤 코드 내보내기</button>'
@@ -1211,10 +1209,10 @@ function patchRelicCard(id){
   setNodeText(document.getElementById('rlLv-' + id), inf ? ('Lv ' + lv + ' / ∞') : (awLv > 0 ? ('Lv ' + r.maxLv + ' ✨' + awLv) : ('Lv ' + lv + '/' + r.maxLv)));
   setNodeText(document.getElementById('rlVal-' + id), relicValueText(id));
   setNodeText(document.getElementById('rlNx-' + id), maxed ? '최대치 달성' : ('→ ' + relicNextText(id)));
-  patchCostBtn(document.getElementById('rlB1-' + id), { cost: c1, locked: maxed, span: maxed ? 'MAX' : fmt(c1) + 'G' });
-  patchCostBtn(document.getElementById('rlB10-' + id), { cost: c10, locked: maxed, b: 'x' + (maxed ? 10 : n10), span: maxed ? 'MAX' : fmt(c10) + 'G' });
-  patchCostBtn(document.getElementById('rlB50-' + id), { cost: c50, locked: maxed, b: 'x' + (maxed ? 50 : Math.min(50, relicRemain(id))), span: maxed ? 'MAX' : fmt(c50) + 'G' });
-  patchCostBtn(document.getElementById('rlBA-' + id), { cost: aCost, step: aStep, locked: (maxed || aStep < 1), b: 'x' + aStep, span: maxed ? 'MAX' : (aStep > 0 ? fmt(aCost) + 'G' : '골드 부족') });
+  patchCostBtn(document.getElementById('rlB1-' + id), { cost: c1, locked: maxed, span: maxed ? 'MAX' : fmtGold(c1) });
+  patchCostBtn(document.getElementById('rlB10-' + id), { cost: c10, locked: maxed, b: 'x' + (maxed ? 10 : n10), span: maxed ? 'MAX' : fmtGold(c10) });
+  patchCostBtn(document.getElementById('rlB50-' + id), { cost: c50, locked: maxed, b: 'x' + (maxed ? 50 : Math.min(50, relicRemain(id))), span: maxed ? 'MAX' : fmtGold(c50) });
+  patchCostBtn(document.getElementById('rlBA-' + id), { cost: aCost, step: aStep, locked: (maxed || aStep < 1), b: 'x' + aStep, span: maxed ? 'MAX' : (aStep > 0 ? fmtGold(aCost) : '골드 부족') });
   patchCostBtn(document.getElementById('rlBM-' + id), { cost: 0, locked: maxed, b: aw ? '✨MAX' : 'MAX', span: maxed ? 'MAX' : (aw ? '각성 한도' : (inf ? '골드 한도' : '전부')) });
   var awTag = document.querySelector('[data-relic-card="' + id + '"] .awaken-tag');
   if (awTag) setNodeText(awTag, '✨각성');
@@ -1241,10 +1239,10 @@ function patchPartySlot(role, id){
   setNodeHtml(document.getElementById('psMeta-' + id), partySlotMetaHtml(o));
   setNodeText(document.getElementById('psAtk-' + id), fmt(heroAtkBase(id) * atkMul()));
   setNodeText(document.getElementById('psHp-' + id), fmt(heroHpBase(id) * hpMul()));
-  patchCostBtn(document.getElementById('psB1-' + id), { cost: c1, locked: maxed, span: maxed ? 'MAX' : fmt(c1) + 'G' });
-  patchCostBtn(document.getElementById('psB10-' + id), { cost: c10, locked: maxed, span: maxed ? 'MAX' : fmt(c10) + 'G' });
-  if (document.getElementById('psB50-' + id)) patchCostBtn(document.getElementById('psB50-' + id), { cost: c50, locked: maxed, span: maxed ? 'MAX' : fmt(c50) + 'G' });
-  patchCostBtn(document.getElementById('psBA-' + id), { cost: aCost, step: aStep, locked: (maxed || aStep < 1), text: '+' + aStep, span: maxed ? 'MAX' : (aStep > 0 ? fmt(aCost) + 'G' : '골드 부족') });
+  patchCostBtn(document.getElementById('psB1-' + id), { cost: c1, locked: maxed, span: maxed ? 'MAX' : fmtGold(c1) });
+  patchCostBtn(document.getElementById('psB10-' + id), { cost: c10, locked: maxed, span: maxed ? 'MAX' : fmtGold(c10) });
+  if (document.getElementById('psB50-' + id)) patchCostBtn(document.getElementById('psB50-' + id), { cost: c50, locked: maxed, span: maxed ? 'MAX' : fmtGold(c50) });
+  patchCostBtn(document.getElementById('psBA-' + id), { cost: aCost, step: aStep, locked: (maxed || aStep < 1), text: '+' + aStep, span: maxed ? 'MAX' : (aStep > 0 ? fmtGold(aCost) : '골드 부족') });
   patchCostBtn(document.getElementById('psBM-' + id), { cost: 0, locked: maxed, span: maxed ? 'MAX' : (kA > 0 ? ('+' + kA) : '0') });
   _v12PatchStats.heroSlot++;
   return true;
@@ -1285,10 +1283,10 @@ function patchUltCard(id){
                                   : ('위력 ' + Math.round((u.dmg + u.dmgPer * (lv - 1)) * 100) + '%');
   setNodeText(document.getElementById('ultLv-' + id), 'Lv ' + lv + (isFinite(maxLv) ? '/' + maxLv : ''));
   setNodeText(document.getElementById('ultVal-' + id), '쿨 ' + cd.toFixed(1) + '초 · ' + valueLine);
-  patchCostBtn(document.getElementById('ultB1-' + id), { cost: (maxed ? 0 : cost), locked: maxed, span: maxed ? 'MAX' : fmt(cost) + 'G' });
-  patchCostBtn(document.getElementById('ultB10-' + id), { cost: c10, locked: maxed, span: maxed ? 'MAX' : fmt(c10) + 'G' });
-  patchCostBtn(document.getElementById('ultB50-' + id), { cost: c50, locked: maxed, span: maxed ? 'MAX' : fmt(c50) + 'G' });
-  patchCostBtn(document.getElementById('ultBA-' + id), { cost: aCost, step: aStep, locked: (maxed || aStep < 1), b: '+' + aStep, span: maxed ? 'MAX' : (aStep > 0 ? fmt(aCost) + 'G' : '골드 부족') });
+  patchCostBtn(document.getElementById('ultB1-' + id), { cost: (maxed ? 0 : cost), locked: maxed, span: maxed ? 'MAX' : fmtGold(cost) });
+  patchCostBtn(document.getElementById('ultB10-' + id), { cost: c10, locked: maxed, span: maxed ? 'MAX' : fmtGold(c10) });
+  patchCostBtn(document.getElementById('ultB50-' + id), { cost: c50, locked: maxed, span: maxed ? 'MAX' : fmtGold(c50) });
+  patchCostBtn(document.getElementById('ultBA-' + id), { cost: aCost, step: aStep, locked: (maxed || aStep < 1), b: '+' + aStep, span: maxed ? 'MAX' : (aStep > 0 ? fmtGold(aCost) : '골드 부족') });
   patchCostBtn(document.getElementById('ultBM-' + id), { cost: (maxed ? 0 : cost), locked: maxed, span: maxed ? 'MAX' : '가능' });
   toggleCls(card, 'maxed', maxed);
   _v12PatchStats.ult++;

@@ -448,6 +448,8 @@ function enemyAttack(){
     target.alive = false;
     flashUnit(target.role, 'hit');
     toast(target.role === 'tank' ? '탱커가 쓰러졌습니다!' : (target.role === 'dealer' ? '딜러가 쓰러졌습니다!' : '힐러가 쓰러졌습니다!'));
+    /* v1.0.15d — 아군 쓰러짐 전용 SFX (Pixabay Character Fall Impact 원본 · SFX_THROTTLE allyDown 0.25초로 연타 방지) */
+    if (typeof sfxPlay === 'function') sfxPlay('allyDown');
   } else {
     flashUnit(target.role, 'hit');
   }

@@ -231,6 +231,10 @@ function handleAct(act, node){
       setSettingsTab(node.getAttribute('data-sub') || '');
       break;
 
+    case 'newsTab':
+      setNewsTab(node.getAttribute('data-sub') || '');
+      break;
+
     case 'titleSlots':
       showSettingsModal('data');
       scrollToSaveSlots();
@@ -1233,11 +1237,13 @@ function showDungeonResult(res){
     + '<small>처치 보상 ' + (isGem ? ('보석 +' + fmt(res.fullGems)) : ('+' + fmtGold(res.fullGold))) + '</small></div>';
   /* 황금 유적은 골드 전용 던전 — 보석 보상 없음 */
   if (res.killed && res.nextTier){
-    h += '<div class="m-note dg-next-note">Tier ' + res.nextTier + ' 해금! 다음 보상이 ' + dungeonTierRewardText(res.kind) + '배로 늘어납니다.</div>';
+    h += '<div class="m-note dg-next-note">' + (isGem
+      ? ('Tier ' + res.nextTier + ' 해금! 다음 보상이 ' + fmt(gemMineRewardAtTier(res.nextTier)) + ' 보석으로 늘어납니다.')
+      : ('Tier ' + res.nextTier + ' 해금! 다음 보상이 ' + DUNGEON_TIER_REWARD + '배로 늘어납니다.')) + '</div>';
   } else if (res.killed && res.tierLocked){
     h += '<div class="m-note">Tier ' + (res.tier + 1) + '는 윤회 ' + DUNGEON_TIER_REBIRTH + '회 후 해금됩니다.</div>';
   } else if (!res.killed){
-    h += '<div class="m-note">처치하면 전액 보상과 다음 Tier 해금! 제한시간 13초 안에 ' + res.target + '을 탭해 지휘 강타를 넣으세요.</div>';
+    h += '<div class="m-note">처치하면 전액 보상과 다음 Tier 해금! 제한시간 13초 동안 ⚡ 자동 지휘 강타가 쏟아집니다.</div>';
   }
   h += '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">확인</button></div>';
   openModal(h);
@@ -1559,6 +1565,7 @@ function bindEvents(){
     var t = e && e.target;
     if (t && typeof t.closest === 'function' && (t.closest('#dpsPip') || t.closest('#stageLoopBanner'))) return;
     if (inDpsPip(t) || inArenaControl(t)) return;
+    if (B.dungeon) return;          /* v1.7 던전은 자동 지휘 강타 전용 — 수동 강타 OFF (연타해도 무반응이 정상) */
     tapStrike();
   });
   var bg = document.getElementById('modalBg');
@@ -2395,7 +2402,7 @@ var GUIDE_STEPS = [
   {t:'전투 & 지휘 강타', d:'탱커·딜러·힐러 3인이 자동으로 싸웁니다. <em>화면을 탭</em>하면 지휘 강타로 추가 피해! 궁극기 3종(방패 돌진·유성 낙하·전체 치유)은 쿨타임이 차면 <em>오토 ON</em>으로 자동 발동합니다.'},
   {t:'용병 모집 & 승급/초월', d:'골드·보석·무료 모집으로 용병을 얻습니다. 같은 용병 중복으로 <em>★1~★5 승급</em>, 윤회 7회 후 <em>★6~★10 초월 각성</em>이 열립니다. ★10 중복은 <em>영혼 파편</em>으로 바뀌어 원하는 용병의 중복 +1과 교환합니다.'},
   {t:'스킬 & 원소 연계', d:'고유 스킬은 쿨타임마다 자동 발동하며 등급이 높을수록 화려하고 강해집니다. 적에게 화상이 걸렸을 때 <em>비전·화염 스킬</em>이 적중하면 <em>🔥 원소 폭발</em>, 빙결에 <em>물리·철벽·암흑 스킬</em>이 적중하면 <em>❄️ 쇄빙 강타</em>로 추가 피해! 신화 등급은 전용 기믹을 가집니다.'},
-  {t:'10분 던전 — 보석 광산 · 황금 유적', d:'원정 탭에서 10분마다 한 번씩 입장하는 13초 미니 전투입니다. <em>보석 광산</em>은 보석을, <em>황금 유적</em>은 골드를 줍니다(황금 유적의 보석 보상은 보석 광산에 합산). 제한시간 안에 처치하면 전액 보상과 함께 <em>다음 Tier가 해금</em>되어 보상이 커집니다. 실패해도 누적 피해 비율만큼 보상을 받습니다.'},
+  {t:'10분 던전 — 보석 광산 · 황금 유적', d:'원정 탭에서 10분마다 한 번씩 입장하는 13초 미니 전투입니다. <em>보석 광산</em>은 보석을, <em>황금 유적</em>은 골드를 줍니다(황금 유적의 보석 보상은 보석 광산에 합산). 제한시간 안에 처치하면 전액 보상과 함께 <em>다음 Tier가 해금</em>되어 보상이 커집니다. 실패해도 누적 피해 비율만큼 보상을 받습니다. 던전에서는 <em>⚡ 자동 지휘 강타</em>가 초당 4.5타로 나가며(수동 탭 없음), 체력을 높이기보다 초당 피해를 올려 두면 더 높은 Tier 를 처치합니다.'},
   {t:'윤회 & 성물 소환', d:'Stage 30 이상에서 윤회하면 훈장과 함께 귀속 성물을 1종 소환합니다. <em>초기화</em>: 영웅 레벨·유물·궁극기·스테이지·이번 회차 골드. <em>영구 귀속</em>: 보유 영웅(성급·중복)·성물·특성·보석·훈장·모집권·영혼 파편·던전 Tier·최초 돌파 기록.'}
 ];
 function showGuideModal(){
@@ -2417,37 +2424,60 @@ function showGuideModal(){
   openModal(h);
 }
 
-/* ---- 📜 공지 · 업데이트 노트 모달 (v1.5 운영) ----
-   공지사항(NEWS_NOTICES) + 최근 패치노트(PATCH_NOTES)를 다크 판타지 모달로 보여 준다.
+/* ---- 📜 공지 · 패치노트 모달 (v1.7 — [📢 공지 | 🛠️ 패치노트] 2탭) ----
+   공지사항(NEWS_NOTICES)과 패치노트(PATCH_NOTES)를 탭으로 나눠 보여 준다.
    열어보는 순간 PATCH_NOTE_VER 을 'cg:newsSeen' 에 기록해 NEW 표식이 사라진다. */
-function patchNotesHtml(){
-  var h = '<div class="news-modal">';
-  h += '<h2>📜 공지 · 업데이트 노트</h2>';
-  h += '<div class="m-sub">크림슨 아레나: 무한 윤회 — 공지사항과 최근 패치 내역을 확인합니다.</div>';
-  h += '<div class="news-sec-title">📢 공지사항</div>';
+var newsTab = 'notice';   /* 'notice' 공지 | 'patch' 패치노트 — 화면 상태(저장 안 함) */
+
+function newsTabsHtml(){
+  var tabs = [{id:'notice', label:'📢 공지'}, {id:'patch', label:'🛠️ 패치노트'}];
+  var h = '<div class="camp-subtabs subtabs-2 news-tabs" role="tablist" aria-label="공지·패치노트 탭">';
+  for (var i = 0; i < tabs.length; i++){
+    var t = tabs[i], on = newsTab === t.id;
+    h += '<button id="newsTab-' + t.id + '" class="camp-subtab' + (on ? ' on' : '') + '" type="button" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" data-act="newsTab" data-sub="' + t.id + '">' + t.label + '</button>';
+  }
+  return h + '</div>';
+}
+function newsNoticePaneHtml(){
+  var h = '';
   for (var i = 0; i < NEWS_NOTICES.length; i++){
     var n = NEWS_NOTICES[i];
     h += '<div class="news-banner"><b>' + n.icon + ' ' + n.title + '</b>';
     for (var j = 0; j < n.lines.length; j++) h += '<p>' + n.lines[j] + '</p>';
     h += '</div>';
   }
-  h += '<div class="news-sec-title">🛠️ 업데이트 노트<small>최신 ' + PATCH_NOTE_VER + '</small></div>';
+  return h;
+}
+function newsPatchPaneHtml(){
+  var h = '<div class="news-sec-title">🛠️ 패치노트<small>최신 ' + PATCH_NOTE_VER + '</small></div>';
   for (var k = 0; k < PATCH_NOTES.length; k++){
     var pn = PATCH_NOTES[k];
-    h += '<div class="news-card' + (k === 0 ? ' latest' : '') + '">';
-    h += '<div class="news-head"><b>' + pn.ver + '</b><span>' + pn.date + '</span>' + (k === 0 ? '<em class="news-tag">최신</em>' : '') + '</div>';
-    h += '<div class="news-title">' + pn.title + '</div>';
-    h += '<ul>';
+    h += '<div class="news-card' + (k === 0 ? ' latest' : '') + '"><div class="news-head"><b>' + pn.ver + '</b><span>' + pn.date + '</span>' + (k === 0 ? '<em class="news-tag">최신</em>' : '') + '</div>';
+    h += '<div class="news-title">' + pn.title + '</div><ul>';
     for (var m = 0; m < pn.items.length; m++) h += '<li>' + pn.items[m] + '</li>';
     h += '</ul></div>';
   }
-  h += '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">확인</button></div>';
-  h += '</div>';
+  return h;
+}
+function patchNotesHtml(){
+  var h = '<div class="news-modal">';
+  h += '<h2>📜 공지 · 패치노트</h2>';
+  h += '<div class="m-sub">크림슨 아레나: 무한 윤회 — 운영 공지와 버전별 패치 내역을 탭으로 나눠 확인합니다.</div>';
+  h += newsTabsHtml();
+  h += '<div role="tabpanel" aria-label="' + (newsTab === 'patch' ? '패치노트' : '공지') + '">' + (newsTab === 'patch' ? newsPatchPaneHtml() : newsNoticePaneHtml()) + '</div>';
+  h += '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">확인</button></div></div>';
   return h;
 }
 function showPatchNoteModal(){
   markPatchNoteSeen();   /* 1번 열어보면 NEW 표식이 사라진다 */
+  newsTab = 'notice';    /* 열 때마다 기본은 공지 탭 */
   openModal(patchNotesHtml(), 'news');
+}
+function setNewsTab(tab){
+  newsTab = (tab === 'patch') ? 'patch' : 'notice';
+  var body = document.getElementById('modalBody');
+  if (body){ body.innerHTML = patchNotesHtml(); if (typeof resetModalScroll === 'function') resetModalScroll(); }
+  return newsTab;
 }
 
 /* ---- 📄 개인정보처리방침 모달 (v1.5 운영) ---- */
@@ -2585,7 +2615,7 @@ function settingsModalHtml(){
   h += '<div class="set-pane" id="setPane-info"' + (settingsTab === 'info' ? '' : ' hidden') + ' role="tabpanel" aria-label="정보">';
   if (typeof caPwaInstallSectionHtml === 'function') h += caPwaInstallSectionHtml();   /* 📲 웹 전용 49-pwa.js */
   h += '<div class="set-ops">';
-  h += '<button class="btn set-op" type="button" data-act="patchNotes">📜 공지 · 업데이트 노트' + (newsNew ? ' <span class="set-new" aria-label="새 소식">NEW</span>' : '') + '</button>';
+  h += '<button class="btn set-op" type="button" data-act="patchNotes">📜 공지 · 패치노트' + (newsNew ? ' <span class="set-new" aria-label="새 소식">NEW</span>' : '') + '</button>';
   h += '<a class="btn set-op" href="' + BUG_REPORT_FORM_URL + '" target="_blank" rel="noopener noreferrer">💬 건의 · 버그 제보</a>';
   h += '</div>';
   h += '<button class="btn set-privacy" type="button" data-act="privacy">📄 개인정보처리방침</button>';
@@ -2593,7 +2623,7 @@ function settingsModalHtml(){
   h += '<div class="set-weblinks" aria-label="가이드 페이지 바로가기">'
     + '<a class="set-weblink" href="guide.html" target="_blank" rel="noopener">📖 공략 가이드</a>'
     + '<a class="set-weblink" href="heroes.html" target="_blank" rel="noopener">⚔️ 영웅 도감</a>'
-    + '<a class="set-weblink" href="updates.html" target="_blank" rel="noopener">📜 업데이트 노트</a>'
+    + '<a class="set-weblink" href="updates.html" target="_blank" rel="noopener">📜 공지 · 패치노트</a>'
     + '<a class="set-weblink" href="privacy.html" target="_blank" rel="noopener">📄 방침 전문</a>'
     + '</div>';
   /* 하단 초기화/삭제 위험 영역 없음 — 슬롯 삭제는 각 슬롯 카드 아래 개별 🗑️ 삭제 버튼으로 */

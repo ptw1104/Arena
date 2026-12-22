@@ -30,6 +30,7 @@ var _sfxHtmlUnlocked = false;
 var _sfxCalls = {};          /* 이름별 호출 횟수 (ON/OFF 와 무관하게 시도 수) */
 var _sfxPlayed = {};         /* 이름별 실제 재생 횟수 (소리를 낸 횟수) */
 var _sfxAt = {};             /* 이름별 마지막 재생 시각 — 연타 소리 제한 */
+var _sfxActive = [];         /* v1.7 — 재생 중인 AudioBufferSourceNode 목록 (sfxFlush 용) */
 var _sfxTotal = 0;
 var _sfxPlayedTotal = 0;
 var SFX_VOL = 0.525;           /* 100% 볼륨일 때 마스터 게인 — 기본 사용자 음량 60%(sfxVolNow) × 이 값 = 0.315
@@ -235,15 +236,45 @@ function _sfxStartBuf(ctx, def, name){
     if (typeof src.start !== 'function') return false;
     /* v12 — 재생이 끝나면 노드 연결을 끊어 WKWebView 오디오 그래프 누적을 막는다 */
     src.onended = function(){
+      for (var ai = 0; ai < _sfxActive.length; ai++){
+        if (_sfxActive[ai] && _sfxActive[ai].src === src){ _sfxActive.splice(ai, 1); break; }
+      }
       try { src.disconnect(); } catch (e) {}
       try { if (g && g.disconnect) g.disconnect(); } catch (e2) {}
       src.onended = null;
     };
     src.start(0, def.start || 0, def.dur || 0.2);
+    if (_sfxActive.length > 24) _sfxActive.shift();      /* 누수 방지 상한 */
+    _sfxActive.push({ src: src, g: g });
     _sfxPlayed[name] = (_sfxPlayed[name] || 0) + 1;
     _sfxPlayedTotal++;
     return true;
   } catch (e) { return false; }
+}
+
+/* v1.7 — 재생 중인 효과음 노드·HTML 풀·대기 큐를 모두 정지·해제한다.
+   iOS 보스전 전환(challengeBoss) 순간 기존 오디오 꼬리를 깔끔히 비우는 용도 (BGM 노드는 유지). */
+function sfxFlush(){
+  var A = _sfxActive;
+  for (var i = 0; i < A.length; i++){
+    var o = A[i];
+    if (!o) continue;
+    try { if (o.src) o.src.onended = null; } catch (e) {}
+    try { if (o.src && typeof o.src.stop === 'function') o.src.stop(0); } catch (e) {}
+    try { if (o.src) o.src.disconnect(); } catch (e) {}
+    try { if (o.g && o.g.disconnect) o.g.disconnect(); } catch (e) {}
+  }
+  A.length = 0;
+  try { _sfxPending.length = 0; } catch (e) {}
+  for (var k = 0; k < _sfxHtmlPool.length; k++){
+    var a = _sfxHtmlPool[k];
+    if (!a) continue;
+    try { a.pause(); } catch (e) {}
+    try { a.currentTime = 0; } catch (e) {}
+    if (a.__sfxTimer){ try { clearTimeout(a.__sfxTimer); } catch (e) {} a.__sfxTimer = null; }
+    a.__sfxBusy = false;
+  }
+  return true;
 }
 
 /* ─────────────────────── <audio> 풀: AudioContext 없는 화면용 폴백 ─────────────────────── */

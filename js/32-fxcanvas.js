@@ -293,8 +293,13 @@ function fxcInit(){
    'lighter' 가산 합성으로 겹치면, iOS WKWebView 는 캔버스 한 프레임의 가산 블렌딩 면적이 커질 때
    GPU 메모리가 급증해 프로세스가 강제 종료(리로드)된다 — Stage 144 실기기 43초 기록.
    → iOS·모바일(저사양) 에서는 ① 동시 이펙트 상한·프레임당 그리기 예산을 낮추고
-     ② 한 번에 그리는 'heavy'(대형 텍스처/마법진) 이펙트 수를 3개로 제한하고
-     ③ 캔버스 해상도(DPR)도 1.25 로 제한한다. PC·데스크톱은 기존 그대로. */
+     ② 한 번에 그리는 'heavy'(대형 텍스처/마법진) 이펙트 수를 2개로 제한하고
+     ③ 캔버스 해상도(DPR)도 1.25 로 제한한다. PC·데스크톱은 기존 그대로.
+   🍎 v1.7 추가 다이어트 (11:14:27 Stage 179 · 11:37:50 Stage 150 iOS 18.7 PWA 강제 리로드 대응):
+     · 동시 이펙트 96→56 · 그리기 예산 110→80 · heavy 3→2 · 같은 종류 heavy 교체
+     · 광휘 폭발(lightRune·holyRay) · 흡혈 베기(clawRake·darkSlash) · 방패 돌진(shieldRush·ultCircle)의
+       텍스처 겹침을 1장으로 줄이고 라디얼 그라데이션(빛망울·링)은 'lighter' 대신 source-over 로 그린다
+     · 35-skills/40-ui 의 중복 속성 폭발(fxNova·fxDrain·fxBloodStorm) 을 iOS 에서 생략 */
 function fxcLowPower(){
   try {
     if (typeof navigator === 'undefined') return false;
@@ -311,9 +316,12 @@ function fxcLowPowerSetup(){
   FXC._lowPowerSet = true;
   FXC.lowPower = fxcLowPower();
   if (FXC.lowPower){
-    FXC.limit = 96;          /* 동시 이펙트 180 → 96 */
-    FXC.drawBudget = 110;    /* 프레임당 그리기 예산 */
-    FXC.heavyCap = 3;        /* 동시 heavy(대형) 이펙트 3개 */
+    /* 🍎 v1.7 iOS GPU 추가 다이어트 — 11:14:27 실기기 튕김(/err · Stage 179 · 윤회 20) 대응
+       동시 이펙트 96 → 56 · 프레임당 그리기 예산 110 → 80 · heavy 동시 3 → 2
+       (PC·데스크톱은 기존 그대로 유지) */
+    FXC.limit = 56;          /* 동시 이펙트 180 → 96 → 56 */
+    FXC.drawBudget = 80;     /* 프레임당 그리기 예산 */
+    FXC.heavyCap = 2;        /* 동시 heavy(대형) 이펙트 2개 */
   } else {
     FXC.drawBudget = 260;
     FXC.heavyCap = 8;
@@ -376,8 +384,14 @@ function fxcAdd(it){
   if (!it || !it.kind) return null;
   if (!fxcInit()) return null;
   if (!fxcEnabledAll()) return null;
-  /* 🍎 iOS: heavy 이펙트 동시 3개 제한 — 가장 오래된 heavy 를 내보내고 새 것을 넣는다 */
-  if (FXC.lowPower && FXC_HEAVY_KINDS[it.kind] && fxcHeavyCount() >= (FXC.heavyCap || 3)) fxcDropOneHeavy();
+  /* 🍎 v1.7 iOS: heavy 동시 2개 제한 — 같은 종류의 이전 heavy 는 먼저 교체하고(겹침 방지),
+     상한에 닿으면 가장 오래된 heavy 를 내보낸 뒤 새 것을 넣는다 */
+  if (FXC.lowPower && FXC_HEAVY_KINDS[it.kind]){
+    for (var hk = FXC.items.length - 1; hk >= 0; hk--){
+      if (FXC.items[hk].kind === it.kind){ FXC.items.splice(hk, 1); break; }
+    }
+    if (fxcHeavyCount() >= (FXC.heavyCap || 2)) fxcDropOneHeavy();
+  }
   if (FXC.items.length >= FXC.limit){
     for (var i = 0; i < FXC.items.length; i++){
       if (FXC.items[i].kind === 'vignette'){ FXC.items.splice(i, 1); break; }
@@ -511,6 +525,9 @@ function fxcGlowDot(ctx, x, y, r, pal, a){
     }
     if (g){
       ctx.save();
+      /* 🍎 v1.7 iOS — 큰 라디얼 그라데이션 빛망울은 가산('lighter') 대신 source-over 로 그려
+         가산 블렌딩 면적 급증(강제 리로드)을 막는다. PC 연출은 기존 그대로. */
+      if (FXC.lowPower) ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = fxcClamp01(a);
       ctx.translate(x, y);
       ctx.fillStyle = g;
@@ -547,6 +564,7 @@ function fxcSoftRing(ctx, x, y, r, color, alpha, flat, thick){
     }
     if (g){
       ctx.save();
+      if (FXC.lowPower) ctx.globalCompositeOperation = 'source-over';   /* 🍎 v1.7 iOS — 발광 링도 비가산으로 */
       ctx.translate(x, y);
       if (flat) ctx.scale(1, flat);
       ctx.globalAlpha = fxcClamp01(alpha);
@@ -601,7 +619,7 @@ function fxcDrawAll(){
     for (i = 0; i < arr.length; i++){
       it = arr[i];
       if (it.t < 0) continue;
-      if (it.kind === 'vignette'){ fxcDrawVignette(ctx, it); continue; }
+      if (it.kind === 'vignette'){ if (!FXC.lowPower) fxcDrawVignette(ctx, it); continue; }   /* 🍎 iOS: 전화면 비네트 생략 */
       if (drawn >= budget) continue;        /* 🍎 프레임당 그리기 예산 — 가산 합성 면적 폭증 방지 */
       drawn++;
       ctx.save();
@@ -644,6 +662,7 @@ function fxcDrawItem(ctx, it){
       var R0 = it.r0 || 12, R1 = it.r1 || 34;
       var rr = R0 + (R1 - R0) * e;
       var la = a * (0.95 - 0.3 * p);
+      if (FXC.lowPower){ fxcSoftRing(ctx, it.x, it.y, rr, pal.main, la * 0.8, 0.42, 0.34); break; }   /* 🍎 iOS: 링 1개만 */
       /* 지면 시전 링 — 호 대신 그라디언트 글로우 밴드 */
       fxcSoftRing(ctx, it.x, it.y, rr, pal.main, la, 0.42, 0.34);
       fxcSoftRing(ctx, it.x, it.y, rr * 0.68, pal.core, la * 0.75, 0.42, 0.24);
@@ -658,6 +677,15 @@ function fxcDrawItem(ctx, it){
       var dir = Math.atan2(dy, dx);
       var rot = it.rot || 0;
       var big = it.big || it.heavy;
+      if (FXC.lowPower){
+        /* 🍎 v1.7 iOS — 참격 텍스처 1장만(교차 하이라이트·글로우 생략) + 약간 축소 */
+        var Rp = Math.max(24, Math.min(FXC.w || 360, FXC.h || 240) * (big ? 0.22 : 0.18)) * (it.scale || 1);
+        var spAp = fxcFade(p, 0.12, 1.2);
+        var spSp = Rp * (big ? 2.7 : 2.3) * (0.62 + 0.5 * e);
+        if (!fxcSprite(ctx, 'slash', it.tx - Math.cos(dir + rot) * Rp * 0.16, it.ty - Math.sin(dir + rot) * Rp * 0.16, spSp, spSp, dir + rot, spAp * 0.95, 1, rot < 0 ? -1 : 1))
+          fxcGlowDot(ctx, it.tx, it.ty, Rp * 0.5, pal, spAp * 0.7);
+        break;
+      }
       var R = Math.max(24, Math.min(FXC.w || 360, FXC.h || 240) * (big ? 0.26 : 0.21)) * (it.scale || 1);
       /* 고퀄 참격 텍스처(vfx_slash) — 타겟 중심으로 큼직한 대각선 참격(rot ±40°) · 확대·페이드 */
       var spA = fxcFade(p, 0.12, 1.2);
@@ -687,6 +715,7 @@ function fxcDrawItem(ctx, it){
     case 'proj': {
       var cur = fxcProjPoint(it, e);
       var trN = it.trail || 10;
+      if (FXC.lowPower) trN = Math.min(trN, 3);   /* 🍎 v1.7 iOS — 꼬리 스프라이트 12 → 3 */
       var sz = (it.size || 7);
       var style = it.style || 'orb';
       var mdx = it.tx - it.sx, mdy = it.ty - it.sy;
@@ -694,7 +723,7 @@ function fxcDrawItem(ctx, it){
 
       /* ☄ 유성 궤적 — vfx_fire 불꽃 꼬리 + vfx_meteor 본체를 궤적을 따라 크기·알파 페이드로 연속 배치 */
       if (style === 'meteor'){
-        var mtr = 15;
+        var mtr = FXC.lowPower ? 3 : 15;   /* 🍎 iOS: 유성 꼬리 15 → 3 */
         var msz = sz * 1.35;
         for (k = mtr; k >= 1; k--){
           var um = e - k * 0.048;
@@ -837,6 +866,12 @@ function fxcDrawItem(ctx, it){
     case 'holyRay': {
       /* ✨ v9 천상의 빛기둥 — 화면 위쪽 하늘에서 적 위치까지 수직으로 내리꽂는 vfx_holy_ray */
       var hrA = fxcFade(p, 0.12, 1.1) * (it.alpha == null ? 1 : it.alpha);
+      if (FXC.lowPower){
+        /* 🍎 v1.7 iOS — 빛기둥 텍스처 1장을 0.72배로만 (글로우·링·폴백 빛망울 생략) */
+        var hrHlp = Math.max(80, (it.y + 16) * (it.scale || 1) * 0.9);
+        fxcSprite(ctx, 'holy_ray', it.x, it.y + 10 - hrHlp / 2, Math.max(44, hrHlp * 0.52), hrHlp, 0, hrA * 0.9);
+        break;
+      }
       var hrGrow = Math.min(1, p / 0.22);
       var hrH = Math.max(80, (it.y + 16) * (it.scale || 1) * (0.68 + 0.32 * hrGrow));
       var hrW = Math.max(54, hrH * 0.6) * (0.82 + 0.18 * e);
@@ -868,6 +903,13 @@ function fxcDrawItem(ctx, it){
       /* 🐾 v9 할퀴기 참격 — vfx_claw 3줄기 진홍/자줏빛 손톱이 적을 베고 지나간다 */
       var crR = Math.max(34, Math.min(FXC.w || 360, FXC.h || 240) * 0.25) * (it.scale || 1) * (it.heavy ? 1.12 : 1);
       var crA = fxcFade(p, 0.08, 1.15);
+      if (FXC.lowPower){
+        /* 🍎 v1.7 iOS — 흡혈 베기: 할퀴기 텍스처 1장만(이중 겹침·코어 글로우 생략) · 0.8배 */
+        var crSp = crR * (1.9 + 0.45 * e);
+        if (!fxcSprite(ctx, 'claw', it.x + (e - 0.5) * 10, it.y, crSp, crSp, (it.rot || 0) + (e - 0.5) * 0.22, crA * 0.95))
+          fxcGlowDot(ctx, it.x, it.y, crR * 0.4, pal, crA * 0.7);
+        break;
+      }
       var crS = crR * (2.5 + 0.7 * e);
       var crRot = (it.rot || 0) + (e - 0.5) * 0.22;
       var crX = it.x + (e - 0.5) * 14;
@@ -886,6 +928,13 @@ function fxcDrawItem(ctx, it){
     case 'hitFlash': {
       var fr = (it.r || 36) * (0.75 + 0.55 * e) * (it.scale || 1);
       var fpal = it.white ? { core:'#ffffff', main:'#ffffff', edge: pal.main, glow:'#ffffff' } : pal;
+      if (FXC.lowPower){
+        /* 🍎 iOS — 속성 텍스처 1장(1.8배)만, 참격 조각·글로우 생략 */
+        var ftexP = fxcElemTex(it.elem);
+        if (!(ftexP && fxcSprite(ctx, ftexP, it.x, it.y, fr * 1.8, fr * 1.8, 0.4 + e * 1.5, a * 0.84)))
+          fxcGlowDot(ctx, it.x, it.y, fr * 0.6, fpal, a * 0.85);
+        break;
+      }
       /* 속성 텍스처 본체가 적 위에서 선명하게 회전·확대되며 터진다 (빛망울 비중 축소) */
       var ftex = fxcElemTex(it.elem);
       var ftb = ftex ? fxcSprite(ctx, ftex, it.x, it.y, fr * 2.7, fr * 2.7, 0.4 + e * 1.5, a * 0.88, 1, 1) : false;
@@ -906,6 +955,17 @@ function fxcDrawItem(ctx, it){
       var n = it.n || 9;
       var sr = (it.r || 28) * (it.scale || 1);
       var seed = it.seed || 1;
+      if (FXC.lowPower){
+        /* 🍎 iOS — 스파크 4개까지 + 코어 빛망울만 (참격 조각·충격 링 생략) */
+        fxcGlowDot(ctx, it.x, it.y, sr * (0.5 + 0.4 * p), pal, a * 0.8);
+        var nL = Math.min(4, n);
+        for (k = 0; k < nL; k++){
+          var saL = Math.PI * 2 * k / nL + seed;
+          var slL = sr * (0.5 + 0.7 * e);
+          fxcGlowDot(ctx, it.x + Math.cos(saL) * slL, it.y + Math.sin(saL) * slL, sr * 0.22, pal, a * 0.85);
+        }
+        break;
+      }
       fxcGlowDot(ctx, it.x, it.y, sr * (0.55 + 0.5 * p), pal, a * 0.9);
       /* 방사형 불똥 — 뾰족한 선 대신 작은 빛망울들이 바깥으로 흩어지며 사라진다 */
       for (k = 0; k < n; k++){
@@ -926,6 +986,7 @@ function fxcDrawItem(ctx, it){
       var r0 = it.r0 || 8, r1 = it.r1 || 40;
       var ur = r0 + (r1 - r0) * e;
       var rflat = it.ground ? 0.42 : 0;
+      if (FXC.lowPower){ fxcSoftRing(ctx, it.x, it.y, ur, pal.main, a * 0.85, rflat, 0.34); break; }   /* 🍎 iOS: 1겹 링 */
       fxcSoftRing(ctx, it.x, it.y, ur, pal.main, a * 0.95, rflat, 0.34);
       fxcSoftRing(ctx, it.x, it.y, ur * 0.68, pal.core, a * 0.7, rflat, 0.24);
       break;
@@ -934,6 +995,11 @@ function fxcDrawItem(ctx, it){
     case 'particle': {
       var pa = 1 - p * p;
       var psize = (it.size || 2.4) * (1 - p * 0.4);
+      if (FXC.lowPower){
+        /* 🍎 iOS — 파티클당 빛망울 1개만 (코어 빛망울·꼬리·파편 스프라이트 생략) */
+        fxcGlowDot(ctx, it.x, it.y, psize * 2.0, pal, pa * 0.85);
+        break;
+      }
       if (it.shape === 'shard'){
         /* 빙결 파편 — 다이아몬드 패스 대신 vfx_ice 스프라이트 조각을 회전·페이드 */
         var srot = (it.rot || 0) + it.t * (it.spin || 5);
@@ -1034,6 +1100,13 @@ function fxcDrawItem(ctx, it){
 
     case 'darkSlash': {
       var dsR = Math.max(30, Math.min(FXC.w || 360, FXC.h || 240) * 0.26) * (it.scale || 1);
+      if (FXC.lowPower){
+        /* 🍎 v1.7 iOS — 심연 텍스처 1장(약 0.72배)만 (참격 조각·코어 글로우 생략) */
+        var dsszL = dsR * 1.9 * (0.62 + 0.5 * e);
+        if (!fxcSprite(ctx, 'dark', it.x, it.y, dsszL, dsszL, it.t * 1.4, a * 0.9))
+          fxcGlowDot(ctx, it.x, it.y, dsR * 0.55, pal, a * 0.7);
+        break;
+      }
       /* 고퀄 심연 균열 폭발 텍스처(vfx_dark) */
       var dssz = dsR * 2.75 * (0.62 + 0.55 * e);
       if (!fxcSprite(ctx, 'dark', it.x, it.y, dssz, dssz, it.t * 1.4, a * 0.97)){
@@ -1054,8 +1127,15 @@ function fxcDrawItem(ctx, it){
       var lr = (it.r || 34) * (it.scale || 1) * (0.8 + 0.3 * e);
       var lrot = it.t * 1.9;
       var lA = (it.alpha == null ? 1 : it.alpha);
-      /* 고퀄 성광 룬 마법진 텍스처(vfx_heal_rune) */
       var lsp = lr * 4.7 * (0.72 + 0.38 * e);
+      if (FXC.lowPower){
+        /* 🍎 v1.7 iOS — 광휘 폭발의 성광 룬: 텍스처 1장을 0.62배로만
+           (세로 그라디언트 기둥·글로우 링·빛망울 생략) */
+        if (!fxcSprite(ctx, 'heal', it.x, it.y - lr * 0.12, lsp * 0.62, lsp * 0.62, lrot * 0.32, a * 0.9 * lA, 1, 0.84))
+          fxcGlowDot(ctx, it.x, it.y, lr * 0.7, pal, a * 0.6 * lA);
+        break;
+      }
+      /* 고퀄 성광 룬 마법진 텍스처(vfx_heal_rune) */
       if (!fxcSprite(ctx, 'heal', it.x, it.y - lr * 0.12, lsp, lsp, lrot * 0.32, a * 0.96 * lA)){
         /* 스프라이트 미로드 폴백 — 룬 원·눈금 선 대신 빛망울 링 */
         fxcDotRing(ctx, it.x, it.y, lr * 0.86, 10, lrot, lr * 0.3, pal, a * 0.85 * lA, 0.44);
@@ -1085,6 +1165,13 @@ function fxcDrawItem(ctx, it){
       var utex = it.tex || fxcElemTex(it.elem);
       var uflat = it.flat === false ? 1 : 0.46;
       var uA = (it.alpha == null ? 1 : it.alpha);
+      if (FXC.lowPower){
+        /* 🍎 v1.7 iOS — 방패 돌진·전체 치유·유성의 초대형 마법진:
+           텍스처 1장(1.6배) + 링 1개만. 4중 소프트링·룬 빛망울 17개·조각 5개·글로우 생략 */
+        if (utex) fxcSprite(ctx, utex, it.x, it.y - ucR * 0.05, ucR * 1.6, ucR * 1.6, urot * 0.25, a * 0.8 * uA, 1, it.flat === false ? 1 : 0.78);
+        fxcSoftRing(ctx, it.x, it.y, ucR * 0.9, pal.main, a * 0.7 * uA, uflat, 0.3);
+        break;
+      }
       if (utex) fxcSprite(ctx, utex, it.x, it.y - ucR * 0.05, ucR * 2.45, ucR * 2.45, urot * 0.25, a * 0.88 * uA, 1, it.flat === false ? 1 : 0.78);
       fxcSoftRing(ctx, it.x, it.y, ucR, pal.edge, a * 0.6 * uA, uflat, 0.4);
       fxcSoftRing(ctx, it.x, it.y, ucR, pal.main, a * 0.9 * uA, uflat, 0.26);
@@ -1110,6 +1197,14 @@ function fxcDrawItem(ctx, it){
       var bA = (it.t < 0.06 ? 0.6 : a) * (it.alpha == null ? 1 : it.alpha);
       var btex = fxcElemTex(it.elem) || 'heal';
       var bsc = it.size ? (it.size / 10) : 1;
+      if (FXC.lowPower){
+        /* 🍎 iOS — 빛 줄기: 빛망울 5개만(스프라이트 조각·펄스·링 생략) */
+        for (k = 0; k <= 4; k++){
+          var ubL = k / 4, qbL = bp2(ubL);
+          fxcGlowDot(ctx, qbL.x, qbL.y, 14 * bsc * (0.55 + 0.45 * a), pal, bA * 0.8);
+        }
+        break;
+      }
       /* 빛 줄기 — 곡선 스트로크 대신 곡선을 따라 빛망울과 속성 스프라이트 조각을 연속 배치 */
       for (k = 0; k <= 9; k++){
         var ub = k / 9;
@@ -1139,6 +1234,13 @@ function fxcDrawItem(ctx, it){
       var slen = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
       var sux = sdx / slen, suy = sdy / slen;
       var ss = it.size || Math.min(FXC.w || 360, FXC.h || 240) * 0.48;
+      if (FXC.lowPower){
+        /* 🍎 v1.7 iOS — 방패 돌진: 방패 텍스처 1장(0.7배)만 (잔상 5장·후광·충격파 링·스파크 생략) */
+        var sszL = ss * (0.64 + 0.12 * sre);
+        if (!fxcSprite(ctx, 'shield', ux, uy, sszL, sszL, 0, a * 0.95))
+          fxcGlowDot(ctx, ux, uy, ss * 0.36, pal, a * 0.8);
+        break;
+      }
       /* 돌진 잔상 — 뒤쪽으로 갈수록 작고 흐리게 */
       for (k = 5; k >= 1; k--){
         var ub = sre - k * 0.085;
@@ -1181,6 +1283,7 @@ function fxcDrawItem(ctx, it){
     }
 
     case 'screenBurst': {
+      if (FXC.lowPower) break;   /* 🍎 iOS: 전화면 라디얼 플래시 생략 */
       var sbx = FXC.w ? FXC.w * 0.5 : 180, sby = FXC.h ? FXC.h * 0.52 : 124;
       var sbr = Math.max(FXC.w || 360, FXC.h || 240) * (it.rFrac || 0.58) * (0.7 + 0.5 * e);
       fxcGlowDot(ctx, sbx, sby, sbr, pal, a * (it.power || 0.55));
@@ -1249,12 +1352,13 @@ function fxcElemEffect(elem, x, y, scale, delay, strong){
   scale = scale || 1;
   delay = delay || 0;
   var i;
+  var lpK = FXC.lowPower ? 0.35 : 1;   /* 🍎 v1.7 iOS — 속성 폭발 파티클 수 35% 로 축소 (PC 그대로) */
   if (elem === 'fire'){
     /* 다층 화염 기둥 + 회전·확대 화염 텍스처 본체 + 상승 불씨 파티클 */
     fxcAdd({ kind:'firePillar', x: x, y: y + 12, elem:'fire', scale: scale, delay: delay, dur: strong ? 0.92 : 0.78, h: 98, w: 26 });
     fxcAdd({ kind:'tex', tex:'fire', x: x, y: y - 4, w: 136 * scale, h: 136 * scale, dur: 0.48, delay: delay, alpha: 0.96, spin: 0.6 });
     fxcAdd({ kind:'ring', x: x, y: y + 12, elem:'fire', color:'fire', r0: 12 * scale, r1: 58 * scale, dur: 0.52, ground: true, lw: 3, delay: delay });
-    for (i = 0; i < Math.round(12 * scale); i++){
+    for (i = 0; i < Math.round(lpK * 12 * scale); i++){
       fxcAdd({
         kind:'particle', x: x + (Math.random() * 38 - 19) * scale, y: y + 8 - Math.random() * 12,
         vx: (Math.random() * 26 - 13), vy: -30 - Math.random() * 46, g: -14,
@@ -1267,7 +1371,7 @@ function fxcElemEffect(elem, x, y, scale, delay, strong){
     /* 회전 서리 결정 육각 링 + 빙결 파편 비산 + 성에 텍스처 본체 */
     fxcAdd({ kind:'iceRing', x: x, y: y + 14, elem:'ice', scale: scale, r: 38, dur: 0.84, delay: delay });
     fxcAdd({ kind:'tex', tex:'ice', x: x, y: y - 4, w: 122 * scale, h: 122 * scale, dur: 0.5, delay: delay, alpha: 0.95, spin: 0.9 });
-    for (i = 0; i < Math.round(13 * scale); i++){
+    for (i = 0; i < Math.round(lpK * 13 * scale); i++){
       var ia2 = Math.PI * 2 * i / 13 + Math.random() * 0.3;
       var isp = 42 + Math.random() * 44;
       fxcAdd({
@@ -1294,7 +1398,7 @@ function fxcElemEffect(elem, x, y, scale, delay, strong){
   } else if (elem === 'earth'){
     /* 대지 균열 충격파 링 + 파편 솟구침 */
     fxcAdd({ kind:'earthCrack', x: x, y: y + 14, elem:'earth', seed: Math.random() * 6, scale: scale, r: 48, dur: 0.64, delay: delay });
-    for (i = 0; i < Math.round(10 * scale); i++){
+    for (i = 0; i < Math.round(lpK * 10 * scale); i++){
       var ea = Math.random() * Math.PI * 2;
       fxcAdd({
         kind:'particle', x: x + Math.cos(ea) * 12 * scale, y: y + 10,
@@ -1307,7 +1411,7 @@ function fxcElemEffect(elem, x, y, scale, delay, strong){
     /* 심연 공간 베기 + 심연 텍스처 본체 + 보라/크림슨 소용돌이 입자 */
     fxcAdd({ kind:'darkSlash', x: x, y: y, elem:'dark', scale: scale, dur: 0.56, delay: delay });
     fxcAdd({ kind:'tex', tex:'dark', x: x, y: y - 2, w: 124 * scale, h: 124 * scale, dur: 0.46, delay: delay, alpha: 0.94, spin: -0.8 });
-    for (i = 0; i < Math.round(12 * scale); i++){
+    for (i = 0; i < Math.round(lpK * 12 * scale); i++){
       var da = Math.random() * Math.PI * 2;
       var dr = 18 + Math.random() * 26;
       fxcAdd({
@@ -1322,7 +1426,7 @@ function fxcElemEffect(elem, x, y, scale, delay, strong){
     /* 성광 회전 룬 마법진 + 성광 텍스처 본체 + 성광 기둥 + 치유 빛입자 상승 */
     fxcAdd({ kind:'lightRune', x: x, y: y + 12, elem:'light', scale: scale, r: 36, dur: 0.84, delay: delay });
     fxcAdd({ kind:'tex', tex:'heal', x: x, y: y - 4, w: 112 * scale, h: 112 * scale, dur: 0.52, delay: delay, alpha: 0.95, spin: 0.8 });
-    for (i = 0; i < Math.round(9 * scale); i++){
+    for (i = 0; i < Math.round(lpK * 9 * scale); i++){
       fxcAdd({
         kind:'particle', x: x + (Math.random() * 40 - 20) * scale, y: y + 6 - Math.random() * 8,
         vx: (Math.random() * 12 - 6), vy: -26 - Math.random() * 34, g: -8,
@@ -1376,7 +1480,7 @@ function fxcHolyRayAt(x, y, opts){
   var col = opts.color || '#ffe08e';
   fxcAdd({ kind:'holyRay', x:x, y:y, elem:'light', color:col, scale:scale, delay:delay, dur:opts.dur || 0.58, alpha:opts.alpha == null ? 1 : opts.alpha });
   fxcAdd({ kind:'ring', x:x, y:y + 6, elem:'light', color:col, r0:8 * scale, r1:52 * scale, dur:0.5, ground:true, lw:2.8, delay:delay });
-  var n = Math.round(5 * scale);
+  var n = Math.round((FXC.lowPower ? 2 : 5) * scale);   /* 🍎 v1.7 iOS — 입자 5 → 2 */
   for (var i = 0; i < n; i++){
     fxcAdd({
       kind:'particle', x:x + (Math.random() * 30 - 15) * scale, y:y - 6 - Math.random() * 10,
@@ -1620,9 +1724,9 @@ function fxcHeroCast(u, sk, h, col){
       fxcAdd({ kind:'proj', style:'orb', elem: elem, color: elem, orb: true, big: big, sx: src.x, sy: src.y - 16, tx: dst.x, ty: dst.y - 4, bend: -12, dur: 0.22, size: big ? 11 : 9, trail: 12, hitFlash: false });
     }
     fxcElemEffect(elem, dst.x, dst.y, big ? 1.4 : 1.15, 0.2);
-    fxcAdd({ kind:'ring', x: dst.x, y: dst.y, elem: elem, color: elem, r0: 10, r1: big ? 84 : 62, dur: 0.5, ground: false, lw: 3, delay: 0.2 });
+    if (!FXC.lowPower) fxcAdd({ kind:'ring', x: dst.x, y: dst.y, elem: elem, color: elem, r0: 10, r1: big ? 84 : 62, dur: 0.5, ground: false, lw: 3, delay: 0.2 });   /* 🍎 iOS: 큰 공중 링 생략 */
     /* ✨ 광휘의 탈린(광휘 폭발) — 수직 천상의 빛기둥(vfx_holy_ray) */
-    if (vfx === 'holy') fxcHolyRayAt(dst.x, dst.y + 2, { color:'#ffe08e', scale: big ? 1.3 : 1.1, delay: 0.08, dur: 0.6 });
+    if (vfx === 'holy') fxcHolyRayAt(dst.x, dst.y + 2, { color:'#ffe08e', scale: big ? (FXC.lowPower ? 1.05 : 1.3) : (FXC.lowPower ? 0.9 : 1.1), delay: 0.08, dur: 0.6 });
   } else if (type === 'multi'){
     var hits = (sk && sk.hits) || 2;
     for (var k = 0; k < hits; k++){
@@ -1642,10 +1746,11 @@ function fxcHeroCast(u, sk, h, col){
     fxcElemEffect('dark', dst.x, dst.y, big ? 1.35 : 1.1, 0.22);
     if (vfx === 'claw') fxcClawAt(dst.x, dst.y - 4, { color:'#b48cff', scale: big ? 1.25 : 1.05, heavy: true, delay: 0.02 });
   } else if (type === 'drain'){
-    /* 🐾 암혈검사 카인 — 혈검 3줄기 할퀴기(vfx_claw) + 심연 폭발 + 흡수 빔 */
+    /* 🐾 암혈검사 카인 — 혈검 3줄기 할퀴기(vfx_claw) + 심연 폭발 + 흡수 빔
+       🍎 v1.7 iOS: 할퀴기 1회로 간소화(중복 두 번째 할퀴기 생략) */
     if (vfx === 'claw'){
-      fxcClawAt(dst.x, dst.y - 4, { color:'#ff5b6e', scale: big ? 1.35 : 1.15, heavy: true, delay: 0.03 });
-      fxcClawAt(dst.x, dst.y - 4, { color:'#ff5b6e', scale: big ? 1.15 : 0.98, heavy: false, delay: 0.1, idx: 1 });
+      fxcClawAt(dst.x, dst.y - 4, { color:'#ff5b6e', scale: FXC.lowPower ? (big ? 1.15 : 1.0) : (big ? 1.35 : 1.15), heavy: true, delay: 0.03 });
+      if (!FXC.lowPower) fxcClawAt(dst.x, dst.y - 4, { color:'#ff5b6e', scale: big ? 1.15 : 0.98, heavy: false, delay: 0.1, idx: 1 });
     } else {
       fxcAdd({ kind:'slash', sx: src.x, sy: src.y - 8, tx: dst.x, ty: dst.y - 4, elem:'dark', color:'#ff5b6e', heavy: true, dur: 0.3 });
     }
@@ -1750,9 +1855,16 @@ function fxcEnemyAttack(role){
 /* 지휘 강타(탭) — 적 위치 위에서만 번개 강타 + 교차 참격이 터진다.
    ⚡ v10 수정: 기존에는 탱커 발밑에 castRing(원형 빛)이 그려져 "지휘강타하면 탱커에서 빛이 남" 제보 →
    아군(탱커) 좌표 이펙트를 전부 제거하고 모든 텍스처·참격·충격 링을 적(enemy) 중심 좌표에만 그린다. */
-function fxcTapStrike(crit){
+function fxcTapStrike(crit, auto){
   if (!fxcInit() || !fxcEnabledAll()) return false;
   var dst = fxcPosForRole('enemy');
+  if (auto){
+    /* v1.7 자동 4.5타/초 — 번개 1장 + 교차 참격 1 + 스파크만 (3종 · 초당 13.5개 추가, heavy 아님) */
+    fxcAdd({ kind:'tex', tex:'thunder', x: dst.x, y: dst.y - 10, w: 140, h: 140, dur: 0.30, alpha: 0.9, spin: (Math.random() < 0.5 ? 1.15 : -1.15) });
+    fxcAdd({ kind:'slash', sx: dst.x - 36, sy: dst.y - 4, tx: dst.x, ty: dst.y - 4, elem:'light', color: (crit ? '#ffe9a8' : '#9ff3ff'), heavy: !!crit, big: true, rot: (Math.random() < 0.5 ? -0.72 : 0.72), dur: 0.26 });
+    fxcAdd({ kind:'hitSpark', x: dst.x, y: dst.y - 2, elem:'light', color:'#ffe08e', n: crit ? 8 : 5, r: 34, dur: 0.30, seed: Math.random() * 6 });
+    return true;
+  }
   var big = crit ? 1.16 : 1;
   /* 적 위로 내리꽂는 번개(vfx_thunder) — 넓은 섬광 + 작은 후속 번개 */
   fxcAdd({ kind:'tex', tex:'thunder', x: dst.x, y: dst.y - 10, w: 168 * big, h: 168 * big, dur: 0.36, alpha: 0.98, spin: 1.15 });
@@ -1820,10 +1932,12 @@ function fxcDrainFx(role, color){
   if (!fxcInit() || !fxcEnabledAll()) return false;
   var e = fxcPosForRole('enemy'), q = fxcPosForRole(role || 'dealer');
   var col = color || '#ff5b6e';
-  fxcClawAt(e.x, e.y - 4, { color: col, scale: 1.18, heavy: true, delay: 0 });
-  fxcClawAt(e.x, e.y - 4, { color: col, scale: 0.98, heavy: false, delay: 0.07, idx: 1 });
-  fxcElemEffect('dark', e.x, e.y, 1.15, 0.06);
-  fxcAdd({ kind:'beam', sx: e.x, sy: e.y - 8, tx: q.x, ty: q.y - 14, color: col, elem:'dark', bend: -18, dur: 0.42, delay: 0.1 });
+  fxcClawAt(e.x, e.y - 4, { color: col, scale: FXC.lowPower ? 1.0 : 1.18, heavy: true, delay: 0 });
+  if (!FXC.lowPower){
+    fxcClawAt(e.x, e.y - 4, { color: col, scale: 0.98, heavy: false, delay: 0.07, idx: 1 });
+    fxcElemEffect('dark', e.x, e.y, 1.15, 0.06);
+    fxcAdd({ kind:'beam', sx: e.x, sy: e.y - 8, tx: q.x, ty: q.y - 14, color: col, elem:'dark', bend: -18, dur: 0.42, delay: 0.1 });
+  }
   return true;
 }
 
@@ -1832,6 +1946,13 @@ var FXC_ULT_SHIELD_PAL = { core:'#ffffff', main:'#ffe08e', edge:'#5ee1e8', glow:
 function fxcUltFx(id){
   if (!fxcUltEnabled()) return false;
   if (!fxcInit()) return false;
+  /* 🍎 v1.7 iOS — 궁극기가 겹칠 때 이전 궁극기의 heavy(초대형 마법진·성광 기둥)를 먼저 걷어내
+     'lighter' 가산 합성 면적이 두 배로 쌓이지 않게 한다 (PC 연출은 유지) */
+  if (FXC.lowPower){
+    for (var hu = FXC.items.length - 1; hu >= 0; hu--){
+      if (FXC_HEAVY_KINDS[FXC.items[hu].kind]) FXC.items.splice(hu, 1);
+    }
+  }
   var w = FXC.w || 360, hHeight = FXC.h || 240;
   var enemy = fxcPosForRole('enemy');
   var tank = fxcPosForRole('tank');
@@ -1841,6 +1962,7 @@ function fxcUltFx(id){
   if (id === 'meteor'){
     /* 초대형 다층 화염 마법진 + 4연 유성 궤적 + 입자 폭발 */
     var mpal = FXC_PALETTE.fire;
+    var mN = FXC.lowPower ? 7 : 18;   /* 🍎 iOS 궁극기 파티클 수 간소화 */
     fxcAdd({ kind:'ultCircle', x: enemy.x, y: enemy.y + 18, elem:'fire', r: Math.min(w, hHeight) * 0.46, dur: 1.25, spin: 1.3 });
     fxcAdd({ kind:'ultCircle', x: enemy.x, y: enemy.y + 18, elem:'fire', pal: { core:'#fff6d6', main:'#ffd76a', edge:'#ff4a14', glow:'#ffd76a' }, r: Math.min(w, hHeight) * 0.32, dur: 1.05, spin: -2.0, delay: 0.06 });
     var spots = [ { x:-16, y:-14 }, { x:12, y:-10 }, { x:-6, y:8 }, { x:14, y:6 } ];
@@ -1853,11 +1975,11 @@ function fxcUltFx(id){
       });
     }
     fxcAdd({ kind:'ring', x: enemy.x, y: enemy.y + 12, elem:'fire', color:'#ff7a35', r0: 18, r1: Math.min(w, hHeight) * 0.62, dur: 0.62, ground: true, lw: 4, delay: 0.5 });
-    fxcAdd({ kind:'screenBurst', elem:'fire', color:'#ff9c40', dur: 0.36, delay: 0.48, power: 0.42 });
+    if (!FXC.lowPower) fxcAdd({ kind:'screenBurst', elem:'fire', color:'#ff9c40', dur: 0.36, delay: 0.48, power: 0.42 });
     /* 궁극기 전면 텍스처 — 유성(vfx_meteor) 낙하 + 착탄 화염 폭발(vfx_fire) */
     fxcAdd({ kind:'tex', tex:'meteor', x: enemy.x - 4, y: enemy.y - 2, w: Math.min(w, hHeight) * 0.84, dur: 0.64, delay: 0.44, alpha: 1, rot: -1.81, spin: 0.3 });
     fxcAdd({ kind:'tex', tex:'fire', x: enemy.x, y: enemy.y + 14, w: Math.min(w, hHeight) * 1.1, dur: 0.94, delay: 0.48, alpha: 1 });
-    for (i = 0; i < 18; i++){
+    for (i = 0; i < mN; i++){
       var ma = Math.random() * Math.PI * 2;
       fxcAdd({
         kind:'particle', x: enemy.x + Math.cos(ma) * 14, y: enemy.y + 4,
@@ -1879,23 +2001,24 @@ function fxcUltFx(id){
     /* ① 탱커 쪽 — 룬 링 + 성광 충전 링 */
     fxcAdd({ kind:'ring', x: tank.x, y: tank.y + 8, elem:'light', pal: FXC_ULT_SHIELD_PAL, color:'#8de8f0', r0: 14, r1: M * 0.42, dur: 0.34, ground: true, lw: 3.4 });
     fxcAdd({ kind:'ultCircle', x: tank.x, y: tank.y + 8, elem:'light', tex:'heal', pal: FXC_ULT_SHIELD_PAL, flat: true, r: M * 0.27, dur: 0.36, spin: 2.6, alpha: 0.9 });
-    fxcAdd({ kind:'hitFlash', x: tank.x, y: tank.y - 20, elem:'light', pal: FXC_ULT_SHIELD_PAL, color:'#ffe08e', r: 34, dur: 0.2, delay: 0.06, white: true });
+    if (!FXC.lowPower) fxcAdd({ kind:'hitFlash', x: tank.x, y: tank.y - 20, elem:'light', pal: FXC_ULT_SHIELD_PAL, color:'#ffe08e', r: 34, dur: 0.2, delay: 0.06, white: true });
     /* ② 거대 방패 돌진 — 탱커 → 적 진영 (vfx_shield 본체 + 잔상 + 전방 충격파 링) */
     var hitT = 0.42;
     fxcAdd({ kind:'shieldRush', sx: tank.x, sy: tank.y - 20, tx: enemy.x, ty: enemy.y - 6,
              elem:'light', pal: FXC_ULT_SHIELD_PAL, color:'#ffe08e', size: M * 0.52, dur: 0.30, delay: 0.10, seed: Math.random() * 6 });
     /* 돌진 예고 — 탱커에서 적까지 은은한 성광 궤적 링이 먼저 쓸고 간다 */
-    fxcAdd({ kind:'proj', style:'beam', elem:'light', pal: FXC_ULT_SHIELD_PAL, color:'#bfe1ff', sx: tank.x, sy: tank.y - 20, tx: enemy.x, ty: enemy.y - 6, bend: -8, dur: 0.18, delay: 0.10, size: 8, trail: 8, hitFlash: false });
+    if (!FXC.lowPower) fxcAdd({ kind:'proj', style:'beam', elem:'light', pal: FXC_ULT_SHIELD_PAL, color:'#bfe1ff', sx: tank.x, sy: tank.y - 20, tx: enemy.x, ty: enemy.y - 6, bend: -8, dur: 0.18, delay: 0.10, size: 8, trail: 8, hitFlash: false });
     /* ③ 적 진영 — 방패 형상 충격파(확대 방패 2겹) + 룬 링 + 폭발 */
-    fxcAdd({ kind:'tex', tex:'shield', x: enemy.x, y: enemy.y - 6, w: M * 1.46, h: M * 1.46, dur: 0.48, delay: hitT, alpha: 1, rot: 0, spin: 0.16 });
-    fxcAdd({ kind:'tex', tex:'shield', x: enemy.x, y: enemy.y - 4, w: M * 0.90, h: M * 0.90, dur: 0.54, delay: hitT + 0.03, alpha: 0.94, rot: 0.06, spin: 0.24 });
+    fxcAdd({ kind:'tex', tex:'shield', x: enemy.x, y: enemy.y - 6, w: M * (FXC.lowPower ? 1.05 : 1.46), h: M * (FXC.lowPower ? 1.05 : 1.46), dur: 0.48, delay: hitT, alpha: 1, rot: 0, spin: 0.16 });
+    if (!FXC.lowPower) fxcAdd({ kind:'tex', tex:'shield', x: enemy.x, y: enemy.y - 4, w: M * 0.90, h: M * 0.90, dur: 0.54, delay: hitT + 0.03, alpha: 0.94, rot: 0.06, spin: 0.24 });
     fxcAdd({ kind:'ultCircle', x: enemy.x, y: enemy.y + 12, elem:'light', tex:'heal', pal: FXC_ULT_SHIELD_PAL, flat: true, r: M * 0.46, dur: 0.68, delay: hitT, spin: -2.2 });
     fxcAdd({ kind:'ring', x: enemy.x, y: enemy.y + 8, elem:'light', pal: FXC_ULT_SHIELD_PAL, color:'#8de8f0', r0: 18, r1: M * 0.66, dur: 0.58, ground: true, lw: 4, delay: hitT });
-    fxcAdd({ kind:'ring', x: enemy.x, y: enemy.y, elem:'light', pal: FXC_ULT_SHIELD_PAL, color:'#ffe08e', r0: 18, r1: M * 0.56, dur: 0.52, lw: 3.4, delay: hitT + 0.02 });
+    if (!FXC.lowPower) fxcAdd({ kind:'ring', x: enemy.x, y: enemy.y, elem:'light', pal: FXC_ULT_SHIELD_PAL, color:'#ffe08e', r0: 18, r1: M * 0.56, dur: 0.52, lw: 3.4, delay: hitT + 0.02 });
     fxcAdd({ kind:'hitSpark', x: enemy.x, y: enemy.y - 2, elem:'light', pal: FXC_ULT_SHIELD_PAL, color:'#ffe08e', n: 16, r: 62, dur: 0.46, delay: hitT + 0.01, seed: Math.random() * 6 });
-    fxcAdd({ kind:'hitFlash', x: enemy.x, y: enemy.y, elem:'light', pal: FXC_ULT_SHIELD_PAL, color:'#ffe08e', r: 70, dur: 0.3, delay: hitT + 0.01, white: true });
-    fxcAdd({ kind:'screenBurst', elem:'light', pal: FXC_ULT_SHIELD_PAL, color:'#ffe08e', dur: 0.36, delay: hitT, power: 0.45 });
-    for (i = 0; i < 18; i++){
+    if (!FXC.lowPower) fxcAdd({ kind:'hitFlash', x: enemy.x, y: enemy.y, elem:'light', pal: FXC_ULT_SHIELD_PAL, color:'#ffe08e', r: 70, dur: 0.3, delay: hitT + 0.01, white: true });
+    if (!FXC.lowPower) fxcAdd({ kind:'screenBurst', elem:'light', pal: FXC_ULT_SHIELD_PAL, color:'#ffe08e', dur: 0.36, delay: hitT, power: 0.45 });
+    var sN = FXC.lowPower ? 4 : 18;   /* 🍎 iOS 궁극기 파티클 수 간소화 */
+    for (i = 0; i < sN; i++){
       var sa2 = Math.random() * Math.PI * 2;
       fxcAdd({
         kind:'particle', x: enemy.x + Math.cos(sa2) * 12, y: enemy.y + 2,
@@ -1912,18 +2035,19 @@ function fxcUltFx(id){
     var cx = (fxcPosForRole('healer').x + fxcPosForRole('tank').x) / 2;
     var cy = (fxcPosForRole('dealer').y + fxcPosForRole('tank').y) / 2 + 4;
     fxcAdd({ kind:'ultCircle', x: cx, y: cy, elem:'light', tex:'heal', pal: hpal, r: Math.min(w, hHeight) * 0.46, dur: 1.25, spin: 1.4, alpha: 0.34 });
-    fxcAdd({ kind:'ultCircle', x: cx, y: cy, elem:'light', tex:'heal', pal: { core:'#ffffff', main:'#ffe9a8', edge:'#6fe08e', glow:'#ffe9a8' }, r: Math.min(w, hHeight) * 0.32, dur: 1.05, spin: -2.0, delay: 0.05, alpha: 0.3 });
-    fxcAdd({ kind:'tex', tex:'heal', x: cx, y: cy - 4, w: Math.min(w, hHeight) * 0.82, dur: 1.02, delay: 0.04, alpha: 0.32 });
+    if (!FXC.lowPower) fxcAdd({ kind:'ultCircle', x: cx, y: cy, elem:'light', tex:'heal', pal: { core:'#ffffff', main:'#ffe9a8', edge:'#6fe08e', glow:'#ffe9a8' }, r: Math.min(w, hHeight) * 0.32, dur: 1.05, spin: -2.0, delay: 0.05, alpha: 0.3 });
+    if (!FXC.lowPower) fxcAdd({ kind:'tex', tex:'heal', x: cx, y: cy - 4, w: Math.min(w, hHeight) * 0.82, dur: 1.02, delay: 0.04, alpha: 0.32 });
     var hsrc = fxcPosForRole('healer');
     for (i = 0; i < ROLE_ORDER.length; i++){
       var u2 = fxcPosForRole(ROLE_ORDER[i]);
       var hcol = ROLE_ORDER[i] === 'dealer' ? '#ffe9a8' : '#c8ffe0';
-      if (ROLE_ORDER[i] !== 'healer'){
+      if (ROLE_ORDER[i] !== 'healer' && !FXC.lowPower){
         fxcAdd({ kind:'beam', sx: hsrc.x, sy: hsrc.y - 18, tx: u2.x, ty: u2.y - 14, color: hcol, elem:'light', bend: 26, dur: 0.6, alpha: 0.6 });
       }
       fxcAdd({ kind:'lightRune', x: u2.x, y: u2.y, elem:'light', pal: hpal, r: 32, dur: 0.92, delay: 0.08, alpha: 0.6 });
-      fxcAdd({ kind:'ring', x: u2.x, y: u2.y, elem:'light', pal: hpal, color: hcol, r0: 12, r1: 52, dur: 0.6, ground: true, lw: 2.8, delay: 0.05 });
-      for (var m2 = 0; m2 < 7; m2++){
+      if (!FXC.lowPower) fxcAdd({ kind:'ring', x: u2.x, y: u2.y, elem:'light', pal: hpal, color: hcol, r0: 12, r1: 52, dur: 0.6, ground: true, lw: 2.8, delay: 0.05 });
+      var hN = FXC.lowPower ? 2 : 7;   /* 🍎 iOS 궁극기 파티클 수 간소화 */
+      for (var m2 = 0; m2 < hN; m2++){
         fxcAdd({
           kind:'particle', x: u2.x + (Math.random() * 30 - 15), y: u2.y - 4 - Math.random() * 8,
           vx: (Math.random() * 14 - 7), vy: -34 - Math.random() * 42, g: -10,
@@ -1932,7 +2056,7 @@ function fxcUltFx(id){
         });
       }
     }
-    fxcAdd({ kind:'screenBurst', elem:'light', pal: hpal, color:'#ffe9a8', dur: 0.42, delay: 0.05, power: 0.08 });
+    if (!FXC.lowPower) fxcAdd({ kind:'screenBurst', elem:'light', pal: hpal, color:'#ffe9a8', dur: 0.42, delay: 0.05, power: 0.08 });
     return true;
   }
   return false;

@@ -1555,8 +1555,9 @@ function nextMilestoneStage(){ return (Math.floor((S.mile || 0) / 5) + 1) * 5; }
 
 /* ---- 던전 미니 전투: 보석 광산 · 황금 유적 ---- */
 function dungeonReady(){ return nowMs() - (S.dungeonAt || 0) >= DUNGEON_CD; }
-/* 보상은 10분 쿨타임 기준 — 기존 30분 보상의 35% (DUNGEON_REWARD_SCALE) · Tier 가 오를수록 복리로 크게 증가한다
-   (황금 유적 1.38배 · 보석 광산 1.35배) */
+/* 보상은 10분 쿨타임 기준 — 기존 30분 보상의 35% (DUNGEON_REWARD_SCALE)
+   · 황금 유적(골드): Tier 당 1.38배 복리 (DUNGEON_TIER_REWARD — 불변)
+   · 보석 광산(보석): v1.7 Tier 선형 배율 1 + 0.72 × (Tier - 1) (기준값 × 배율, 황금 Tier와 분리) */
 function dungeonGold(){
   /* 윤회 직후처럼 현재 스테이지가 내려가 있어도 직전 최고 스테이지의 60% 를 바닥으로 보장
      (예: 윤회 직후 Stage 1 이어도 maxStage 60 이면 36스테이지 기준 골드) */
@@ -1568,24 +1569,32 @@ function dungeonGold(){
 function dungeonGems(){ return Math.ceil((30 + Math.floor(S.stage / 10) * 10) * DUNGEON_REWARD_PCT / 100); }
 function gemMineReady(){ return nowMs() - (S.gemMineAt || 0) >= GEM_MINE_CD; }
 function gemMineGems(){ return Math.ceil((60 + Math.floor(S.maxStage / 5) * 16) * DUNGEON_REWARD_PCT / 100); }
+/* v1.7 보석 광산 — 스테이지 비례 기본값(광산 + 황금 유적 보석 몫) × Tier 선형 배율.
+   예전처럼 황금 Tier 배율을 따로 곱하지 않는다(이중 폭주 제거 · 황금 유적 골드 곡선은 불변). */
+function gemMineRewardAtTier(tier){
+  return Math.ceil((gemMineGems() + dungeonGems()) * gemMineTierMul(tier));
+}
 function gemMineRewardGems(){
-  var gemRm = gemMineTierRewardMul(dungeonTier('gem'));
-  var goldRm = gemMineTierRewardMul(dungeonTier('gold'));
-  return Math.ceil(gemMineGems() * gemRm) + Math.ceil(dungeonGems() * goldRm);
+  return gemMineRewardAtTier(dungeonTier('gem'));
 }
 
 /* ---- 던전 단계(Tier) ---- */
 function dungeonTier(kind){ return (S.dgTier && S.dgTier[kind]) || 1; }
-function dungeonTierRewardMul(tier){ return Math.pow(DUNGEON_TIER_REWARD, Math.max(0, tier - 1)); }        /* 황금 유적(골드) 보상 배율 */
-function gemMineTierRewardMul(tier){ return Math.pow(GEM_MINE_TIER_REWARD, Math.max(0, tier - 1)); }      /* 보석 광산(보석) 보상 배율 */
-function dungeonTierHpMul(tier){ return Math.pow(DUNGEON_TIER_HP, Math.max(0, tier - 1)); }
+function dungeonTierRewardMul(tier){ return Math.pow(DUNGEON_TIER_REWARD, Math.max(0, tier - 1)); }        /* 황금 유적(골드) 보상 배율 — 불변 */
+function gemMineTierMul(tier){ return 1 + GEM_MINE_TIER_GROW * Math.max(0, tier - 1); }                       /* 보석 광산(보석) 보상 배율 (선형) */
+function dungeonTierHpMul(tier){ return Math.pow(DUNGEON_TIER_HP, Math.max(0, tier - 1)); }                  /* 황금 유적 Tier HP 배율 — 불변 */
+function gemMineTierHpMul(tier){ return Math.pow(GEM_MINE_TIER_HP, Math.max(0, tier - 1)); }                 /* 보석 광산 전용 Tier HP 배율 */
 function dungeonTierLocked(tier){ return tier >= 2 && (S.rebirths || 0) < DUNGEON_TIER_REBIRTH; }
 function dungeonRewardPreview(kind){
   var tier = dungeonTier(kind), rmul = dungeonTierRewardMul(tier);
   if (kind === 'gold') return {tier:tier, gold:Math.ceil(dungeonGold() * rmul), gems:0};
   return {tier:tier, gold:0, gems:gemMineRewardGems()};
 }
-function dungeonTierRewardText(kind){ return kind === 'gem' ? GEM_MINE_TIER_REWARD : DUNGEON_TIER_REWARD; }
+/* 원정 카드의 다음 Tier 안내 문구 — 보석 광산은 금액·증가율, 황금 유적은 기존 1.38배 표기 */
+function gemMineNextTierText(tier){
+  return 'Tier ' + tier + ' 해금 · 보상 ' + fmt(gemMineRewardAtTier(tier)) + ' 보석 (+' +
+    Math.round((gemMineTierMul(tier) / gemMineTierMul(Math.max(1, tier - 1)) - 1) * 100) + '%)';
+}
 
 /* ===== 7일 순환 출석체크 =====
    attDay 0~6 = 오늘 받을 차례(0=1일차 … 6=7일차), attLast = 마지막 수령 로컬 날짜('YYYY-MM-DD').
@@ -1666,7 +1675,8 @@ function startDungeon(kind){
     if (!gemMineReady()) return {ok:false, msg:'아직 정비 중입니다 (' + hhmmss(GEM_MINE_CD - (nowMs() - (S.gemMineAt || 0))) + ')'};
   }
   var tier = dungeonTier(kind);
-  var rmul = kind === 'gem' ? gemMineTierRewardMul(tier) : dungeonTierRewardMul(tier), hmul = dungeonTierHpMul(tier);
+  var rmul = kind === 'gem' ? gemMineTierMul(tier) : dungeonTierRewardMul(tier),
+      hmul = kind === 'gem' ? gemMineTierHpMul(tier) : dungeonTierHpMul(tier);
   var full = kind === 'gold'
     ? {gold: Math.ceil(dungeonGold() * rmul), gems: 0}
     : {gold: 0, gems: gemMineRewardGems()};
@@ -1674,6 +1684,7 @@ function startDungeon(kind){
   var dps = Math.max(1, partyDps());
   var hp = Math.ceil(dps * time * DUNGEON_HP_MUL * hmul);
   if (kind === 'gold') S.dungeonAt = nowMs(); else S.gemMineAt = nowMs();
+  B.autoTapT = 0; B.autoTapSeq = 0;                       /* v1.7 던전 자동 지휘 강타 누적기·사운드 카운터 초기화 */
   B.dungeon = {kind:kind, tier:tier, t:time, maxT:time, maxHp:hp, full:full, rmul:rmul, hmul:hmul};
   B.enemy = {boss:true, kind:'dungeon', gold:0, hp:hp, info:def};
   B.maxHp = hp; B.hp = hp;

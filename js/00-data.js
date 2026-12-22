@@ -327,14 +327,15 @@ var KIND = {
 var NORMAL_HP_MUL = 0.70;
 /* 던전(미니 전투) — 타겟 전용 일러스트 (보석 광맥 · 황금 미믹 보스) */
 var DUNGEONS = {
-  gem:  {kind:'gem',  name:'보석 광산', target:'거대 보석 광맥', art:'assets/dungeon_gem_vein.png', color:'#5ee1e8', cls:'dg-gem'},
-  gold: {kind:'gold', name:'황금 유적', target:'황금 미믹 보스',  art:'assets/dungeon_gold_mimic.png', color:'#f2c14e', cls:'dg-gold'}
+  gem:  {kind:'gem',  name:'보석 광산', target:'거대 보석 광맥', art:'assets/dungeon_gem_vein.png', bg:'assets/bg_dungeon_gem.jpg',  color:'#5ee1e8', cls:'dg-gem'},
+  gold: {kind:'gold', name:'황금 유적', target:'황금 미믹 보스',  art:'assets/dungeon_gold_mimic.png', bg:'assets/bg_dungeon_gold.jpg', color:'#f2c14e', cls:'dg-gold'}
 };
 var DUNGEON_TIME = 13;            /* 던전 전투 제한 시간(초) */
 var DUNGEON_HP_MUL = 1.30;        /* 제한시간 동안의 기대 딜량 대비 타겟 HP */
-var DUNGEON_TIER_REWARD = 1.38;   /* 황금 유적 Tier 당 보상 배율 (누적) — 1.38 (직전 1.30 은 너무 짜다는 피드백으로 상향) */
-var GEM_MINE_TIER_REWARD = 1.35;  /* 보석 광산 Tier 당 보상 배율 (누적) — 1.38 → 1.35 로 살짝만 완화 (Tier 14 약 75% 수준) */
-var DUNGEON_TIER_HP = 1.20;       /* 던전 Tier 당 타겟 HP 배율 (누적) — 1.40 → 1.20 */
+var DUNGEON_TIER_REWARD = 1.38;   /* 황금 유적 Tier 당 보상 배율 (누적) — 1.38 (건드리지 않음! 황금 유적 전용) */
+var GEM_MINE_TIER_GROW = 0.72;    /* v1.7 보석 광산 — Tier 당 보상 증가율(선형): 배율 = 1 + 0.72 × (Tier - 1). 황금 유적(1.38 지수)과 분리 */
+var DUNGEON_TIER_HP = 1.20;       /* 던전 Tier 당 타겟 HP 배율 (누적) — 황금 유적 전용, 1.40 → 1.20 (불변) */
+var GEM_MINE_TIER_HP = 1.12;      /* v1.7 보석 광산 전용 Tier 당 타겟 HP 배율 — 자동 4.5타 기준 Tier 14·20 처치 보장 */
 var DUNGEON_TIER_REBIRTH = 1;     /* Tier 2+ 해금에 필요한 환생 횟수 */
 
 /* 파티 시너지 — 같은 태그 용병을 2명/3명 편성하면 발동 */
@@ -508,6 +509,7 @@ var TAP_MUL = 2.1;                 /* 지휘 강타 배율 */
 var REBIRTH_MIN = 30;              /* 윤회 최소 스테이지 */
 var DUNGEON_CD = 10 * 60 * 1000;      /* 황금 유적 쿨타임 10분 */
 var GEM_MINE_CD = 10 * 60 * 1000;     /* 보석 광산 쿨타임 10분 */
+var DUNGEON_AUTO_TAP_CD = 0.2222;     /* v1.7 던전 자동 지휘 강타 간격(초) — 초당 4.5타 (13초 → 58타) */
 var DUNGEON_REWARD_SCALE = 0.35;      /* 30분 기준 100% → 10분 쿨타임: 1회 보상은 기존 30분 보상의 35% (시간당 ≈ 기존의 105%) */
 var DUNGEON_REWARD_PCT = 35;          /* 정수 퍼센트 계산용 (부동소수점 오차 방지) */
 var FREE_PULL_CD = 5 * 60 * 1000;  /* 무료 모집 쿨타임 5분 */
@@ -517,7 +519,7 @@ var SAVE_PREFIX = 'cg:';
 /* ===== v1.5 운영 — 공지 · 업데이트 노트 / 건의 · 버그 제보 / 개인정보처리방침 =====
    · PATCH_NOTE_VER 이 바뀌면 ⚙️ 설정 버튼과 📜 공지 · 업데이트 노트 버튼에 NEW 룬 젬(◆)이 다시 켜진다.
    · 한 번 열어보면 localStorage 'cg:newsSeen' 에 이 버전이 기록되어 NEW 표시가 사라진다(슬롯 공용). */
-var PATCH_NOTE_VER = 'v1.5';
+var PATCH_NOTE_VER = 'v1.7';
 var PATCH_NOTE_SEEN_KEY = 'cg:newsSeen';
 var BUG_REPORT_FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSc7d5fZm0f9OLauH125fcuOD3-6GCq1CsxzMWdq-7FyGn3HVw/viewform';
 var PRIVACY_UPDATED = '2026-12-21';
@@ -561,8 +563,27 @@ var NEWS_NOTICES = [
    ]}
 ];
 
-/* 🛠️ 최근 패치노트 — 최신 순. 새 버전이 나오면 맨 위에 추가하고 PATCH_NOTE_VER 을 올린다. */
+/* 🛠️ 최근 패치노트 — 최신 순. 새 버전이 나오면 맨 위에 추가하고 PATCH_NOTE_VER 을 올린다.
+   단일 소스: 인게임 [공지 | 패치노트] 모달과 웹 updates.html 모두 이 배열을 읽는다.
+   detail 은 updates.html 의 '📝 자세히 보기' 문단 전용(인게임 탭에서는 표시하지 않음). */
 var PATCH_NOTES = [
+  {ver:'v1.7', date:'2026-12-22', title:'보석 광산 밸런스 개편 · 던전 자동 지휘 강타 · 공지/패치노트 분리', items:[
+     '보석 광산 보상 곡선 개편 — Tier 선형(기준 × (1 + 0.72 × (Tier-1))). Tier 14 = 약 2,700보석(10연차 10회 · 천장 1회), Tier 20 = 약 3,900보석. 황금 유적(골드)은 변동 없음',
+     '보석 광산 전용 Tier HP 배율 1.12 적용 — Tier 14·20 까지 제한시간 안에 처치 가능',
+     '던전 ⚡ 자동 지휘 강타 (초당 4.5타 · 13초 58타) + 던전 중 수동 강타 OFF — 광클 피로 제거',
+     '던전 전용 배경 2종 — 보석 광산(청록 수정 동굴) · 황금 유적(황금 보물 신전)',
+     '📜 공지 · 패치노트 2탭 분리 + 인게임 패치노트와 업데이트 노트 페이지 동기화 (v1.6 누락분 보충)'
+  ],
+   detail:'보석 광산 보상이 Tier 마다 1.35배로 불어나던 지수 구조를 Tier 선형으로 바꿨습니다. 황금 유적의 1.38배 골드 곡선은 그대로 두었고, 던전은 이제 들어가면 지휘 강타가 자동으로 쏟아져 손으로 연타하지 않아도 됩니다.'},
+  {ver:'v1.6', date:'2026-12-22', title:'세이브 1슬롯 통합 · 숫자 단위 A·B·C · 사운드 개편 · iOS 홈 화면 앱 최적화 · 익명 오류 진단', items:[
+     '세이브 1슬롯 통합(구 3슬롯은 최고 진행 슬롯 자동 승격 + 백업) · 모집권+보석 혼합 결제 · 자동 연속 뽑기 중지 조건 기억',
+     '숫자 단위 A·B·C … Z·AA·AB 기본(설정에서 한글 단위 전환) · 지수(e+31) 표기 깨짐 수정',
+     '사운드 개편 — 192kbps 스테레오 CC0 BGM·효과음 23종, BGM·SFX 음량 슬라이더(0~100%), iOS interrupted 상태 복구',
+     'iOS 홈 화면 앱 — 타이틀·뽑기 하단 잘림 수정, 홈 인디케이터 영역까지 화면 활용, 발광 이펙트·heavy·DPR 경감(96/3/1.25)',
+     '익명 오류·튕김 진단(POST /err · 200B 브레드크럼 · 개인정보 없음 · 최대 14일 보관) · 골드 표기 🪙 통일 · 대액면 골드 부족 버튼 수정',
+     '메인 페이지 게임 소개·공략·FAQ 섹션 추가와 공략 가이드 · 영웅 도감 · 패치노트 · 개인정보처리방침 개편'
+  ],
+   detail:'세이브를 1슬롯으로 단순화하고, 숫자 단위를 A·B·C 영문 단위로 바꿨으며 사운드·iOS 홈 화면 앱 최적화를 대대적으로 손본 버전입니다. 같은 날 익명 오류·튕김 진단을 추가하고 공식 안내 페이지 4종과 메인 소개 섹션을 새로 단장했습니다.'},
   {ver:'v1.5', date:'2026-12-21', title:'운영 기능 추가 · 초반 성장 완급 조정', items:[
      '📜 공지 · 업데이트 노트 / 💬 건의 · 버그 제보 / 📄 개인정보처리방침 추가',
      '💾 세이브 코드 백업 · 홈 화면에 추가 안내 보강',

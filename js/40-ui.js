@@ -547,6 +547,8 @@ function fxFireStorm(){
 }
 function fxNova(color){
   if (!fxEnabled()) return;
+  /* 🍎 v1.7 iOS — 광휘 폭발: fxcHeroCast(nova) 가 이미 같은 속성 폭발을 그리므로 중복 폭발 생략 */
+  if (typeof FXC !== 'undefined' && FXC.lowPower) return;
   if (typeof fxcElemBurst === 'function') fxcElemBurst(fxElemOfColor(color, 'light'), null, 1.25, 0, true);
 }
 function fxIceShards(){
@@ -571,6 +573,8 @@ function fxShieldRing(role, color){
 }
 function fxDrain(role, color){
   if (!fxEnabled()) return;
+  /* 🍎 v1.7 iOS — 흡혈 베기: fxcHeroCast(drain) 가 이미 할퀴기·심연 폭발·빔을 그리므로 중복 생략 */
+  if (typeof FXC !== 'undefined' && FXC.lowPower) return;
   if (typeof fxcDrainFx === 'function') fxcDrainFx(role, color || '#ff5b6e');
   else if (typeof fxcElemBurst === 'function') fxcElemBurst('dark', null, 1.15);
 }
@@ -664,6 +668,11 @@ function fxLightWing(source){
 /* d5 암혈검사 카인 — 붉은 혈검 폭풍 (v9: 3줄기 혈검 할퀴기 vfx_claw + 심연 폭발) */
 function fxBloodStorm(){
   if (!fxEnabled()) return;
+  if (typeof FXC !== 'undefined' && FXC.lowPower){
+    /* 🍎 v1.7 iOS — 흡혈 베기 연속 타격: 할퀴기 1회만 (무거운 dark 폭발·참격 3종 생략) */
+    if (typeof fxcClawBurst === 'function') fxcClawBurst('#ff5b6e', {idx: 0, heavy: true, scale: 1.05, delay: 0});
+    return;
+  }
   if (typeof fxcElemBurst === 'function') fxcElemBurst('dark', null, 1.35, 0, true);
   if (typeof fxcClawBurst === 'function'){
     for (var i = 0; i < 3; i++) fxcClawBurst('#ff5b6e', {idx: i, heavy: true, scale: 1.18 - i * 0.06, delay: i * 0.06});
@@ -767,20 +776,30 @@ function flashEnemy(cls){
 }
 
 /* ---- 아레나 렌더 ---- */
-/* 스테이지 구간(10스테이지 챕터, 6종 순환)에 따라 아레나 배경 전환 */
-var _arenaBgIdx = 0;
+/* 스테이지 구간(10스테이지 챕터, 6종 순환)에 따라 아레나 배경 전환
+   v1.7 — 문자열 키(_arenaBgKey) 기반: 던전(보석 광산·황금 유적) 전용 배경(DUNGEONS[kind].bg)으로
+   입장/종료 시 전환·복원한다. */
+var _arenaBgKey = '';
 function arenaBgIdx(stage){
   var s = Math.max(1, Math.floor(stage || 1));
   return Math.floor((s - 1) / 10) % 6 + 1;   /* bandOf(stage) + 1 과 동일 */
 }
+function arenaBgSrc(){
+  if (B && B.dungeon){
+    var dg = DUNGEONS[B.dungeon.kind];
+    if (dg && dg.bg) return dg.bg;
+    return 'assets/bg_dungeon_' + B.dungeon.kind + '.jpg';
+  }
+  return 'assets/arena_bg_' + arenaBgIdx(S ? S.stage : 1) + '.jpg';
+}
 function renderArenaBg(force){
   var el = document.getElementById('arena');
   if (!el || !el.style) return;
-  var idx = arenaBgIdx(S ? S.stage : 1);
-  if (!force && _arenaBgIdx === idx) return;
-  var swapped = _arenaBgIdx !== 0 && _arenaBgIdx !== idx;
-  _arenaBgIdx = idx;
-  var bg = "url('assets/arena_bg_" + idx + ".jpg')";
+  var src = arenaBgSrc();
+  if (!force && _arenaBgKey === src) return;
+  var swapped = _arenaBgKey !== '' && _arenaBgKey !== src;
+  _arenaBgKey = src;
+  var bg = "url('" + src + "')";
   if (el.style.setProperty) el.style.setProperty('--arena-bg', bg);
   else el.style.backgroundImage = bg;
   if (swapped && el.classList){
@@ -1063,6 +1082,13 @@ function updateHud(){
   }
   if (!finalNow) setText('#arenaInfo', info);
   renderArenaBg();
+  /* ⚡ v1.7 던전 자동 지휘 강타 배지 (기존 tap-hint 자리 재사용) */
+  var th = document.getElementById('tapHint');
+  if (th){
+    var thTxt = B.dungeon ? '⚡ 자동 지휘 강타 · 초당 4.5타' : '화면을 탭하면 지휘 강타';
+    if (th.textContent !== thTxt) th.textContent = thTxt;
+    toggleCls(th, 'auto', !!B.dungeon);
+  }
   var timerEl = document.getElementById('bossTimer');
   toggleCls(timerEl, 'dg', !!B.dungeon);
   setHidden('#bossTimer', !(B.boss && B.hp > 0 && B.wipeT <= 0));

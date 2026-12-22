@@ -657,10 +657,11 @@ h1,h2,h3,p{margin:0}
 .toast{
   position:fixed; left:50%; bottom:calc(104px + var(--safe-b)); transform:translate(-50%, 14px); z-index:130;
   max-width:calc(100vw - 28px); padding:11px 15px; border-radius:12px;
-  background:rgba(24,20,16,.96); border:1px solid #6b5320; color:#ffe9a8;
+  /* v1.0.10 — 반투명 + 터치 통과: 뒤 버튼·전투 화면이 비치고 토스트를 눌러도 아래가 바로 눌린다 */
+  background:rgba(18,16,24,.78); border:1px solid rgba(216,177,92,.55); color:#ffe9a8;
   font-size:12.5px; font-weight:700; line-height:1.45; text-align:center;
   opacity:0; pointer-events:none; transition:opacity .18s ease, transform .18s ease;
-  box-shadow:0 10px 30px rgba(0,0,0,.5);
+  box-shadow:0 6px 20px rgba(0,0,0,.35);
 }
 .toast.on{opacity:1; transform:translate(-50%, 0)}
 
@@ -2202,7 +2203,7 @@ h1,h2,h3,p{margin:0}
 .m-big{font-family:var(--gf-serif); color:#ffe08e; text-shadow:0 0 18px rgba(242,193,78,.3)}
 .m-note{color:#9a917e}
 .m-actions .btn{border-radius:4px}
-.toast{border-radius:5px; background:linear-gradient(180deg,rgba(30,24,16,.97),rgba(14,11,8,.97)); border:1px solid #a07d3a; color:#ffe9a8; box-shadow:0 0 0 1px #05060a, 0 10px 30px rgba(0,0,0,.5)}
+.toast{border-radius:5px; background:rgba(18,16,24,.78); border:1px solid rgba(216,177,92,.55); color:#ffe9a8; box-shadow:0 0 0 1px rgba(5,6,10,.5), 0 6px 20px rgba(0,0,0,.35); pointer-events:none}
 
 /* =========================== 풀스크린 카드깡 (모집) 오버레이 =========================== */
 .modal-bg.gacha-open{align-items:stretch; padding:0; background:#04050a; overflow:hidden}
@@ -3122,6 +3123,14 @@ textarea, input, .save-code-box { -webkit-user-select: text; user-select: text; 
    · 천장 게이지 바(#pullPity) · 자동 중지 안내 띠(#pullNotice): max-width 540px 중앙 (카드 5열 폭 안쪽)
    · 자동 중지 조건 바(auto-seg) · 2버튼 행(frow): max-width 380px
    · 단독 버튼(확인 · ⏸ 자동 중지): max-width 210px */
+/* v1.0.10 — 모바일(<900px): [⏸ 자동 중지]·[자동 연속 뽑기] 등 .frow 에 버튼이 하나만 남을 때 100% 로 늘어나지 않게 최대 210px 가운데 정렬 */
+@media (max-width: 899.98px){
+  .gacha-screen .frow .fbtn:only-child,
+  .gacha-screen .frow:has(> .fbtn[hidden]) > .fbtn:not([hidden]),
+  .gacha-screen .frow #pullAutoBtn.on{
+    flex: 0 1 210px; max-width: 210px; margin-left: auto; margin-right: auto;
+  }
+}
 @media (min-width: 900px){
   .gacha-screen .auto-seg,
   .gacha-screen .frow{
@@ -3136,13 +3145,15 @@ textarea, input, .save-code-box { -webkit-user-select: text; user-select: text; 
   }
   .gacha-screen .pity{ min-height: 32px; }
   .gacha-screen .pity.pity-off{ min-height: 32px; }
-  .gacha-screen #pullConfirmBtn.fbtn.tv.big,
+  .gacha-screen #pullConfirmBtn.fbtn.tv.big{
+    max-width: 210px; margin-left: auto; margin-right: auto;
+  }
+  /* v1.0.10 — [⏸ 자동 중지] 등 .frow 에 버튼 1개만 남을 때 가로로 늘어나지 않게 PC 최대 240px 가운데 정렬 */
   .gacha-screen .frow .fbtn:only-child,
   .gacha-screen .frow:has(> .fbtn[hidden]) > .fbtn:not([hidden]),
   .gacha-screen .frow #pullAutoBtn.on{
-    max-width: 210px; margin-left: auto; margin-right: auto;
+    max-width: 240px; margin-left: auto; margin-right: auto; flex: 0 1 240px;
   }
-  .gacha-screen .frow #pullAutoBtn.on{ flex: 0 1 210px; }
   .gacha-screen .g-foot{
     background: none !important; box-shadow: none !important;
   }
@@ -3303,7 +3314,21 @@ textarea, input, .save-code-box { -webkit-user-select: text; user-select: text; 
     -webkit-backface-visibility:hidden; backface-visibility:hidden;
   }
   html.is-standalone .gacha-screen .gacha-frame{
-    top:6px; bottom:6px;                                      /* 꽉 찬 풀블리드 금테 프레임 */
+    top:max(6px, var(--safe-t, 0px)); bottom:6px;              /* v1.0.10 — 금테 상단이 다이나믹 아일랜드에 가리지 않게 세이프존 아래에 (black=safe-t 0 → 6px) */
+  }
+  /* v1.0.10 🍎 스티어링 — 타이틀 금테 프레임 상단도 다이나믹 아일랜드 아래로 (black-translucent safe-t 62 → 62px · black safe-t 0 → 10px) */
+  html.is-standalone .title-frame{
+    top:max(10px, var(--safe-t, 0px));
+  }
+  /* 금테 모서리 장식이 프레임 위로 삐져나와 다시 다이나믹 아일랜드에 닿지 않게 — standalone 상단 모서리는 프레임top 정렬 */
+  html.is-standalone .title-frame .tf.tl,
+  html.is-standalone .title-frame .tf.tr{ top:0; }
+  html.is-standalone .gacha-screen .gacha-frame > img.gc.tl,
+  html.is-standalone .gacha-screen .gacha-frame > img.gc.tr{ top:0; }
+  /* v1.0.10 🍎 상단 세이프존 — black(safe-t 0)에서도 최소 8px, black-translucent(safe-t 62)에서도 다이나믹 아일랜드 아래.
+     #app 머리(#hud)가 최상단 요소라 padding-top 한 곳에서 STAGE·출석·설정 버튼을 모두 지킨다. */
+  html.is-standalone #hud{
+    padding-top: max(8px, var(--safe-t, 0px));
   }
   html.is-standalone .gacha-screen .g-foot{
     padding-bottom: max(16px, var(--safe-b, 0px));           /* 확인 버튼은 세이프존 위에 */
@@ -3457,6 +3482,22 @@ html.has-ad-banner .toast{bottom:calc(72px + var(--safe-b))}
 .noscript-box ul{margin:0; padding-left:20px}
 .noscript-box li{margin:4px 0; font-size:14px}
 .noscript-box a{color:var(--gold); text-decoration:underline}
+
+/* ==== v1.0.10 모바일 일반 웹(비 standalone · <900px): 하단 배너를 고정(fixed) 대신 #app 바로 아래·소개 섹션 바로 위 문서 흐름에 배치 ====
+   · 게임 화면만 볼 땐 #app 아래(화면 맨 아래)에 기존과 똑같이 붙어 있고,
+     아래 AdSense 소개 섹션으로 스크롤하면 배너도 같이 위로 올라가 글씨를 단 1글자도 가리지 않는다.
+   · 홈 화면 앱(html.is-standalone)은 style.css 의 fixed 인셋 띠, PC(≥900px)는 아래 기존 플로우 규칙 유지. */
+@media (max-width: 899.98px){
+  html:not(.is-standalone) .ad-bottom-banner{
+    position:static; left:auto; bottom:auto; transform:none;
+    flex:0 0 auto; margin:6px auto 10px; width:320px; height:50px;
+  }
+  /* 860~899.98px 구간에서도 첫 화면 하단 배너 자리를 똑같이 비워 둔다 (859.98px 이하 기존 규칙과 동일한 값) */
+  html:not(.is-standalone).has-ad-banner #app{
+    height:calc(100vh - 62px - var(--safe-b));
+    height:calc(100dvh - 62px - var(--safe-b));
+  }
+}
 
 /* ==== PC·4K 와이드(≥900px): 하단 배너가 게임 UI(패널 버튼·스킬바)를 가리지 않도록 게임 창 아래 플로우에 배치 ==== */
 @media (min-width:900px){

@@ -1950,16 +1950,13 @@ function setPcScalePref(v){
   return s;
 }
 
-/* ---- 🍎 iOS 홈 화면 앱(standalone PWA) 뷰포트 높이 보정 (v1.8) ----
-   실기기 진단(IMG_7947 · iPhone 16 Pro Max):
-     innerH 894 · clientH 894 · screenH 956 · safe-t 62px · safe-b 34px · standalone 1 · --vv-full 894px · titleH 894
-   → iOS Safari PWA 버그: window.innerHeight 가 실제 물리 화면(screen.height)보다 상단 safe-t(62px)만큼
-     짧게 반환된다 (894 + 62 = 956). 그 아래 62px 띠에는 root 캔버스 배경만 칠해지고 타이틀·뽑기·#app 이 잘려 보였다.
-   → 버그가 감지되면(innerH + safe-t ≈ screen.height 또는 innerH + safe-t + safe-b ≈ screen.height):
-       · --vv-full = screen.height px 로 확장 + html.vv-full-fix 클래스
-       · 배경·테두리 장식 프레임은 0 ~ screen.height(풀블리드)로 깔고,
-       · 버튼·HUD·콘텐츠는 padding-top: safe-t / padding-bottom: max(16px, safe-b) 세이프존 안쪽에 배치(CSS).
-   → 버그가 아니면(--vv-full = innerHeight) 보이는 뷰포트에 정확히 맞춘다(이전 동작 유지). */
+/* ---- 🍎 iOS 홈 화면 앱(standalone PWA) 뷰포트 높이 (v1.0.9 긴급 핫픽스) ----
+   v1.8 은 iOS 18.7 standalone 웹뷰가 screen.height(956px)를 반환하지만 innerHeight(894px)를 돌려주는 것을
+   ‘버그’로 보고 --vv-full 을 screen.height 로 늘렸다. 그러나 실기기 녹화 확인 결과 실제 그리기·클리핑 경계는
+   innerHeight(894px) 였고, 늘린 956px 기준으로 배치된 하단 고정 요소(타이틀 [세계관·도움말]/[설정], 뽑기 [확인],
+   하단 광고 배너)가 894px 아래로 잘리고 894↔956 리페인트로 깜빡였다.
+   → v1.0.9: screen.height 강제 확장 보정과 확장 클래스 규칙을 완전히 제거했다.
+     --vv-full 은 어떤 경우에도 실제 가시 높이 window.innerHeight + 'px' 단일 값만 사용한다. */
 function isIosStandalone(){
   try {
     if (typeof navigator !== 'undefined' && navigator.standalone === true) return true;
@@ -1967,35 +1964,10 @@ function isIosStandalone(){
   } catch (e) {}
   return false;
 }
-function readSafeInsetPx(varName){
-  try {
-    var v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(varName));
-    return (isFinite(v) && v > 0) ? v : 0;
-  } catch (e) { return 0; }
-}
-function iosViewportBugHeight(){
-  if (typeof window === 'undefined') return 0;
-  if (!isIosStandalone()) return 0;
-  var ih = window.innerHeight || 0;
-  var sh = (window.screen && window.screen.height) || 0;
-  if (!(ih > 0 && sh > 0)) return 0;
-  if (sh - ih < 4) return 0;                 /* innerHeight 가 화면과 같거나 더 크면 보정할 버그가 없다 */
-  var st = readSafeInsetPx('--safe-t');
-  var sb = readSafeInsetPx('--safe-b');
-  if (Math.abs((ih + st) - sh) <= 4 || Math.abs((ih + st + sb) - sh) <= 4) return Math.round(sh);
-  return 0;
-}
 function iosFullHeightFix(){
   if (typeof document === 'undefined' || !document.documentElement) return 0;
   var root = document.documentElement;
-  try { var cl = root.classList; if (cl) { if (cl.toggle) cl.toggle('vv-full-fix', false); else if (cl.remove) cl.remove('vv-full-fix'); } } catch (e) {}
-  if (!isIosStandalone()){ try { root.style.removeProperty('--vv-full'); } catch (e) {} return 0; }
-  var bugH = iosViewportBugHeight();
-  if (bugH > 0){
-    try { root.style.setProperty('--vv-full', bugH + 'px'); } catch (e) {}
-    try { var cl2 = root.classList; if (cl2 && cl2.add) cl2.add('vv-full-fix'); } catch (e) {}
-    return bugH;
-  }
+  try { var cl = root.classList; if (cl && cl.remove) cl.remove('\u0076v-full-fix'); } catch (e) {}
   var ih = (typeof window !== 'undefined' && window.innerHeight) || root.clientHeight || 0;
   if (ih > 0){ try { root.style.setProperty('--vv-full', Math.round(ih) + 'px'); } catch (e) {} }
   return ih;

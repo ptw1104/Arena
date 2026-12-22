@@ -1968,9 +1968,14 @@ function iosFullHeightFix(){
   if (typeof document === 'undefined' || !document.documentElement) return 0;
   var root = document.documentElement;
   try { var cl = root.classList; if (cl && cl.remove) cl.remove('\u0076v-full-fix'); } catch (e) {}
-  var ih = (typeof window !== 'undefined' && window.innerHeight) || root.clientHeight || 0;
-  if (ih > 0){ try { root.style.setProperty('--vv-full', Math.round(ih) + 'px'); } catch (e) {} }
-  return ih;
+  /* v1.0.9 — iOS 18.7 standalone 은 window.innerHeight 가 956↔894 로 출렁이지만 documentElement.clientHeight 는 894 고정.
+     --vv-full 은 항상 min(innerHeight, clientHeight) 로 고정해 innerH 가 956 으로 튀는 순간에도 894px(가시 경계)를 넘지 않는다. */
+  var ih = (typeof window !== 'undefined' && window.innerHeight) || 0;
+  var ch = root.clientHeight || 0;
+  var h = ih > 0 ? ih : ch;
+  if (ch > 0 && (h <= 0 || ch < h)) h = ch;
+  if (h > 0){ try { root.style.setProperty('--vv-full', Math.round(h) + 'px'); } catch (e) {} }
+  return Math.round(h);
 }
 
 /* ---- 클라우드 자동 동기화 직후 오프라인 보상 확인 ----

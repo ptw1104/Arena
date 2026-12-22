@@ -66,7 +66,7 @@ function patchHeroModal(){
   setNodeHtml(document.getElementById('hmAtk-' + id), '공격력 <b>' + fmt(heroAtkBase(id) * atkMul()) + '</b>');
   setNodeHtml(document.getElementById('hmHp-' + id), '체력 <b>' + fmt(heroHpBase(id) * hpMul()) + '</b>');
   var c1 = maxed ? 0 : lvCost(id), c10 = maxed ? 0 : lvCostTotal(id, 10);
-  var aStepM = maxed ? 0 : adaptiveUnitStep('hero', id);
+  var aStepM = maxed ? 0 : adaptiveBtnStep('hero', id);
   var aCostM = maxed ? 0 : lvCostTotal(id, aStepM);
   patchCostBtn(document.getElementById('hmB1-' + id), { cost: c1, locked: maxed, span: maxed ? 'MAX' : fmtGold(c1) });
   patchCostBtn(document.getElementById('hmB10-' + id), { cost: c10, locked: maxed, span: maxed ? 'MAX' : fmtGold(c10) });

@@ -1244,8 +1244,8 @@ function doLevelUp(id, mode){
     return {ok:true, n:bought, lv:heroLv(id)};
   }
   if (mode === 'adaptive'){
-    /* 적응형 단위(+N): 보유 골드의 1/3 균등 분배 예산으로 살 수 있는 최대 레벨만큼 일괄 레벨업 */
-    var stepA = adaptiveUnitStep('hero', id);
+    /* 적응형 단위(+N): 보유 골드의 1/3 균등 분배 예산으로 살 수 있는 최대 레벨만큼 일괄 레벨업 (v1.0.14 +1 중복 시 +2 보정) */
+    var stepA = adaptiveBtnStep('hero', id);
     if (stepA < 1) return {ok:false, msg:'골드가 부족합니다 (골드 1/3 예산으로 1레벨도 못 삼 · 필요 ' + fmtGoldText(lvCostTotal(id, 1)) + ')'};
     var boughtA = 0;
     for (var ai = 0; ai < stepA && heroLv(id) < LV_MAX; ai++){
@@ -1280,6 +1280,17 @@ function adaptiveUnitStep(kind, id){
   return lvAffordableWithGold(id, budget);
 }
 function adaptiveUnitReady(kind, id){ return adaptiveUnitStep(kind, id) >= 1; }
+/* v1.0.14 — +N 버튼 전용 스텝: 1/3(유물 1/6) 예산으로 딱 1레벨이면 [+1] 버튼과 똑같이 +1로 중복 표시되므로,
+   보유 골드 전체로 2레벨 이상 살 수 있을 때는 2레벨(+2)로 보정해 의미 있는 중간 단위로 동작하게 한다.
+   (1/3 예산으로 1레벨 가능 = 골드 ≥ 3×1레벨 비용 > 2레벨 비용이라 보정한 +2는 항상 구매 가능) */
+function adaptiveBtnStep(kind, id){
+  var s = adaptiveUnitStep(kind, id);
+  if (s === 1){
+    var k = kind === 'relic' ? relicAffordableCount(id) : (kind === 'ult' ? ultAffordableCount(id) : lvAffordableCount(id));
+    if (k >= 2) return 2;
+  }
+  return s;
+}
 /* 지정한 골드 예산으로 살 수 있는 최대 레벨 수 (LV_MAX 상한) */
 function lvAffordableWithGold(id, gold){
   var h = HERO_BY_ID[id];
@@ -1365,8 +1376,8 @@ function buyRelic(id, mode){
   if (!isFinite(relicCostAtLevel(r, relicLv(id)))) return {ok:false, msg:'이미 최대 레벨(MAX)입니다', maxed:true};
   var bought = 0;
   if (mode === 'adaptive'){
-    /* 적응형 단위(xN): 보유 골드의 1/6 균등 분배 예산으로 살 수 있는 최대 레벨만큼 일괄 구매 (상한 유물은 상한까지) */
-    var stepR = adaptiveUnitStep('relic', id);
+    /* 적응형 단위(xN): 보유 골드의 1/6 균등 분배 예산으로 살 수 있는 최대 레벨만큼 일괄 구매 (상한 유물은 상한까지 · v1.0.14 x1 중복 시 x2 보정) */
+    var stepR = adaptiveBtnStep('relic', id);
     if (stepR < 1) return {ok:false, msg:'골드가 부족합니다 (골드 1/6 예산으로 1레벨도 못 삼 · 필요 ' + fmtGoldText(relicCostTotal(id, 1)) + ')'};
     var nR = Math.min(stepR, relicRemain(id));
     var totalR = relicCostTotal(id, nR);
@@ -1402,8 +1413,8 @@ function upUlt(id, count){
   if (lv >= maxLv) return {ok:false, msg:'이미 최대 레벨(MAX)입니다', maxed:true};
   var bought = 0;
   if (count === 'adaptive'){
-    /* 적응형 단위(+N): 보유 골드의 1/3 균등 분배 예산으로 살 수 있는 최대 레벨만큼 일괄 강화 */
-    var stepU = adaptiveUnitStep('ult', id);
+    /* 적응형 단위(+N): 보유 골드의 1/3 균등 분배 예산으로 살 수 있는 최대 레벨만큼 일괄 강화 (v1.0.14 +1 중복 시 +2 보정) */
+    var stepU = adaptiveBtnStep('ult', id);
     if (stepU < 1) return {ok:false, msg:'골드가 부족합니다 (골드 1/3 예산으로 1레벨도 못 삼 · 필요 ' + fmtGoldText(ultCostTotal(id, 1)) + ')'};
     var nU = Math.min(stepU, maxLv - lv);
     var totalU = ultCostTotal(id, nU);

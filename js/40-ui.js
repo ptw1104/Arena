@@ -846,16 +846,44 @@ function arenaBgSrc(){
   return 'assets/arena_bg_' + arenaBgIdx(S ? S.stage : 1) + '.jpg';
 }
 var _arenaBgSwapT = 0;
-function renderArenaBg(force){
-  /* v1.0.12 — #arena 커스텀 프로퍼티(--arena-bg) 대신 전용 배경 레이어(#arenaBg)의 style.backgroundImage 직접 지정 */
+var _arenaBgWarmT = 0, _arenaBgWarm = false;
+/* v1.0.14 — 숨겨진 배경 레이어 8장을 유휴 시간에 미리 디코딩해 둔다(구역 전환 순간 디코딩 0). */
+function warmArenaBg(){
+  _arenaBgWarmT = 0;
+  if (_arenaBgWarm) return;
   var el = document.getElementById('arenaBg');
-  if (!el || !el.style) return;
+  if (!el || !el.querySelectorAll) return;
+  var imgs = el.querySelectorAll('img.arena-bg-img');
+  if (!imgs || !imgs.length) return;
+  _arenaBgWarm = true;
+  for (var i = 0; i < imgs.length; i++){
+    var im = imgs[i];
+    if (im && typeof im.decode === 'function'){
+      try { var pr = im.decode(); if (pr && pr.catch) pr.catch(function(){}); } catch (e) {}
+    }
+  }
+}
+function renderArenaBg(force){
+  /* v1.0.14 — #arenaBg 안에 미리 고정 배치된 <img> 8장(arena_bg_1~6 · bg_dungeon_gem/gold) 중
+     현재 챕터/던전 레이어만 .on(opacity:1)으로 전환한다. style.backgroundImage 교체(이미지 재요청·재디코딩·
+     GPU 텍스처 재업로드)를 완전히 없애 구역 전환 순간의 iOS WebKit 강제 리로드를 막는다. */
+  var el = document.getElementById('arenaBg');
+  if (!el) return;
   var src = arenaBgSrc();
   if (!force && _arenaBgKey === src) return;
   var swapped = _arenaBgKey !== '' && _arenaBgKey !== src;
   _arenaBgKey = src;
-  var bg = "url('" + src + "')";
-  if (el.style.backgroundImage !== bg) el.style.backgroundImage = bg;
+  var imgs = el.querySelectorAll ? el.querySelectorAll('img.arena-bg-img') : null;
+  if (imgs && imgs.length){
+    for (var i = 0; i < imgs.length; i++){
+      var on = imgs[i].getAttribute('data-bg') === src;
+      if (imgs[i].classList){
+        if (on){ if (!imgs[i].classList.contains('on')) imgs[i].classList.add('on'); }
+        else if (imgs[i].classList.contains('on')) imgs[i].classList.remove('on');
+      } else imgs[i].className = 'arena-bg-img' + (on ? ' on' : '');
+    }
+    if (!_arenaBgWarm && !_arenaBgWarmT && typeof setTimeout === 'function') _arenaBgWarmT = setTimeout(warmArenaBg, 1500);
+  }
   if (swapped){
     var arena = document.getElementById('arena');
     if (arena && arena.classList){

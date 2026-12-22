@@ -109,18 +109,29 @@ h1,h2,h3,p{margin:0}
   height:clamp(208px, 30dvh, 292px);
   margin:8px 10px 0; border-radius:16px;
   border:1px solid var(--line);
-  /* v1.0.12 — 아레나 배경 이미지는 전용 레이어(#arenaBg.style.backgroundImage)가 담당한다.
+  /* v1.0.14 — 아레나 배경은 #arenaBg 안에 미리 고정 배치된 <img> 8장(챕터 6 + 던전 2)이 담당한다.
      iOS WebKit 은 자손 있는 조상의 상속 커스텀 프로퍼티(--arena-bg) 변경 시 해제되지 않는 메모리 누수가 있어 제거(진단 P1-7). */
   background:#0c0e14;
   touch-action:manipulation; cursor:pointer;
 }
-/* v1.0.12 — 아레나 배경 전용 레이어: backgroundImage 직접 지정 · 그라디언트 비네팅은 ::after */
+/* v1.0.14 — 아레나 배경 레이어: 배경 이미지 8장을 <img> 로 미리 고정 배치하고 현재 구역만 .on(opacity:1)으로 전환.
+   구역 전환 때 style.backgroundImage 를 바꾸지 않아(재요청·재디코딩·GPU 텍스처 재업로드 0) iOS WebKit 강제 리로드를 막는다.
+   그라디언트 비네팅은 ::after(자식 위 z-index:1). */
 .arena-bg{
-  position:absolute; inset:0; z-index:0; pointer-events:none; border-radius:inherit;
-  background-color:#0c0e14; background-position:center; background-size:cover; background-repeat:no-repeat;
+  position:absolute; inset:0; z-index:0; pointer-events:none; border-radius:inherit; overflow:hidden;
+  background-color:#0c0e14;
 }
+.arena-bg .arena-bg-img{
+  position:absolute; inset:0; width:100%; height:100%; display:block; object-fit:cover; object-position:center;
+  border-radius:inherit; pointer-events:none; opacity:0; visibility:hidden;
+  transition:opacity .26s ease;
+}
+.arena-bg .arena-bg-img.on{opacity:1; visibility:visible}
+/* iOS 저전력(low-power)·모션 감소: opacity 전환도 즉시 전환해 추가 합성 부하 0 (배경 전환은 #arena.bg-swap 베일이 담당) */
+html.low-power .arena-bg .arena-bg-img{transition:none}
+@media (prefers-reduced-motion: reduce){ .arena-bg .arena-bg-img{transition:none} }
 .arena-bg::after{
-  content:""; position:absolute; inset:0; pointer-events:none;
+  content:""; position:absolute; inset:0; z-index:1; pointer-events:none;
   background:
     linear-gradient(180deg, rgba(7,8,13,.66) 0%, rgba(7,8,13,.16) 25%, rgba(7,8,13,0) 46%, rgba(7,8,13,.24) 70%, rgba(7,8,13,.66) 100%),
     radial-gradient(120% 88% at 50% 58%, rgba(0,0,0,0) 52%, rgba(0,0,0,.52) 100%);
@@ -3447,6 +3458,7 @@ button.res{-webkit-appearance:none; appearance:none; cursor:pointer}
 .soul-modal .hm-close{position:absolute; top:-6px; right:-4px; width:36px; height:36px; border-radius:50%; border:1px solid var(--line2); background:#121725; color:var(--muted); font-size:14px; font-weight:800; line-height:1; z-index:2}
 .soul-modal .hm-close:active{transform:scale(.94)}
 .soul-modal h2{padding-right:40px}
+.soul-modal h2 .soul-ico{height:21px; width:auto; flex:0 0 auto; display:block; object-fit:contain}
 .soul-grid{display:flex; flex-direction:column; gap:6px; margin-top:10px}
 .soul-row{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px 12px; border-radius:6px; border:1px solid #2c2a3a; background:linear-gradient(90deg, rgba(255,255,255,.035), rgba(0,0,0,0) 80%)}
 .soul-row.has{border-color:color-mix(in srgb, var(--gc) 55%, #2c2a3a); background:linear-gradient(90deg, var(--gt), rgba(0,0,0,0) 80%)}
@@ -3457,6 +3469,36 @@ button.res{-webkit-appearance:none; appearance:none; cursor:pointer}
 .soul-total-row{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:8px; padding:9px 12px; border-radius:6px; border:1px solid #8c6d33; background:linear-gradient(180deg, rgba(242,193,78,.12), rgba(0,0,0,.15)); font-size:12.5px; font-weight:800; color:#ffe9a8}
 .soul-total-row b{font-family:'JetBrains Mono', monospace; font-size:16px; font-weight:800; color:#ffe08e; font-variant-numeric:tabular-nums}
 .soul-modal .soul-note{margin:9px 0 0; font-size:10.5px; line-height:1.55; color:#9a917e; text-align:left}
+
+/* ============ v1.0.14 📱 모바일 뽑기(10연차) 상단 밸런스 — 리본 타이틀·소환 정보·확률 칩·3-4-3 카드 그리드를
+   헤더(≈50px)와 하단 푸터(천장 게이지 · 중지 조건 · [자동 중지] · [확인] — 높이·디자인 그대로) 사이의
+   빈 공간에 세로 가운데로 자연스럽게 채워 '위로 몰림 + 카드 작아짐'을 해소한다. (PC ≥900px 무변경) ============ */
+@media (max-width: 899.98px){
+  /* 리본~그리드 묶음을 남는 공간의 세로 가운데에 배치 — 위·아래 자동 마진이 빈칸을 같은 비율로 나눠 가진다.
+     화면이 짧아 남는 공간이 없으면 자동 마진은 0 이 되어 기존처럼 위에서부터 쌓인다(스크롤·고정 푸터 유지). */
+  .gacha-screen .gacha-inner > .g-ribbon{ margin-top: auto; }
+  .gacha-screen .gacha-inner > #pullPityNote{ margin-bottom: auto; }
+  /* 푸터 기본 margin-top:auto 를 걷어내 위·아래 자동 마진이 반반으로 나눈 진짜 세로 가운데 정렬이 되게 한다 (푸터 높이·위치 그대로) */
+  .gacha-screen .gacha-inner > .g-foot{ margin-top: 0; }
+  /* 리본 타이틀 키우기 (짧은 화면에서는 vh 로 자동 축소) */
+  .gacha-screen .g-ribbon{ height: clamp(56px, 8.6vh, 76px); }
+  .gacha-screen .g-ribbon h1{ font-size: clamp(20px, 2.95vh, 27px); }
+  .gacha-screen .g-ribbon.small{ height: clamp(50px, 7.4vh, 64px); }
+  .gacha-screen .g-ribbon.small h1{ font-size: clamp(16px, 2.2vh, 20px); }
+  /* 리본 아래 — 구분선 · '10회 연속 소환' 줄 · 확률 칩도 비례해서 살짝 키움 */
+  .gacha-screen .g-divider{ width: min(280px, 78%); }
+  .gacha-screen .g-sub{ font-size: clamp(10.5px, 1.4vh, 12.5px); gap: 8px; }
+  .gacha-screen .g-sub .cost img{ height: 18px; }
+  .gacha-screen .odds-line.modal-odds{ height: 26px; margin-top: 6px; gap: 4px; }
+  .gacha-screen .modal-odds .ol-chip{ font-size: 9.5px; padding: 2px 5px; }
+  .gacha-screen .modal-odds .ol-chip b{ font-size: 10.5px; }
+  .gacha-screen .grade-sums{ height: 24px; margin-top: 3px; }
+  /* 3-4-3 카드 — 기존 16.4vw(390 에서 64px) → 18.6vw(≈72px, +13% 안팎) · 짧은 화면은 9.6vh 로 자동 축소 */
+  .gacha-screen .cgrid{ gap: 8px; margin-top: 8px; }
+  .gacha-screen .crow{ gap: 8px; }
+  .gacha-screen .cgrid .gcard{ --gcw: clamp(58px, min(18.6vw, 9.6vh), 92px); }
+  .gacha-screen .cgrid.single .gcard{ --gcw: clamp(112px, min(34vw, 18vh), 150px); }
+}
 
 
 /* ==== ads.css (범용 웹 배포: 광고 슬롯 · 하단 배너 · 모의 보상형 모달) ==== */

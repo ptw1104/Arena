@@ -168,7 +168,7 @@ function partySlotHtml(role){
   h += '<button id="psB10-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="10" data-cost="' + c10 + '"' + (maxed ? ' data-locked="1" disabled' : '') + '>+10<small>' + (maxed ? 'MAX' : fmtGold(c10)) + '</small></button>';
   h += '<button id="psB50-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="50" data-cost="' + c50 + '"' + (maxed ? ' data-locked="1" disabled' : '') + '>+50<small>' + (maxed ? 'MAX' : fmtGold(c50)) + '</small></button>';
   var kA = maxed ? 0 : lvAffordableCount(id);
-  var aStep = maxed ? 0 : adaptiveUnitStep('hero', id);
+  var aStep = maxed ? 0 : adaptiveBtnStep('hero', id);
   var aCost = maxed ? 0 : lvCostTotal(id, aStep);
   var aLock = (maxed || aStep < 1) ? ' data-locked="1" disabled' : '';
   h += '<button id="psBA-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="adaptive" data-step="' + aStep + '" data-cost="' + aCost + '"' + aLock + '>+' + aStep + '<small>' + (maxed ? 'MAX' : (aStep > 0 ? fmtGold(aCost) : '골드 부족')) + '</small></button>';
@@ -318,7 +318,8 @@ function soulPouchHtml(hlGrade){
 function soulModalHtml(){
   var h = '<div class="soul-modal">';
   h += '<button class="hm-close" type="button" data-act="closeModal" aria-label="닫기">✕</button>';
-  h += '<h2>💎 영혼 파편 보유량</h2>';
+  /* v1.0.14 — 제목 아이콘: 파란 💎 대신 상단 헤더 파편 칸(.res.soul)과 같은 보라색 파편 아이콘 */
+  h += '<h2><img class="soul-ico" src="assets/gui/ic_soul_s.webp" alt="" draggable="false">영혼 파편 보유량</h2>';
   h += '<div class="m-sub">등급별로 따로 쌓이는 영혼 파편입니다. 같은 등급 영혼 파편 ' + SOUL_TO_DUP + '개 = 그 등급 용병 중복 +1 (승급 재료).</div>';
   h += '<div class="soul-grid">';
   for (var g = 0; g < SOUL_GRADES; g++){
@@ -494,7 +495,7 @@ function heroModalHtml(hero){
   h += '<button id="hmB1-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="1" data-cost="' + c1 + '"' + lock + '>Lv+1 <span class="cost">' + (maxed ? 'MAX' : fmtGold(c1)) + '</span></button>';
   h += '<button id="hmB10-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="10" data-cost="' + c10 + '"' + lock + '>Lv+10 <span class="cost">' + (maxed ? 'MAX' : fmtGold(c10)) + '</span></button>';
   var kM = maxed ? 0 : lvAffordableCount(id);
-  var aStepM = maxed ? 0 : adaptiveUnitStep('hero', id);
+  var aStepM = maxed ? 0 : adaptiveBtnStep('hero', id);
   var aCostM = maxed ? 0 : lvCostTotal(id, aStepM);
   h += '<button id="hmBA-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="adaptive" data-step="' + aStepM + '" data-cost="' + aCostM + '"' + ((maxed || aStepM < 1) ? ' data-locked="1" disabled' : '') + '>Lv+' + aStepM + ' <span class="cost">' + (maxed ? 'MAX' : (aStepM > 0 ? fmtGold(aCostM) : '골드 부족')) + '</span></button>';
   h += '<button id="hmBM-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="max" data-cost="0"' + lock + '>' + (maxed ? 'Lv MAX' : 'Lv MAX') + '</button>';
@@ -537,7 +538,7 @@ function renderSkills(){
     var c10 = maxed ? 0 : ultCostTotal(u.id, n10);
     var c50 = maxed ? 0 : ultCostTotal(u.id, Math.min(50, maxLv - lv));
     var kU = maxed ? 0 : ultAffordableCount(u.id);
-    var aStepU = maxed ? 0 : adaptiveUnitStep('ult', u.id);
+    var aStepU = maxed ? 0 : adaptiveBtnStep('ult', u.id);
     var aCostU = maxed ? 0 : ultCostTotal(u.id, aStepU);
     var aLockU = (maxed || aStepU < 1) ? ' data-locked="1" disabled' : '';
     var lock = maxed ? ' data-locked="1" disabled' : '';
@@ -867,7 +868,7 @@ function renderRelics(){
     var c10 = maxed ? 0 : relicCostTotal(r.id, n10);
     var c50 = maxed ? 0 : relicCostTotal(r.id, Math.min(50, relicRemain(r.id)));
     var kR = maxed ? 0 : relicAffordableCount(r.id);
-    var aStepR = maxed ? 0 : adaptiveUnitStep('relic', r.id);
+    var aStepR = maxed ? 0 : adaptiveBtnStep('relic', r.id);
     var aCostR = maxed ? 0 : relicCostTotal(r.id, Math.min(aStepR, relicRemain(r.id)));
     var aLockR = (maxed || aStepR < 1) ? ' data-locked="1" disabled' : '';
     var lock = maxed ? ' data-locked="1" disabled' : '';
@@ -1235,7 +1236,7 @@ function patchRelicCard(id){
   var c1 = maxed ? 0 : relicCost(id);
   var c10 = maxed ? 0 : relicCostTotal(id, n10);
   var c50 = maxed ? 0 : relicCostTotal(id, Math.min(50, relicRemain(id)));
-  var aStep = maxed ? 0 : adaptiveUnitStep('relic', id);
+  var aStep = maxed ? 0 : adaptiveBtnStep('relic', id);
   var aCost = maxed ? 0 : relicCostTotal(id, Math.min(aStep, relicRemain(id)));
   setNodeText(document.getElementById('rlLv-' + id), inf ? ('Lv ' + lv + ' / ∞') : (awLv > 0 ? ('Lv ' + r.maxLv + ' ✨' + awLv) : ('Lv ' + lv + '/' + r.maxLv)));
   setNodeText(document.getElementById('rlVal-' + id), relicValueText(id));
@@ -1265,7 +1266,7 @@ function patchPartySlot(role, id){
   var maxed = o.lv >= LV_MAX;
   var c1 = maxed ? 0 : lvCost(id), c10 = maxed ? 0 : lvCostTotal(id, 10), c50 = maxed ? 0 : lvCostTotal(id, 50);
   var kA = maxed ? 0 : lvAffordableCount(id);
-  var aStep = maxed ? 0 : adaptiveUnitStep('hero', id);
+  var aStep = maxed ? 0 : adaptiveBtnStep('hero', id);
   var aCost = maxed ? 0 : lvCostTotal(id, aStep);
   setNodeHtml(document.getElementById('psMeta-' + id), partySlotMetaHtml(o));
   setNodeText(document.getElementById('psAtk-' + id), fmt(heroAtkBase(id) * atkMul()));
@@ -1308,7 +1309,7 @@ function patchUltCard(id){
   var n10 = Math.min(10, maxLv - lv);
   var c10 = maxed ? 0 : ultCostTotal(id, n10);
   var c50 = maxed ? 0 : ultCostTotal(id, Math.min(50, maxLv - lv));
-  var aStep = maxed ? 0 : adaptiveUnitStep('ult', id);
+  var aStep = maxed ? 0 : adaptiveBtnStep('ult', id);
   var aCost = maxed ? 0 : ultCostTotal(id, aStep);
   var valueLine = (id === 'heal') ? ('체력 ' + pctText(u.healPct + (u.healPer || 0) * (lv - 1)) + ' 회복')
                                   : ('위력 ' + Math.round((u.dmg + u.dmgPer * (lv - 1)) * 100) + '%');

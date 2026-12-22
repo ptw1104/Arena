@@ -1,11 +1,11 @@
 /* ===== 45-sfx : 효과음(SFX) — v11 고음질 스테레오 CC0 오디오 스프라이트 ===== */
 /* S.sfx (cg:flags.sfx, 기본 ON) 로 켜고 끈다.
-   assets/sfx_sprite.mp3 한 파일에 26종 효과음을 0.15초 무음 간격으로 담았다 (v1.0.15e).
-   · 44.1kHz 스테레오 192kbps MP3 (약 45.26초 · 약 1,062KB) · 전체 -16.6 LUFS · True Peak -2.1 dBFS.
+   assets/sfx_sprite.mp3 한 파일에 27종 효과음을 0.15초 무음 간격으로 담았다 (v1.0.15f).
+   · 44.1kHz 스테레오 192kbps MP3 (약 46.06초 · 약 1,081KB) · 전체 -16.6 LUFS · True Peak -2.1 dBFS.
    · 과도한 리미터(-10.5 LUFS 강제 압축) 제거 — 슬롯별 자연 다이나믹(-20.5 ~ -15.5 LUFS, 최상단 피크만
      룩어헤드 억제, 초단발 click 은 압축 없이 피크 기준) / 모든 원음 CC0 1.0 · v1.0.15d~e Pixabay 원본 단일 음원.
    · 기존 18종 키 + v11 신규 5종(hitSword·hitArrow·hitHammer·hitMagic·ultShield) + v1.0.15b legend + v1.0.15d allyDown
-     + v1.0.15e tabClick(탭 전환)·defeat(전멸) — mythic 슬롯은 제거(무음 · 호환 안전). 출처: work/_sfx_cc0/SOURCES.txt.
+     + v1.0.15e tabClick(탭 전환)·defeat(전멸) + v1.0.15f cardFlip(1뽑 카드 뒤집기) — mythic 슬롯은 제거(무음 · 호환 안전). 출처: work/_sfx_cc0/SOURCES.txt.
 
    · Web Audio AudioContext 가 있는 환경(PC·웹·안드로이드):
        fetch('assets/sfx_sprite.mp3') → decodeAudioData 1회 → AudioBufferSourceNode.start(0, start, dur)
@@ -32,11 +32,20 @@ var _sfxCalls = {};          /* 이름별 호출 횟수 (ON/OFF 와 무관하게
 var _sfxPlayed = {};         /* 이름별 실제 재생 횟수 (소리를 낸 횟수) */
 var _sfxAt = {};             /* 이름별 마지막 재생 시각 — 연타 소리 제한 */
 var _sfxActive = [];         /* v1.0.7 — 재생 중인 AudioBufferSourceNode 목록 (sfxFlush 용) */
+/* v1.0.15f — 단일 뽑기 팡파레 채널: cardFlip(1) < gachaGood(2) < legend(3) < gachaBig(4).
+   현재 재생 중인 팡파레 노드·종료 시각·등급을 추적해 낮은 등급은 무시하고, 같거나 높은 등급만 이전 노드를 0.05초 페이드아웃 후 교체한다. */
+var _gachaNode = null;       /* { src, g } 현재 재생 중인 팡파레 노드 */
+var _gachaEnd = 0;           /* 팡파레가 끝나는 시각 (ms) */
+var _gachaRank = 0;          /* 현재 채널을 점유한 등급 rank (0=없음) */
+var _gachaName = '';         /* 현재 채널 이름 */
+var _gachaHtml = null;       /* HTMLAudio 폴백 단일 <audio> (뽑기 팡파레 전용) */
+var _gachaHtmlTimer = null;
+var _gachaPending = null;    /* 버퍼 디코딩 직전에 들어온 뽑기 팡파레 요청 {name, rank, t, end} */
 var _sfxTotal = 0;
 var _sfxPlayedTotal = 0;
 var SFX_VOL = 0.525;           /* 100% 볼륨일 때 마스터 게인 — 기본 사용자 음량 60%(sfxVolNow) × 이 값 = 0.315
                                   (2026-12-22 60/60 기본 개편: 예전 75% × 0.42 = 0.315 와 같은 체감. 100%까지 올리면 예전보다 크게) */
-var SFX_SPRITE_URL = 'assets/sfx_sprite.mp3?v=1.0.15e';   /* v1.0.15e — 뽑기 4단 사운드 개편(카드 셔플 · 하프 · 트럼펫 · 오케스트라 풀버전) · mythic 제거 · tabClick · defeat 신규 · upgrade/levelup 653304 · 캐시 갱신 */
+var SFX_SPRITE_URL = 'assets/sfx_sprite.mp3?v=1.0.15f';   /* v1.0.15f — cardFlip(1뽑 일반·희귀 카드 뒤집기 · Pixabay 91468) 신규 · UI/강화 버튼음 볼륨 UP · 단일 뽑기 채널(sfxPlayGacha) 우선순위 보호 · 캐시 갱신 */
 var SFX_SPRITE_DATA_URI = '';  /* build.py --inline-sfx 로 단일 HTML 공유용 폴백을 심을 때만 채워진다(정식 빌드는 상대경로 사용) */
 var SFX_HTML_POOL_SIZE = 6;
 /* v14 — iOS 연타 보호: 종류별 최소 50ms 쿨다운(기존 click 40ms → 50ms). 연타해도 같은 소리가
@@ -191,6 +200,12 @@ function _sfxOnBufReady(ctx, buf){
   _sfxBufLoading = false;
   _sfxBufFailed = false;
   _sfxUseHtml = false;
+  /* v1.0.15f — 디코딩 완료 직전에 들어온 단일 뽑기 팡파레 요청 */
+  if (_gachaPending && _sfxNow() - _gachaPending.t <= 500){
+    var gp = _gachaPending; _gachaPending = null;
+    var gd = SFX_DEFS[gp.name];
+    if (gd && _sfxStartGachaBuf(ctx, gd, gp.name)){ _gachaRank = gp.rank; _gachaName = gp.name; _gachaEnd = gp.end; }
+  } else if (_gachaPending && _sfxNow() - _gachaPending.t > 500) _gachaPending = null;
   /* 디코딩 완료 직전 찰나에 들어온 재생 요청을 그대로 재생 */
   var pend = _sfxPending; _sfxPending = [];
   for (var i = 0; i < pend.length; i++){
@@ -203,6 +218,11 @@ function _sfxOnBufFail(){
   _sfxBufLoading = false;
   _sfxBufFailed = true;
   _sfxUseHtml = true;
+  /* v1.0.15f — 대기 중이던 단일 뽑기 팡파레 요청은 HTMLAudio 폴백으로 */
+  if (_gachaPending){
+    var gp2 = _gachaPending; _gachaPending = null;
+    if (_sfxNow() - gp2.t <= 500){ var gd2 = SFX_DEFS[gp2.name]; if (gd2 && _sfxHtmlGachaPlay(gd2, gp2.name, gd2.dur)){ _gachaRank = gp2.rank; _gachaName = gp2.name; _gachaEnd = gp2.end; } }
+  }
   /* 디코딩 대기 중이던 요청은 HTMLAudio 폴백으로 */
   var pend = _sfxPending; _sfxPending = [];
   for (var i = 0; i < pend.length; i++){
@@ -267,6 +287,18 @@ function sfxFlush(){
     try { if (o.g && o.g.disconnect) o.g.disconnect(); } catch (e) {}
   }
   A.length = 0;
+  /* v1.0.15f — 단일 뽑기 팡파레 채널도 정리 */
+  if (_gachaNode){
+    try { _gachaNode.src.onended = null; } catch (e) {}
+    try { if (_gachaNode.gain && _gachaNode.gain.gain) _gachaNode.gain.gain.value = 0; } catch (e) {}
+    try { if (_gachaNode.src && typeof _gachaNode.src.stop === 'function') _gachaNode.src.stop(0); } catch (e) {}
+    try { if (_gachaNode.src) _gachaNode.src.disconnect(); } catch (e) {}
+    try { if (_gachaNode.gain && _gachaNode.gain.disconnect) _gachaNode.gain.disconnect(); } catch (e) {}
+    _gachaNode = null;
+  }
+  if (_gachaHtmlTimer){ try { clearTimeout(_gachaHtmlTimer); } catch (e) {} _gachaHtmlTimer = null; }
+  if (_gachaHtml){ try { _gachaHtml.pause(); } catch (e) {} try { _gachaHtml.currentTime = 0; } catch (e) {} }
+  _gachaEnd = 0; _gachaRank = 0; _gachaName = ''; _gachaPending = null;
   try { _sfxPending.length = 0; } catch (e) {}
   for (var k = 0; k < _sfxHtmlPool.length; k++){
     var a = _sfxHtmlPool[k];
@@ -395,6 +427,186 @@ function _sfxHtmlPlay(def, name){
   } catch (e) { a.__sfxBusy = false; return false; }
 }
 
+/* ───────────────────────── v1.0.15f — 단일 뽑기 팡파레 채널 (sfxPlayGacha) ─────────────────────────
+   · rank: cardFlip=1 · gacha=1 · gachaGood=2 · legend=3 · gachaBig=4
+   · 현재 재생 중인 팡파레 노드(_gachaNode) · 종료 시각(_gachaEnd) · 등급(_gachaRank)을 추적한다.
+   · if (now < _gachaEnd && rank < _gachaRank) return false;  → 낮은 등급 무시(신화가 울릴 때 영웅/전설 겹침·끊김 0)
+   · rank >= _gachaRank 이면 이전 노드만 0.05초 페이드아웃 후 stop() → 새 노드 재생.
+   · HTMLAudio 폴백 모드에서도 단일 <audio>(_gachaHtml) + _gachaEnd·_gachaRank 우선순위 보호.
+   · sfxFlush() 호출 시 _gachaNode 도 정리한다. */
+function _gachaRankFor(name){
+  if (name === 'cardFlip' || name === 'gacha') return 1;
+  if (name === 'gachaGood') return 2;
+  if (name === 'legend') return 3;
+  if (name === 'gachaBig') return 4;
+  return 0;
+}
+/* 채널에 물린 노드/HTMLAudio 를 페이드아웃 후 정지 */
+function _gachaStop(fadeSec){
+  var n = _gachaNode;
+  _gachaNode = null;
+  if (n){
+    var src = n.src, g = n.gain;
+    try { src.onended = null; } catch (e) {}
+    var f = (fadeSec && fadeSec > 0) ? fadeSec : 0.05;
+    try {
+      if (g && g.gain && _sfxCtx){
+        var t = _sfxCtx.currentTime || 0;
+        if (typeof g.gain.cancelScheduledValues === 'function') g.gain.cancelScheduledValues(t);
+        if (typeof g.gain.setValueAtTime === 'function') g.gain.setValueAtTime(g.gain.value, t);
+        if (typeof g.gain.linearRampToValueAtTime === 'function') g.gain.linearRampToValueAtTime(0, t + f);
+      }
+    } catch (e) {}
+    var kill = function(){
+      try { if (src && typeof src.stop === 'function') src.stop(0); } catch (e) {}
+      try { if (src && src.disconnect) src.disconnect(); } catch (e) {}
+      try { if (g && g.disconnect) g.disconnect(); } catch (e) {}
+    };
+    if (fadeSec && fadeSec > 0 && typeof setTimeout === 'function') setTimeout(kill, Math.ceil(f * 1000) + 20);
+    else kill();
+    for (var i = 0; i < _sfxActive.length; i++){
+      if (_sfxActive[i] && _sfxActive[i].src === src){ _sfxActive.splice(i, 1); break; }
+    }
+  }
+  if (_gachaHtml){
+    var a = _gachaHtml;
+    if (_gachaHtmlTimer){ try { clearTimeout(_gachaHtmlTimer); } catch (e) {} _gachaHtmlTimer = null; }
+    if (fadeSec && fadeSec > 0 && typeof setInterval === 'function'){
+      try {
+        var v0 = a.volume || 0;
+        var steps = 5, k = 0;
+        var iv = setInterval(function(){
+          k++;
+          try { a.volume = Math.max(0, v0 * (1 - k / steps)); } catch (e) {}
+          if (k >= steps){ try { clearInterval(iv); } catch (e) {} try { a.pause(); } catch (e) {} try { a.currentTime = 0; } catch (e) {} try { a.volume = v0; } catch (e2) {} }
+        }, Math.max(10, Math.round(fadeSec * 1000 / steps)));
+      } catch (e) { try { a.pause(); } catch (e2) {} }
+    } else {
+      try { a.pause(); } catch (e) {}
+    }
+  }
+}
+/* Web Audio — 채널 전용 노드 시작 (0.05초 페이드아웃·stop 가능하도록 _gachaNode 에 보관) */
+function _sfxStartGachaBuf(ctx, def, name){
+  try {
+    if (!_sfxBuf || typeof ctx.createBufferSource !== 'function') return false;
+    var src = ctx.createBufferSource();
+    if (!src) return false;
+    src.buffer = _sfxBuf;
+    var gainVal = sfxGainOf(def, name);
+    var g = null;
+    if (typeof ctx.createGain === 'function'){
+      g = ctx.createGain();
+      if (g && g.gain){
+        try {
+          if (typeof g.gain.setValueAtTime === 'function') g.gain.setValueAtTime(gainVal, ctx.currentTime || 0);
+          else g.gain.value = gainVal;
+        } catch (e) { try { g.gain.value = gainVal; } catch (e2) {} }
+      }
+      try { src.connect(g); } catch (e) {}
+    }
+    var out = g || src;
+    try { if (_sfxMaster) out.connect(_sfxMaster); else out.connect(ctx.destination); } catch (e) {}
+    if (typeof src.start !== 'function') return false;
+    src.onended = function(){
+      if (_gachaNode && _gachaNode.src === src) _gachaNode = null;
+      for (var ai = 0; ai < _sfxActive.length; ai++){
+        if (_sfxActive[ai] && _sfxActive[ai].src === src){ _sfxActive.splice(ai, 1); break; }
+      }
+      try { src.disconnect(); } catch (e) {}
+      try { if (g && g.disconnect) g.disconnect(); } catch (e2) {}
+      src.onended = null;
+    };
+    src.start(0, def.start || 0, def.dur || 0.2);
+    if (_sfxActive.length > 24) _sfxActive.shift();
+    _sfxActive.push({ src: src, g: g });
+    _gachaNode = { src: src, gain: g };
+    _sfxPlayed[name] = (_sfxPlayed[name] || 0) + 1;
+    _sfxPlayedTotal++;
+    return true;
+  } catch (e) { return false; }
+}
+/* HTMLAudio 폴백 — 뽑기 팡파레 전용 단일 <audio> */
+function _sfxHtmlGachaEl(){
+  if (_gachaHtml) return _gachaHtml;
+  if (!_sfxHtmlSupported()) return null;
+  try {
+    var a = document.createElement('audio');
+    a.preload = 'auto';
+    try { a.src = SFX_SPRITE_URL; } catch (e) {}
+    if (typeof a.load === 'function'){ try { a.load(); } catch (e) {} }
+    _gachaHtml = a;
+  } catch (e) { _gachaHtml = null; }
+  return _gachaHtml;
+}
+function _sfxHtmlGachaPlay(def, name, durSec){
+  var a = _sfxHtmlGachaEl();
+  if (!a) return false;
+  var startT = def.start || 0;
+  var durS = Math.max(0.05, def.dur || durSec || 0.2);
+  var gainVal = sfxGainOf(def, name);
+  try {
+    try { a.volume = Math.max(0, Math.min(1, sfxMasterGain() * 1.9 * gainVal)); } catch (e) {}
+    try { a.currentTime = startT; } catch (e) {}
+    var seekAndPlay = function(){
+      try { if (a.readyState >= 1 && Math.abs(a.currentTime - startT) > 0.03) a.currentTime = startT; } catch (e) {}
+      try { var pr = a.play(); if (pr && typeof pr.catch === 'function') pr.catch(function(){}); } catch (e) {}
+    };
+    var onMeta = function(){
+      try { if (a.removeEventListener) a.removeEventListener('loadedmetadata', onMeta); } catch (e) {}
+      seekAndPlay();
+    };
+    if (a.readyState >= 1) seekAndPlay();
+    else if (a.addEventListener) a.addEventListener('loadedmetadata', onMeta, {once:true});
+    else seekAndPlay();
+    if (_gachaHtmlTimer){ try { clearTimeout(_gachaHtmlTimer); } catch (e) {} }
+    _gachaHtmlTimer = setTimeout(function(){
+      try { a.pause(); } catch (e) {}
+      _gachaHtmlTimer = null;
+    }, durS * 1000 + 30);
+    _sfxPlayed[name] = (_sfxPlayed[name] || 0) + 1;
+    _sfxPlayedTotal++;
+    return true;
+  } catch (e) { return false; }
+}
+/* 단일 뽑기 전용 재생 — rank 낮은 등급은 지금 울리는 팡파레가 끝나기 전까지 무시 */
+function sfxPlayGacha(name, rank){
+  name = name || 'gacha';
+  var def = SFX_DEFS[name];
+  if (!def) return false;
+  if (rank == null || isNaN(rank)) rank = _gachaRankFor(name);
+  rank = Math.max(1, Math.floor(rank));
+  _sfxCalls[name] = (_sfxCalls[name] || 0) + 1;
+  _sfxTotal++;
+  if (!sfxOn()) return false;
+  var now = _sfxNow();
+  if (now < _gachaEnd && rank < _gachaRank) return false;
+  _gachaStop(0.05);
+  var durS = Math.max(0.05, def.dur || 0.2);
+  var played = false;
+  if (sfxAvailable() && !_sfxUseHtml){
+    var ctx = sfxCtxGet();
+    if (ctx){
+      sfxResumeCtx(ctx);
+      if (!_sfxBuf && !_sfxBufFailed) _sfxLoadBuf();
+      if (_sfxBuf){
+        played = _sfxStartGachaBuf(ctx, def, name);
+      } else if (!_sfxBufFailed && _sfxBufLoading){
+        _gachaPending = { name: name, rank: rank, t: now, end: now + durS * 1000 };
+        played = true;
+      }
+      if (!played && _sfxBufFailed){
+        _sfxUseHtml = true;
+        played = _sfxHtmlGachaPlay(def, name, durS);
+      }
+    }
+  } else {
+    played = _sfxHtmlGachaPlay(def, name, durS);
+  }
+  if (played){ _gachaRank = rank; _gachaName = name; _gachaEnd = now + durS * 1000; }
+  return played;
+}
+
 /* ───────────────────────────── 효과음 정의 (v11 23종 → v1.0.15b 24종 → v1.0.15d 25종 → v1.0.15e 26종) ─────────────────────────────
    v1.0.15e — 뽑기 등급별 사운드 전면 개편 + mythic 제거 + tabClick · defeat 신규 + upgrade/levelup 교체.
    v1.0.15d — legend(전설 등장 전용 팡파레 · Pixabay 6185) · allyDown(아군 쓰러짐 · Pixabay 250069).
@@ -410,13 +622,13 @@ function _sfxHtmlPlay(def, name){
    · v1.0.15e — tabClick 신규: Pixabay `Inventory Open ...`(640957, TommasoMotteran) 원본 단일 · 앞 공백·뒤 무음 제거(0.395초) · -18.5 LUFS · gain 0.30 · 스로틀 0.08초.
    · v1.0.15e — defeat 신규: Pixabay `Colossal Bell Stinger - Dark Fantasy Rune Lock`(591739, TommasoMotteran) 원본 단일 · 긴 종 울림 풀버전(9.701초) · -16.0 LUFS · gain 0.95 · 스로틀 1.5초.
    · v1.0.15d — allyDown 신규: Pixabay `Character Fall Impact`(250069, Universfield) 원본 단일 — 0.668초 · -17.0 LUFS · gain 0.85 · 스로틀 0.25초.
-   · UI/버튼(click·select·upgrade·levelup·deny·tabClick)은 gain 0.28~0.34 로 크게 낮췄고,
-     전투 타격·뽑기·돌파는 0.80~1.00 으로 유지한다. 타임스탬프는 sfx_sprite_meta_v1015e.json 실측 기준. */
+   · v1.0.15f — UI·강화 버튼 효과음 볼륨 UP: click 0.50 · deny 0.52 · select 0.55 · tabClick 0.60 · upgrade/levelup 0.65 · cardFlip 0.78.
+     전투 타격·스킬·뽑기 팡파레·전멸 게인은 그대로 유지한다. 타임스탬프는 sfx_sprite_meta_v1015f.json 실측 기준. */
 var SFX_DEFS = {
-  /* UI — 나무를 톡 두드리는 클릭 (gain 0.28 · 인터페이스 신스 0) */
-  click:     { start: 0.000, dur: 0.156, gain: 0.28 },
-  /* 선택 — 부드러운 마력 차임 + 책 놓기 (gain 0.33 · 인터페이스 신스 0) */
-  select:    { start: 0.306, dur: 0.360, gain: 0.33 },
+  /* UI — 나무를 톡 두드리는 클릭 (v1.0.15f gain 0.28 → 0.50 · 인터페이스 신스 0) */
+  click:     { start: 0.000, dur: 0.156, gain: 0.50 },
+  /* 선택 — 부드러운 마력 차임 + 책 놓기 (v1.0.15f gain 0.33 → 0.55 · 인터페이스 신스 0) */
+  select:    { start: 0.306, dur: 0.360, gain: 0.55 },
   /* 기본 타격 — 깔끔한 참격 + 금속 임팩트 (호환 유지) */
   hit:       { start: 0.816, dur: 0.331, gain: 0.80 },
   /* 치명타 — 날카로운 강철 + 묵직한 저음 */
@@ -439,12 +651,12 @@ var SFX_DEFS = {
   stageClear: { start: 21.304, dur: 0.565, gain: 0.88 },
   /* 보스 격파 — 심플하고 또렷한 짧은 승전보 (PIZZI10+SAX10 · 0.99초, v11.1) */
   bossClear: { start: 22.019, dur: 0.993, gain: 0.95 },
-  /* v1.0.15e — 강화 버튼음: Pixabay `Item Pickup Sound Effect`(653304) 원본 단일 픽업음 (0.397초 · -18.5 LUFS · gain 0.34) */
-  upgrade:   { start: 23.162, dur: 0.397, gain: 0.34 },
-  /* v1.0.15e — 영웅 레벨업: upgrade 와 똑같은 Pixabay 653304 원본 단일 픽업음으로 통일 (0.397초 · -18.5 LUFS · gain 0.34) */
-  levelup:   { start: 23.709, dur: 0.397, gain: 0.34 },
-  /* 거부 — 나무 둔탁음 + 돌 + 책 닫기 (gain 0.30) */
-  deny:      { start: 24.257, dur: 0.335, gain: 0.30 },
+  /* v1.0.15e — 강화 버튼음: Pixabay `Item Pickup Sound Effect`(653304) 원본 단일 픽업음 (0.397초 · -18.5 LUFS · v1.0.15f gain 0.34 → 0.65) */
+  upgrade:   { start: 23.162, dur: 0.397, gain: 0.65 },
+  /* v1.0.15e — 영웅 레벨업: upgrade 와 똑같은 Pixabay 653304 원본 단일 픽업음으로 통일 (0.397초 · -18.5 LUFS · v1.0.15f gain 0.34 → 0.65) */
+  levelup:   { start: 23.709, dur: 0.397, gain: 0.65 },
+  /* 거부 — 나무 둔탁음 + 돌 + 책 닫기 (v1.0.15f gain 0.30 → 0.52) */
+  deny:      { start: 24.257, dur: 0.335, gain: 0.52 },
   /* 보스 광폭화 — 1.64초 길고 깊게 울리는 괴수/용 포효 그로울링 (v11.1) */
   enrage:    { start: 24.742, dur: 1.643, gain: 0.95 },
   /* v11 신규 — 검/도끼 근접: 날카로운 금속 쉬익-촛! 베기 */
@@ -461,17 +673,19 @@ var SFX_DEFS = {
   legend:    { start: 30.419, dur: 3.628, gain: 0.92 },
   /* v1.0.15d 신규 — 아군 쓰러짐: Pixabay `Character Fall Impact`(250069) 원본 단일 음원 둔탁한 낙하 충격음 (0.668초 · gain 0.85) */
   allyDown:  { start: 34.197, dur: 0.668, gain: 0.85 },
-  /* v1.0.15e 신규 — 하단 메인 탭·서브탭 전환 클릭음: Pixabay `Inventory Open ...`(640957) 원본 단일 (0.395초 · -18.5 LUFS · gain 0.30) */
-  tabClick:  { start: 35.015, dur: 0.395, gain: 0.30 },
+  /* v1.0.15e 신규 — 하단 메인 탭·서브탭 전환 클릭음: Pixabay `Inventory Open ...`(640957) 원본 단일 (0.395초 · -18.5 LUFS · v1.0.15f gain 0.30 → 0.60) */
+  tabClick:  { start: 35.015, dur: 0.395, gain: 0.60 },
   /* v1.0.15e 신규 — 파티 전멸: Pixabay `Colossal Bell Stinger - Dark Fantasy Rune Lock`(591739) 원본 단일 긴 종 울림 (9.701초 · -16.0 LUFS · gain 0.95) */
-  defeat:    { start: 35.560, dur: 9.701, gain: 0.95 }
+  defeat:    { start: 35.560, dur: 9.701, gain: 0.95 },
+  /* v1.0.15f 신규 — 1뽑 카드 뒤집기(일반·희귀): Pixabay `Flip Card`(91468, freesound_community) 원본 단일 · 0.110~0.755초 깔끔 컷 (0.645초 · -17.0 LUFS · gain 0.78) */
+  cardFlip:  { start: 45.411, dur: 0.645, gain: 0.78 }
 };
 
 var SFX_THROTTLE = { click: 0.05, select: 0.05, hit: 0.06, crit: 0.07, skill: 0.12, ult: 0.15, ultHeal: 0.15,
   gacha: 0.15, gachaGood: 0.15, gachaBig: 0.15, relic: 0.15, stageClear: 0.15, bossClear: 0.15,
   upgrade: 0.06, levelup: 0.06, deny: 0.15, enrage: 0.15, legend: 0.25, allyDown: 0.25,
   hitSword: 0.06, hitArrow: 0.06, hitHammer: 0.07, hitMagic: 0.07, ultShield: 0.15,
-  tabClick: 0.08, defeat: 1.5 };   /* v1.0.15e — tabClick 0.08초 · defeat 1.5초(전멸 시 딱 1회) · mythic 스로틀 제거 */
+  tabClick: 0.08, defeat: 1.5, cardFlip: 0.08 };   /* v1.0.15e — tabClick 0.08초 · defeat 1.5초(전멸 시 딱 1회) · mythic 스로틀 제거 · v1.0.15f cardFlip 0.08초 */
 
 function sfxPlay(name){
   name = name || 'click';

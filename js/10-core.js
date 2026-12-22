@@ -196,10 +196,11 @@ function defaultState(){
     gold: 60, gems: 300, medals: 0, medalTotal: 0,   /* 시작 보석 300 — 첫 고급 10연차(270)를 바로 뽑는다 (출석 1일차 보상 ≥300 과도 합산) */
     tickets: 0, souls: [0, 0, 0, 0, 0], pity: 0, mile: 0, runMilestones: {}, chapSeen: 1, cycleSeen: 0,   /* souls: 등급별 영혼 파편 · pity: 천장 카운트 · mile: 최초 돌파 최고 기록 · v1.0.15c runMilestones: 이번 회차 마일스톤 골드 재수령 기록 */
     attDay: 0, attLast: '',        /* 7일 순환 출석체크: attDay 0~6 = 오늘 받을 차례(0=1일차), attLast = 마지막 수령 로컬 날짜 YYYY-MM-DD */
+    claimedMail: {},               /* v1.0.15f — 전체 우편 보상함 수령 기록 { 보상 id: 수령 시각 ms } · 윤회·클라우드 저장에도 영구 유지 */
     stage: 1, maxStage: 1,
     hold: false, bossFail: 0,
     rebirths: 0, totalGold: 0,
-    dungeonAt: nowMs(), freePullAt: 0, gemMineAt: nowMs(),   /* 새 게임은 황금 유적·보석 광산 모두 첫 10분 쿨타임으로 시작 */
+    dungeonAt: 0, freePullAt: 0, gemMineAt: 0,   /* v1.0.15f — 새 게임(1층) 시작하자마자 황금 유적·보석 광산 즉시 1판 체험 가능(시작 쿨타임 0) */
     heroes: {
       owned: {}, party: {tank:'t1', dealer:'d1', healer:'h1'}
     },
@@ -230,6 +231,7 @@ function stateGroups(){
     stats: {gold: S.gold, gems: S.gems, medals: S.medals, medalTotal: S.medalTotal, tickets: S.tickets, souls: S.souls, pity: S.pity, mile: S.mile,
             runMilestones: S.runMilestones || {}, chapSeen: S.chapSeen || 1, cycleSeen: S.cycleSeen || 0,
             attDay: (S.attDay || 0) % 7, attLast: S.attLast || '',
+            claimedMail: S.claimedMail || {},
             stage: S.stage, maxStage: S.maxStage,
             hold: S.hold, bossFail: S.bossFail, rebirths: S.rebirths, totalGold: S.totalGold,
             dungeonAt: S.dungeonAt, freePullAt: S.freePullAt, gemMineAt: S.gemMineAt,
@@ -376,6 +378,15 @@ function loadGame(){
     st.attDay = (stats.attDay !== undefined && stats.attDay !== null)
       ? (((Math.floor(safeNum(stats.attDay, 0)) % 7) + 7) % 7) : 0;
     st.attLast = (typeof stats.attLast === 'string') ? stats.attLast : '';
+    /* v1.0.15f — 전체 우편 보상함 수령 기록 (옛 저장은 빈 객체 · 클라우드 저장에도 자동 동기화 · 윤회에도 유지) */
+    st.claimedMail = {};
+    if (stats.claimedMail && typeof stats.claimedMail === 'object' && !Array.isArray(stats.claimedMail)){
+      for (var cmk in stats.claimedMail){
+        if (!Object.prototype.hasOwnProperty.call(stats.claimedMail, cmk)) continue;
+        var cmv = Math.floor(safeNum(stats.claimedMail[cmk], 0));
+        if (cmv > 0) st.claimedMail[String(cmk)] = cmv;
+      }
+    }
     /* 원정 특성 · 던전 Tier — 옛 저장에는 없으므로 기본값 안전 로드 */
     if (stats.talents && typeof stats.talents === 'object'){
       TALENTS.forEach(function(t){ st.talents[t.id] = clamp(Math.floor(safeNum(stats.talents[t.id], 0)), 0, t.maxLv); });

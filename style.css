@@ -90,6 +90,9 @@ h1,h2,h3,p{margin:0}
 /* 📅 7일 출석 버튼 — 오늘 미수령이면 우측 상단 루비·금장 다이아몬드 룬 젬(.dot, v11 스타일은 파일 끝 통합 블록) */
 .icon-btn.att-btn{position:relative; font-size:17px; line-height:1; padding:0; border-color:#4a556f; background:linear-gradient(180deg,#273049,#161c2c)}
 .icon-btn.att-btn:active{background:#2f3a57}
+/* 🎁 v1.0.15f 우편함 버튼 — 📅 출석·⚙️ 설정과 같은 아이콘 버튼 톤 */
+.icon-btn.mail-btn{position:relative; font-size:17px; line-height:1; padding:0; border-color:#4a556f; background:linear-gradient(180deg,#273049,#161c2c)}
+.icon-btn.mail-btn:active{background:#2f3a57}
 .res-row{display:flex; gap:6px; margin-top:7px; align-items:center; min-width:0}
 .res{
   display:inline-flex; align-items:center; gap:4px; min-width:0;
@@ -1850,6 +1853,11 @@ html.low-power .arena-bg .arena-bg-img{transition:none}
   background:linear-gradient(180deg,#2c3250 0%,#171c2e 46%,#0c0f18 100%);
 }
 .icon-btn.att-btn:active{background:linear-gradient(180deg,#39405f 0%,#1c2338 46%,#0f1320 100%)}
+.icon-btn.mail-btn{
+  font-size:0; padding:0; border-color:#8c6d33;
+  background:linear-gradient(180deg,#2c3250 0%,#171c2e 46%,#0c0f18 100%);
+}
+.icon-btn.mail-btn:active{background:linear-gradient(180deg,#39405f 0%,#1c2338 46%,#0f1320 100%)}
 .res-row{
   gap:0; height:30px; margin-top:7px; align-items:stretch; border-radius:4px; overflow:hidden;
   background:linear-gradient(180deg,#070910 0%,#0f121d 55%,#141826 100%); border:1px solid #3d3019;
@@ -2671,16 +2679,17 @@ html.low-power .arena-bg .arena-bg-img{transition:none}
 #v-party .pslot{padding:3px 6px 2px; gap:3px 6px}
 #v-party .party-spec{margin-top:2px; padding:2px 8px}
 
-/* ================= v11 — 알림 표식: 루비·금장 다이아몬드 룬 젬 (구 붉은 원형 점 대체) =================
-   ● 대신 ◆ 다이아몬드(rotate 45°) — 금장 테두리 + 루비→호박빛 그라데이션 + 크림슨/금빛 글로우.
-   하단 탭(파티·원정) · 상단 출석 버튼 · 원정 서브탭(전투·던전 / 특성·성물) · 던전 카드(보석 광산·황금 유적)
+/* ================= v11 — 알림 표식: 루비 다이아몬드 룬 젬 (구 붉은 원형 점 대체) =================
+   ● 대신 ◆ 다이아몬드(rotate 45°) — v1.0.15f 2색 알림 점 미세 톤 정리:
+   빨간 점(.has-dot) = 맑은 루비·크림슨(주황·노랑 내부 하이라이트 제거) · 금색 점(.has-gdot) = 샴페인 골드.
+   하단 탭(파티·원정) · 상단 출석 버튼 · 우편함(🎁) 버튼 · 원정 서브탭(전투·던전 / 특성·성물) · 던전 카드(보석 광산·황금 유적)
    모두 같은 룬 젬 .dot 을 쓴다. */
-.tab .dot, .icon-btn.att-btn .dot, .icon-btn.settings-btn .dot, .camp-subtab .dot, .dg-card .dot, .gb .dot, .rw-btn .dot, .dot.rune{
+.tab .dot, .icon-btn.att-btn .dot, .icon-btn.settings-btn .dot, .icon-btn.mail-btn .dot, .camp-subtab .dot, .dg-card .dot, .gb .dot, .rw-btn .dot, .dot.rune{
   position:absolute; width:7px; height:7px; border-radius:1px;
-  background:radial-gradient(circle at 30% 28%, #fff6d5 0%, #ffd27a 24%, #ff8a4c 42%, #ff3b55 68%, #a80f2a 100%);
-  border:1px solid #f4c85a;
+  background:radial-gradient(circle at 30% 28%, #ffe3e8 0%, #ff7b90 26%, #e0203c 55%, #8f0b1f 100%);
+  border:1px solid #f3b2be;
   transform:rotate(45deg);
-  box-shadow:0 0 0 1px rgba(18,6,10,.92), 0 0 5px rgba(255,72,96,.9), 0 0 10px rgba(255,186,80,.6), inset 0 1px 1px rgba(255,255,255,.7), inset 0 -1px 1px rgba(120,8,24,.7);
+  box-shadow:0 0 0 1px rgba(18,6,10,.92), 0 0 5px rgba(255,50,80,.9), 0 0 10px rgba(255,110,130,.55), inset 0 1px 1px rgba(255,255,255,.65), inset 0 -1px 1px rgba(120,8,24,.7);
   pointer-events:none;
   animation:v11RunePulse 1.7s ease-in-out infinite;
 }
@@ -2693,6 +2702,8 @@ html.low-power .arena-bg .arena-bg-img{transition:none}
 .icon-btn.att-btn .dot{display:none; top:-3px; right:-3px; width:8px; height:8px}
 .icon-btn.settings-btn{position:relative}
 .icon-btn.settings-btn .dot{display:none; top:-3px; right:-3px; width:8px; height:8px}
+.icon-btn.mail-btn{position:relative}
+.icon-btn.mail-btn .dot{display:none; top:-3px; right:-3px; width:8px; height:8px}
 .camp-subtab .dot{display:none; top:4px; right:5px; width:7px; height:7px}
 .dg-card .dot{display:none; top:6px; right:8px; width:7px; height:7px}
 .gb, .rw-btn{position:relative}
@@ -2700,6 +2711,7 @@ html.low-power .arena-bg .arena-bg-img{transition:none}
 .gb.has-dot .dot, .rw-btn.has-dot .dot{display:block}
 .tab.has-dot .dot{display:block}
 .icon-btn.att-btn.pending .dot{display:block}
+.icon-btn.mail-btn.has-dot .dot{display:block}
 .icon-btn.settings-btn.has-news .dot{display:block}
 .camp-subtab.has-dot .dot{display:block}
 .dg-card.has-dot .dot{display:block}
@@ -3558,20 +3570,22 @@ html.low-power .boss-btn.retry{ animation: none; opacity: 1; }
    ============================================================================ */
 /* ① 2색 알림 점 — 금색(.has-gdot: 쿨타임만 기다리면 되는 무료 보상) / 빨간(.has-dot: 할 일).
    같은 요소에 둘 다 붙어도 빨간 점이 우선한다. */
-.tab.has-gdot .dot, .icon-btn.att-btn.has-gdot .dot, .icon-btn.settings-btn.has-gdot .dot,
+.tab.has-gdot .dot, .icon-btn.att-btn.has-gdot .dot, .icon-btn.settings-btn.has-gdot .dot, .icon-btn.mail-btn.has-gdot .dot,
 .camp-subtab.has-gdot .dot, .dg-card.has-gdot .dot, .gb.has-gdot .dot, .rw-btn.has-gdot .dot,
 .dot.has-gdot{
-  background:radial-gradient(circle at 30% 28%, #fffdf0 0%, #ffe98a 26%, #ffd24a 44%, #f2a92e 68%, #a8690f 100%);
-  border-color:#ffe9a8;
+  /* v1.0.15f — 금색 점: 조금 더 맑고 쨍한 샴페인 골드 */
+  background:radial-gradient(circle at 30% 28%, #fffff4 0%, #fff099 24%, #ffd84a 48%, #d99514 78%, #8f5807 100%);
+  border-color:#fff2b2;
   box-shadow:0 0 0 1px rgba(26,16,4,.92), 0 0 5px rgba(255,214,90,.95), 0 0 10px rgba(255,238,160,.7), inset 0 1px 1px rgba(255,255,255,.85), inset 0 -1px 1px rgba(140,80,8,.7);
 }
-.tab.has-gdot .dot, .icon-btn.att-btn.has-gdot .dot, .icon-btn.settings-btn.has-gdot .dot,
+.tab.has-gdot .dot, .icon-btn.att-btn.has-gdot .dot, .icon-btn.settings-btn.has-gdot .dot, .icon-btn.mail-btn.has-gdot .dot,
 .camp-subtab.has-gdot .dot, .dg-card.has-gdot .dot, .gb.has-gdot .dot, .rw-btn.has-gdot .dot{ display:block; }
 .tab.has-dot.has-gdot .dot, .camp-subtab.has-dot.has-gdot .dot, .dg-card.has-dot.has-gdot .dot,
 .gb.has-dot.has-gdot .dot, .rw-btn.has-dot.has-gdot .dot{
-  background:radial-gradient(circle at 30% 28%, #fff6d5 0%, #ffd27a 24%, #ff8a4c 42%, #ff3b55 68%, #a80f2a 100%);
-  border-color:#f4c85a;
-  box-shadow:0 0 0 1px rgba(18,6,10,.92), 0 0 5px rgba(255,72,96,.9), 0 0 10px rgba(255,186,80,.6), inset 0 1px 1px rgba(255,255,255,.7), inset 0 -1px 1px rgba(120,8,24,.7);
+  /* v1.0.15f — 빨간 점 우선: 주황·노랑 하이라이트 제거 → 맑은 루비·크림슨 */
+  background:radial-gradient(circle at 30% 28%, #ffe3e8 0%, #ff7b90 26%, #e0203c 55%, #8f0b1f 100%);
+  border-color:#f3b2be;
+  box-shadow:0 0 0 1px rgba(18,6,10,.92), 0 0 5px rgba(255,50,80,.9), 0 0 10px rgba(255,110,130,.55), inset 0 1px 1px rgba(255,255,255,.65), inset 0 -1px 1px rgba(120,8,24,.7);
 }
 
 /* ② 던전 카드 Tier < > 버튼 */
@@ -3657,6 +3671,34 @@ html.low-power .boss-btn.retry{ animation: none; opacity: 1; }
    ============================================================================ */
 /* ① 윤회 카드: 이미 돌파한 5·10·15… 재도달 시 돌파 골드 100% 재지급 안내 한 줄 */
 .camp-mile-hint{ flex:1 1 100%; color:#f2c14e; font-size:11px; line-height:1.45; font-weight:600; }
+
+/* ============================================================================
+   🎁 v1.0.15f — 전체 우편 보상함 (헤더 🎁 버튼 · 우편함 모달 · [수령] / [모두 받기])
+   ============================================================================ */
+.mail-modal{ text-align:left; position:relative; }
+.mail-modal h2{ padding-right:44px; }
+.mail-list{ display:flex; flex-direction:column; gap:8px; margin-top:10px; }
+.mail-card{ border:1px solid rgba(216,177,92,.42); border-radius:10px; padding:10px 12px;
+  background:linear-gradient(180deg, rgba(44,30,36,.96), rgba(18,14,20,.96));
+  box-shadow:inset 0 1px 0 rgba(255,235,180,.10); }
+.mail-card.done{ opacity:.74; }
+.mail-card .mc-top{ display:flex; align-items:center; gap:6px; }
+.mail-card .mc-title{ flex:1 1 auto; min-width:0; font-size:13px; font-weight:800; color:#ffe9c2; word-break:keep-all; }
+.mail-card .mc-date{ font-size:9.5px; color:#b7aa8e; white-space:nowrap; }
+.mail-card .mc-body{ margin-top:5px; font-size:11.5px; line-height:1.55; color:#cfc3ad; word-break:keep-all; }
+.mail-card .mc-rewards{ display:flex; flex-wrap:wrap; gap:5px; margin-top:8px; }
+.mail-card .mc-rw{ display:inline-flex; align-items:center; gap:3px; padding:2px 7px; border-radius:999px;
+  font-size:11px; font-weight:800; color:#ffe9a8; background:rgba(12,15,23,.9); border:1px solid rgba(216,177,92,.45); }
+.mail-card .mc-rw img{ width:14px; height:14px; }
+.mail-card .mc-foot{ display:flex; align-items:center; justify-content:flex-end; gap:6px; margin-top:8px; }
+.mail-card .mc-foot .btn{ min-height:34px; padding:0 14px; font-size:11.5px; }
+.mail-card .mc-state{ font-size:11px; font-weight:800; color:#8fbf8f; }
+.mail-card .mc-state.exp{ color:#b7aa8e; }
+.mail-actions{ display:flex; gap:8px; margin-top:12px; }
+.mail-actions .btn{ flex:1 1 0; min-width:0; min-height:44px; font-size:12.5px; }
+.mail-empty{ margin-top:12px; padding:18px 10px; text-align:center; font-size:12px; color:#b7aa8e;
+  border:1px dashed rgba(216,177,92,.35); border-radius:10px; }
+.mail-note{ margin-top:8px; font-size:10.5px; color:#9d927c; text-align:center; }
 
 
 /* ==== ads.css (범용 웹 배포: 광고 슬롯 · 하단 배너 · 모의 보상형 모달) ==== */

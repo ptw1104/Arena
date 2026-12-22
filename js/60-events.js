@@ -470,9 +470,13 @@ function handleAct(act, node){
       if (typeof toastHtml === 'function') toastHtml(frHtml); else toast('🎁 무료 모집! [' + GRADE_NAME[frGrade] + '] ' + (frHero ? frHero.name : '') + ' ' + frStat);
       if (typeof markPanelDirty === 'function') markPanelDirty();
       if (typeof updateHud === 'function') updateHud();
-      /* v1.0.15e — 신화 등급은 제거된 mythic 대신 gachaBig(오케스트라 승전 풀버전)으로 — 창 없이 즉시 지급되는 무료 모집에서도 신화 소리가 난다 */
-      var frSfx = frGrade >= 4 ? 'gachaBig' : (frGrade === 3 ? 'legend' : (frGrade === 2 ? 'upgrade' : 'select'));
-      if (typeof sfxPlay === 'function') sfxPlay(frSfx);
+      /* v1.0.15e — 신화 등급은 제거된 mythic 대신 gachaBig(오케스트라 승전 풀버전)으로 — 창 없이 즉시 지급되는 무료 모집에서도 신화 소리가 난다
+         v1.0.15f — 영웅(gachaGood 2)·전설(legend 3)·신화(gachaBig 4)는 단일 뽑기 채널 sfxPlayGacha 경유 · 일반/희귀는 기존 select 유지 */
+      if (frGrade >= 2 && typeof sfxPlayGacha === 'function'){
+        if (frGrade >= 4) sfxPlayGacha('gachaBig', 4);
+        else if (frGrade === 3) sfxPlayGacha('legend', 3);
+        else sfxPlayGacha('gachaGood', 2);
+      } else if (typeof sfxPlay === 'function') sfxPlay('select');
       break;
     }
 
@@ -794,6 +798,18 @@ function handleAct(act, node){
       if (typeof caPwaInstallClick === 'function') caPwaInstallClick();
       break;
 
+    case 'openMail':              /* 🎁 v1.0.15f 우편함 — 헤더 🎁 버튼 (웹 전용 · 55-mail.js) */
+      if (typeof caMailOpenClick === 'function') caMailOpenClick();
+      break;
+
+    case 'claimMail':             /* 🎁 우편 [수령] — data-id 보상 id (웹 전용 · 55-mail.js) */
+      if (typeof caMailClaimClick === 'function') caMailClaimClick(id);
+      break;
+
+    case 'claimAllMail':          /* 🎁 우편 [모두 받기] (웹 전용 · 55-mail.js) */
+      if (typeof caMailClaimAllClick === 'function') caMailClaimAllClick();
+      break;
+
     case 'closeModal':
       _heroModalId = null;
       closeModal();
@@ -992,6 +1008,17 @@ function flipPullCard(i){
     /* v1.0.15e — 신화 카드 뒤집기 사운드(mythic) 제거: 창 열림 gachaBig 오케스트라 풀버전 한 방만 (중첩 방지) */
     showMythicBanner(c);
   }
+  /* v1.0.15f — 앞면 공개 시점 사운드(단일 뽑기 채널 sfxPlayGacha · rank 우선순위 보호):
+     1뽑 = 등급별 딱 1개(일반·희귀 cardFlip(1) / 영웅 gachaGood(2) / 전설 legend(3) / 신화 gachaBig(4))
+     10연차 = 일반·희귀 무음 · 영웅 이상만 재생(영웅 2 · 전설 3 · 신화 4 → 신화 재생 중 영웅/전설 무시, 높은 등급이 오면 이전만 0.05초 페이드아웃 후 교체) */
+  if (typeof sfxPlayGacha === 'function'){
+    var onePull = _pullFlipCards.length === 1;
+    var flipGrade = c.grade;
+    if (flipGrade >= 4) sfxPlayGacha('gachaBig', 4);
+    else if (flipGrade === 3) sfxPlayGacha('legend', 3);
+    else if (flipGrade === 2) sfxPlayGacha('gachaGood', 2);
+    else if (onePull) sfxPlayGacha('cardFlip', 1);
+  }
   var all = true;
   for (var k = 0; k < _pullFlipCards.length; k++){
     if (!_pullFlipCards[k].flipped){ all = false; break; }
@@ -1176,7 +1203,9 @@ function showPullResult(res, keepAuto){
     + '<button class="fbtn tv big" type="button" data-act="closeModal" id="pullConfirmBtn">확인</button>'
     + '</footer>'
     + '</div></div>';
-  if (typeof sfxPlay === 'function') sfxPlay(best >= 4 ? 'gachaBig' : (best === 3 ? 'legend' : (best === 2 ? 'gachaGood' : 'gacha')));   /* v1.0.15b — 전설이 최고 등급이면 legend 팡파르 · v1.0.15e — 4단 사운드(일반/희귀 카드 셔플 · 영웅 하프 · 전설 트럼펫 · 신화 오케스트라 풀버전) */
+  /* v1.0.15f — 뽑기 사운드 타이밍: 1뽑(results.length===1)은 창 열림 때 시작음 X(앞면 공개 시점에 flipPullCard 가 등급별 딱 1개만) ·
+     10연차(results.length>1)는 창 열림 때 카드 셔플 gacha(0.88초)만 일반 채널로 재생(팡파레 채널과 별도) */
+  if (n > 1 && typeof sfxPlay === 'function') sfxPlay('gacha');
   openModal(h, 'pull');
   startPullFlip(results);
   syncPullAutoUi();

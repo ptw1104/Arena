@@ -194,7 +194,7 @@ function setSfxVolPct(pct){
 function defaultState(){
   var st = {
     gold: 60, gems: 300, medals: 0, medalTotal: 0,   /* 시작 보석 300 — 첫 고급 10연차(270)를 바로 뽑는다 (출석 1일차 보상 ≥300 과도 합산) */
-    tickets: 0, souls: [0, 0, 0, 0, 0], pity: 0, mile: 0, chapSeen: 1, cycleSeen: 0,   /* souls: 등급별 영혼 파편(0=일반~4=신화) · pity: 고급 모집 천장 카운트(0~99) */
+    tickets: 0, souls: [0, 0, 0, 0, 0], pity: 0, mile: 0, runMilestones: {}, chapSeen: 1, cycleSeen: 0,   /* souls: 등급별 영혼 파편 · pity: 천장 카운트 · mile: 최초 돌파 최고 기록 · v1.0.15c runMilestones: 이번 회차 마일스톤 골드 재수령 기록 */
     attDay: 0, attLast: '',        /* 7일 순환 출석체크: attDay 0~6 = 오늘 받을 차례(0=1일차), attLast = 마지막 수령 로컬 날짜 YYYY-MM-DD */
     stage: 1, maxStage: 1,
     hold: false, bossFail: 0,
@@ -228,7 +228,7 @@ function defaultState(){
 function stateGroups(){
   return {
     stats: {gold: S.gold, gems: S.gems, medals: S.medals, medalTotal: S.medalTotal, tickets: S.tickets, souls: S.souls, pity: S.pity, mile: S.mile,
-            chapSeen: S.chapSeen || 1, cycleSeen: S.cycleSeen || 0,
+            runMilestones: S.runMilestones || {}, chapSeen: S.chapSeen || 1, cycleSeen: S.cycleSeen || 0,
             attDay: (S.attDay || 0) % 7, attLast: S.attLast || '',
             stage: S.stage, maxStage: S.maxStage,
             hold: S.hold, bossFail: S.bossFail, rebirths: S.rebirths, totalGold: S.totalGold,
@@ -352,6 +352,15 @@ function loadGame(){
     st.mile = (stats.mile !== undefined && stats.mile !== null)
       ? Math.max(0, Math.floor(safeNum(stats.mile, 0)))
       : Math.floor(st.maxStage / 5) * 5;
+    /* v1.0.15c — 이번 회차 마일스톤 골드 재수령 기록 (옛 저장은 빈 객체로 시작) */
+    st.runMilestones = {};
+    if (stats.runMilestones && typeof stats.runMilestones === 'object'){
+      for (var rmk in stats.runMilestones){
+        if (!Object.prototype.hasOwnProperty.call(stats.runMilestones, rmk)) continue;
+        var rms = Math.floor(safeNum(rmk, 0));
+        if (rms >= 5 && rms % 5 === 0) st.runMilestones[rms] = 1;
+      }
+    }
     /* 챕터 첫 진입 기록 — 없던 옛 저장은 현재 챕터를 이미 본 것으로 간주해 뒤늦은 토스트를 막는다 */
     st.chapSeen = (stats.chapSeen !== undefined && stats.chapSeen !== null)
       ? Math.max(1, Math.floor(safeNum(stats.chapSeen, 1)))
@@ -586,8 +595,12 @@ function relicNextLinearValue(id){
   var nlv = relicLv(id) + 1;
   return relicLinearValue(id) + ((r.latePer && nlv > RELIC_LATE_FROM) ? r.latePer : r.per);
 }
-function rebirthAtkMul(){ return 1 + 0.12 * (S.medalTotal != null ? S.medalTotal : S.medals); }
-function rebirthGoldMul(){ return 1 + 0.08 * (S.medalTotal != null ? S.medalTotal : S.medals); }
+/* v1.0.15c — 윤회 훈장 1개당 효율 상향: 공격력 +12% → +20%, 골드 +8% → +15% (누적 훈장 기준)
+   윤회 직후 역체감("처음보다 못 올라간다") 해결 — Stage 30 첫 윤회 4훈장 = 공격력 ×1.80 · 골드 ×1.60 */
+function rebirthAtkMulAt(total){ return 1 + 0.20 * total; }
+function rebirthGoldMulAt(total){ return 1 + 0.15 * total; }
+function rebirthAtkMul(){ return rebirthAtkMulAt(S.medalTotal != null ? S.medalTotal : S.medals); }
+function rebirthGoldMul(){ return rebirthGoldMulAt(S.medalTotal != null ? S.medalTotal : S.medals); }
 
 function atkMul(){
   return (1 + relicLinearValue('atk')) * (1 + talentPer('atk')) * (1 + synSum('atk')) * rebirthAtkMul() * (1 + rebirthRelicSum('atk')) * kingStatMul();
@@ -1530,6 +1543,7 @@ function doRebirth(){
   S.stage = fastStartStage();
   S.maxStage = S.stage;
   S.hold = false; S.bossFail = 0;
+  S.runMilestones = {};   /* v1.0.15c — 새 회차: 이미 돌파한 5·10·15… 재도달 시 골드만 다시 받도록 초기화 */
   B.cd = {shield:0, meteor:0, heal:0};
   B.dungeon = null;
   if (typeof resetBattleBuffs === 'function') resetBattleBuffs();
@@ -1560,12 +1574,26 @@ function milestoneReward(stage){
   if (stage % 25 === 0){ tickets += 3; gems = Math.ceil(gems * 1.5); }
   return {stage:stage, kind:isChapter ? 'chapter' : 'mid', gems:gems, gold:gold, tickets:tickets, modal:isChapter};
 }
+/* v1.0.15c — 윤회 역체감 해결: 이미 최초 돌파한 마일스톤(5·10·15…)도 윤회 후 다시 도달하면
+   골드 보상만 100% 재지급한다(보석·모집권은 최초 1회만 — 인플레/어뷰징 차단).
+   회차 내 중복 수령은 S.runMilestones 로 막고 doRebirth() 에서 초기화한다. */
 function claimMilestone(stage){
-  if (stage <= (S.mile || 0)) return null;
+  stage = Math.floor(stage);
   var rw = milestoneReward(stage);
   if (!rw) return null;
+  if (stage <= (S.mile || 0)){
+    if (Math.floor(S.rebirths || 0) <= 0) return null;                 /* 0회차 재돌파는 기존처럼 지급 없음 */
+    if (!S.runMilestones || typeof S.runMilestones !== 'object') S.runMilestones = {};
+    if (S.runMilestones[stage]) return null;                           /* 이번 회차 이미 재수령 */
+    S.runMilestones[stage] = 1;
+    rw.gems = 0; rw.tickets = 0; rw.modal = false; rw.goldOnly = true;  /* 골드만 재지급 · 모달 없이 토스트 */
+    S.gold += rw.gold; S.totalGold += rw.gold;
+    return rw;
+  }
   rw.gems = Math.ceil(rw.gems * gemMul());
   S.mile = stage;
+  if (!S.runMilestones || typeof S.runMilestones !== 'object') S.runMilestones = {};
+  S.runMilestones[stage] = 1;
   S.gems += rw.gems;
   S.gold += rw.gold; S.totalGold += rw.gold;
   S.tickets += rw.tickets;

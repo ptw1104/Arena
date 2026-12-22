@@ -3652,6 +3652,12 @@ html.low-power .boss-btn.retry{ animation: none; opacity: 1; }
 /* ⑨ 영혼 파편 라벨 아이콘 통일 (💎 파란 이모지 → 보라색 파편 아이콘 ic_soul_s.webp) */
 .soul-ico.sp-ico{ display:inline-block; height:1.15em; width:auto; object-fit:contain; vertical-align:-.16em; margin-right:3px; }
 
+/* ============================================================================
+   ⚖️ v1.0.15c — 윤회 역체감 해결 · 훈장 효율 상향(+20% / +15%) · 강화 알림 점 +10 조건
+   ============================================================================ */
+/* ① 윤회 카드: 이미 돌파한 5·10·15… 재도달 시 돌파 골드 100% 재지급 안내 한 줄 */
+.camp-mile-hint{ flex:1 1 100%; color:#f2c14e; font-size:11px; line-height:1.45; font-weight:600; }
+
 
 /* ==== ads.css (범용 웹 배포: 광고 슬롯 · 하단 배너 · 모의 보상형 모달) ==== */
 /* =========================== 광고 슬롯 (48-ads.js) ===========================

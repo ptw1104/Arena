@@ -401,7 +401,9 @@ function onEnemyKill(){
     S.maxStage = Math.max(S.maxStage, cleared);
     var ms = claimMilestone(cleared);
     var label = kind === 'mid' ? '중간보스' : '챕터 보스';
-    toast('Stage ' + cleared + ' ' + label + ' 격파! +' + fmtGoldText(g) + ' · 보석 +' + gems + (ms ? ' · 최초 돌파!' : ''));
+    /* v1.0.15c — 윤회 후 재도달(goldOnly)은 챕터 보스여도 모달 없이 깔끔한 골드 토스트만 */
+    if (ms && ms.goldOnly) toast('💰 Stage ' + cleared + ' 돌파 골드 +' + fmtGoldText(ms.gold));
+    else toast('Stage ' + cleared + ' ' + label + ' 격파! +' + fmtGoldText(g) + ' · 보석 +' + gems + (ms ? ' · 최초 돌파!' : ''));
     /* v1.0.15 — 중간보스 격파음도 챕터 보스와 같은 승리 팡파레(bossClear)로 통일 (stageClear 의 된 소리가 '윈도우 에러음'처럼 들리던 문제) */
     if (typeof sfxPlay === 'function') sfxPlay('bossClear');
     saveGame('boss');
@@ -409,7 +411,7 @@ function onEnemyKill(){
     /* 최초 돌파 보상 팝업 통합 — 다음 스테이지 진입에서 챕터 스토리 팝업이 뜨는 구간이면
        별도 돌파 보상 모달을 띄우지 않고(보상은 위에서 이미 지급) 스토리 카드 하단에 한 줄로 합쳐 표시한다.
        스토리 팝업이 없는 일반/중간보스 돌파 및 예외 구간은 기존처럼 동작. */
-    if (ms && typeof showMilestoneReward === 'function'){
+    if (ms && !ms.goldOnly && typeof showMilestoneReward === 'function'){
       var nextChap = Math.floor(cleared / 10) + 1;
       var storyNext = ms.modal && (cleared % 10 === 0) && nextChap > (S.chapSeen || 0);
       if (storyNext && typeof queueChapterReward === 'function') queueChapterReward(ms);

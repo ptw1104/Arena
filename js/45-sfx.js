@@ -35,7 +35,7 @@ var _sfxTotal = 0;
 var _sfxPlayedTotal = 0;
 var SFX_VOL = 0.525;           /* 100% 볼륨일 때 마스터 게인 — 기본 사용자 음량 60%(sfxVolNow) × 이 값 = 0.315
                                   (2026-12-22 60/60 기본 개편: 예전 75% × 0.42 = 0.315 와 같은 체감. 100%까지 올리면 예전보다 크게) */
-var SFX_SPRITE_URL = 'assets/sfx_sprite.mp3?v=1.0.15b';   /* v1.0.15b — 업그레이드/레벨업 맑은 차임 통일 + legend 슬롯 추가(캐시 갱신) */
+var SFX_SPRITE_URL = 'assets/sfx_sprite.mp3?v=1.0.15c';   /* v1.0.15c — 강화·레벨업: 짧은 코인/보석 '찰랑!' 버튼음 0.22초로 교체(뒤 슬롯 타임스탬프 시프트 · 캐시 갱신) */
 var SFX_SPRITE_DATA_URI = '';  /* build.py --inline-sfx 로 단일 HTML 공유용 폴백을 심을 때만 채워진다(정식 빌드는 상대경로 사용) */
 var SFX_HTML_POOL_SIZE = 6;
 /* v14 — iOS 연타 보호: 종류별 최소 50ms 쿨다운(기존 click 40ms → 50ms). 연타해도 같은 소리가
@@ -403,6 +403,8 @@ function _sfxHtmlPlay(def, name){
      upgrade·levelup 모두 맑은 크리스탈 차임(띠리링: magical_3 + item_gem_03/01)만으로 통일.
    · v1.0.15b — legend: 전설 등장 전용 황금 화음 팡파레(sine+triangle 합성 · lowpass · peak -5.5dBFS · clip 0 · 1.10초).
      sawtooth/square·날카로운 고음 없이 따뜻하고 묵직한 D 메이저 아르페지오 + 화음 패드 + 은은한 잔향.
+   · v1.0.15c — 태완님 피드백: "소리가 좀 짧아야 안되겠나 버튼 누르는 소리인데 / 너무 쨍한 느낌보다 그냥 버튼 누른다는 느낌으로"
+     → upgrade·levelup 을 0.55초 크리스탈 차임에서 0.22초 코인/보석 '찰랑!' 버튼음(item_gem_01 2겹 + item_coins_01 · centroid ~1.7kHz · gain 0.34)으로 교체.
    · UI/버튼(click·select·upgrade·levelup·deny)은 gain 0.28~0.34 로 크게 낮췄고,
      전투 타격·뽑기·돌파는 0.80~1.00 으로 유지한다. 타임스탬프는 sfx_sprite_meta.json 실측 기준. */
 var SFX_DEFS = {
@@ -432,28 +434,28 @@ var SFX_DEFS = {
   stageClear: { start: 13.083, dur: 0.565, gain: 0.88 },
   /* 보스 격파 — 심플하고 또렷한 짧은 승전보 (PIZZI10+SAX10 · 0.99초, v11.1) */
   bossClear: { start: 13.748, dur: 0.993, gain: 0.95 },
-  /* 강화(유물·스킬) — v1.0.15b: 깡통 타격음 0, 맑은 '띠리링' 크리스탈 차임 (gain 0.34) */
-  upgrade:   { start: 14.841, dur: 0.550, gain: 0.34 },
-  /* 영웅 레벨업 — v1.0.15b: upgrade 와 똑같은 맑은 '띠리링' 차임으로 통일 (gain 0.34) */
-  levelup:   { start: 15.491, dur: 0.550, gain: 0.34 },
+  /* 강화(유물·스킬) — v1.0.15c: 쨍한 고음 차임 대신 가볍고 경쾌한 코인/보석 '찰랑!' 버튼음 (0.22초 · gain 0.34) */
+  upgrade:   { start: 14.841, dur: 0.220, gain: 0.34 },
+  /* 영웅 레벨업 — v1.0.15c: upgrade 와 똑같은 0.22초 '찰랑!' 버튼음으로 통일 (gain 0.34) */
+  levelup:   { start: 15.161, dur: 0.220, gain: 0.34 },
   /* 거부 — 나무 둔탁음 + 돌 + 책 닫기 (gain 0.30) */
-  deny:      { start: 16.141, dur: 0.335, gain: 0.30 },
+  deny:      { start: 15.481, dur: 0.335, gain: 0.30 },
   /* 보스 광폭화 — 1.64초 길고 깊게 울리는 괴수/용 포효 그로울링 (v11.1) */
-  enrage:    { start: 16.576, dur: 1.643, gain: 0.95 },
+  enrage:    { start: 15.916, dur: 1.643, gain: 0.95 },
   /* 신화 강림 — 오케스트라 승전 팡파르 + 반짝이는 차임 + 종 */
-  mythic:    { start: 18.319, dur: 2.546, gain: 1.00 },
+  mythic:    { start: 17.659, dur: 2.546, gain: 1.00 },
   /* v11 신규 — 검/도끼 근접: 날카로운 금속 쉬익-촛! 베기 */
-  hitSword:  { start: 20.965, dur: 0.344, gain: 0.84 },
+  hitSword:  { start: 20.305, dur: 0.344, gain: 0.84 },
   /* v11 신규 — 활/창: 바람 가르는 퓩-탁! 꽂히기 */
-  hitArrow:  { start: 21.409, dur: 0.357, gain: 0.82 },
+  hitArrow:  { start: 20.749, dur: 0.357, gain: 0.82 },
   /* v11 신규 — 망치/철퇴: 묵직하고 단단한 쿵! */
-  hitHammer: { start: 21.866, dur: 0.400, gain: 0.86 },
+  hitHammer: { start: 21.206, dur: 0.400, gain: 0.86 },
   /* v11.1 — 마법사/힐러: 판타지 불꽃 파이어볼(훅-퍼석) + 영롱한 마력 울림 (레이저/사이버틱 0) */
-  hitMagic:  { start: 22.366, dur: 0.440, gain: 0.80 },
+  hitMagic:  { start: 21.706, dur: 0.440, gain: 0.80 },
   /* v11.1 — 궁극기 · 방패 돌진: 무거운 철갑 돌진 우르릉 + 성문/강철 방패 쾅! 저음 임팩트 + 금속 잔향 */
-  ultShield: { start: 22.906, dur: 1.593, gain: 0.95 },
+  ultShield: { start: 22.246, dur: 1.593, gain: 0.95 },
   /* v1.0.15b 신규 — 전설 등장 전용 황금 화음 팡파레 (신화 바로 아래 체급 · 1.10초 · clip 0) */
-  legend:    { start: 24.599, dur: 1.100, gain: 0.92 }
+  legend:    { start: 23.939, dur: 1.100, gain: 0.92 }
 };
 
 var SFX_THROTTLE = { click: 0.05, select: 0.05, hit: 0.06, crit: 0.07, skill: 0.12, ult: 0.15, ultHeal: 0.15,

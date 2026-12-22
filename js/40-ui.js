@@ -98,7 +98,7 @@ function deploySubDotReady(){
 }
 function rosterSubDotReady(){ return false; }   /* 보유 영웅 서브탭 — 상시 ◆ 없음 */
 /* v1.0.15b — 2색 알림 점
-   · 빨간 점(.has-dot)  : 해야 할 일 (모집: 보너스 광고 10회 남음·모집권 10장+ / 원정: 원정 특성·던전 즉시입장 광고 남음 / 강화: 영웅 1레벨보다 싼 스킬·유물 강화 가능)
+   · 빨간 점(.has-dot)  : 해야 할 일 (모집: 보너스 광고 10회 남음·모집권 10장+ / 원정: 원정 특성·던전 즉시입장 광고 남음 / 강화: 지금 골드로 +10 강화 가능한 스킬·유물)
    · 금색 점(.has-gdot) : 쿨타임만 기다리면 되는 무료 보상 준비 완료 (모집: 무료 모집 5분 / 원정: 보석 광산·황금 유적 10분)
    · 같은 탭에 빨간 점+금색 점이 동시에 해당하면 빨간 점 우선 (탭 안 개별 버튼·카드는 각자 자기 색). */
 /* v1.0.15b — 광고 버튼이 “실제로 보이는지” 판정 (광고 차단기·미해금·used·리스트 밖 등 유령 레드닷 방지) */
@@ -151,7 +151,8 @@ function dungeonAdDotReady(){
     var v = false;
     if (typeof caAdsRewardedEnabled === 'function' && caAdsRewardedEnabled()
         && typeof instantDgBtnHtml === 'function'
-        && typeof caAdsRemaining === 'function' && caAdsRemaining('dungeon') > 0
+        && typeof caAdsRemaining === 'function'
+        && ((caAdsRemaining('dungeon_gem') > 0) || (caAdsRemaining('dungeon_gold') > 0))
         && !(typeof B !== 'undefined' && B && B.dungeon)
         && (!(typeof dungeonReady === 'function' && dungeonReady()) || !(typeof gemMineReady === 'function' && gemMineReady()))){
       var btns = [];
@@ -196,51 +197,34 @@ function syncRecruitButtonDots(){
     toggleCls(document.getElementById('bonusPullBtn'), 'has-dot', !!adDot);
   } catch (e) {}
 }
-/* v1.0.15b — 강화 탭 빨간 점: 현재 출전(없으면 보유) 영웅의 1레벨업 비용보다 싼 스킬·유물 강화 항목이 있을 때만 (다 올려 비싸지면 자동 OFF) */
-function heroLevelThresholdCost(){
-  var best = Infinity, i, id, c;
-  try {
-    for (i = 0; i < ROLE_ORDER.length; i++){
-      id = S.heroes.party[ROLE_ORDER[i]];
-      if (id && S.heroes.owned[id] && heroLv(id) < LV_MAX){ c = lvCost(id); if (isFinite(c) && c < best) best = c; }
-    }
-    if (best === Infinity){
-      for (var k in S.heroes.owned){
-        if (!S.heroes.owned.hasOwnProperty(k)) continue;
-        if (heroLv(k) < LV_MAX){ c = lvCost(k); if (isFinite(c) && c < best) best = c; }
-      }
-    }
-  } catch (e) {}
-  return best;
-}
-function cheapUpgradeReady(kind){
+/* v1.0.15c — 강화 탭 빨간 점: 현재 보유 골드로 [+10] 강화를 한 번에 할 수 있는 스킬·유물 항목이 있을 때만
+   (v1.0.15b 의 '영웅 1레벨업 비용보다 싼 항목' 비교 제거 — 실제 +10 비용 함수 ultCostTotal / relicCostTotal 직결) */
+function upgCanBuy10Ready(kind){
   try {
     if (!S || !S.heroes) return false;
-    var thr = heroLevelThresholdCost();
-    if (!isFinite(thr)) return false;
     var gold = S.gold || 0, i;
     if (kind !== 'relic'){
       for (i = 0; i < ULTS.length; i++){
         var u = ULTS[i];
         if (ultMaxed(u.id)) continue;
-        var uc = ultCost(u.id);
-        if (uc <= gold && uc < thr) return true;
+        if (ultMaxLv(u.id) - (S.ults[u.id] || 1) < 10) continue;      /* +10레벨을 한 번에 올릴 수 있는 상태 */
+        if (ultCostTotal(u.id, 10) <= gold) return true;
       }
     }
     if (kind !== 'skill'){
       for (i = 0; i < RELICS.length; i++){
         var r = RELICS[i];
         if (relicMaxed(r.id)) continue;
-        var rc = relicCost(r.id);
-        if (rc <= gold && rc < thr) return true;
+        if (relicRemain(r.id) < 10) continue;
+        if (relicCostTotal(r.id, 10) <= gold) return true;
       }
     }
   } catch (e) {}
   return false;
 }
-function skillSubDotReady(){ return cheapUpgradeReady('skill'); }     /* 강화(스킬) — 싼 궁극기 강화 가능 */
-function relicSubDotReady(){ return cheapUpgradeReady('relic'); }     /* 강화(유물) — 싼 유물 강화 가능 */
-function upgradeDotReady(){ return cheapUpgradeReady(null); }          /* 강화 탭 — 스킬 또는 유물 */
+function skillSubDotReady(){ return upgCanBuy10Ready('skill'); }     /* 강화(스킬) — 지금 골드로 궁극기 +10 가능 */
+function relicSubDotReady(){ return upgCanBuy10Ready('relic'); }     /* 강화(유물) — 지금 골드로 유물 x10 가능 */
+function upgradeDotReady(){ return upgCanBuy10Ready(null); }          /* 강화 탭 — 스킬 또는 유물 +10 가능 */
 /* 특성에 쓸 수 있는 훈장(SP) > 0 — 윤회 3회 해금 + 실제로 하나 이상 살 수 있을 때만 표시 */
 function talentDotReady(){
   try {
@@ -1418,10 +1402,15 @@ function updateHud(){
   var goldCard = document.getElementById('dgCardGold');
   if (goldCard){ toggleCls(goldCard, 'has-gdot', (typeof dungeonReady === 'function') && dungeonReady()); toggleCls(goldCard, 'has-dot', false); }
   /* 던전 카드 안 즉시입장 광고 버튼 — 남은 횟수 있고 버튼이 보일 때 빨간 점 */
-  var adDgRemain = 0;
-  try { adDgRemain = (typeof caAdsRewardedEnabled === 'function' && caAdsRewardedEnabled() && typeof caAdsRemaining === 'function') ? caAdsRemaining('dungeon') : 0; } catch (e) { adDgRemain = 0; }
-  toggleCls(document.getElementById('instantDgBtn-gem'), 'has-dot', adDgRemain > 0);
-  toggleCls(document.getElementById('instantDgBtn-gold'), 'has-dot', adDgRemain > 0);
+  /* v1.0.15c — 던전 즉시입장 광고 횟수 분리: 보석 광산(dungeon_gem)·황금 유적(dungeon_gold) 각각 남은 횟수로 개별 빨간 점 */
+  var adDgGem = 0, adDgGold = 0;
+  try {
+    if (typeof caAdsRewardedEnabled === 'function' && caAdsRewardedEnabled() && typeof caAdsRemaining === 'function'){
+      adDgGem = caAdsRemaining('dungeon_gem'); adDgGold = caAdsRemaining('dungeon_gold');
+    }
+  } catch (e) { adDgGem = 0; adDgGold = 0; }
+  toggleCls(document.getElementById('instantDgBtn-gem'), 'has-dot', adDgGem > 0);
+  toggleCls(document.getElementById('instantDgBtn-gold'), 'has-dot', adDgGold > 0);
   /* 달의 눈 원정 → 윤회 서브탭 — 원정 특성에 쓸 훈장(SP) > 0 */
   toggleCls(document.getElementById('campSubTabUnlock'), 'has-dot', (typeof talentDotReady === 'function') ? !!talentDotReady() : false);
   toggleCls(document.getElementById('campSubTabUnlock'), 'has-gdot', false);

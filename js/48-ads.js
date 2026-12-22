@@ -1,7 +1,7 @@
 /* ===== 48-ads : 보상형 광고 브릿지(CA_AD_BRIDGE) · 하단 320×50 슬림 배너 =====
    · 외부 웹 브라우저 / iPhone 사파리 PWA / 추후 AdMob·Unity Ads 네이티브 래핑 공용.
    · 전면(Interstitial) 강제 광고는 없다. 보상형 3곳 + 하단 슬림 배너만 사용한다.
-       1) 던전 즉시 입장      (일 5회 · 자정 초기화)   placement: 'dungeon_instant'
+       1) 던전 즉시 입장      (보석 광산 일 5회 · 황금 유적 일 5회 각각 · 자정 초기화)   placement: 'dungeon_instant'
        2) 오프라인 방치 보상 2배 (횟수 제한 없음)      placement: 'offline_double'
        3) 보너스 고급 모집 10회 (일 3회 · 자정 초기화)  placement: 'bonus_pull'
    · 설정은 아래 AD_CONFIG 한 곳만 고치면 된다. (AdSense/AdFit <ins> 코드 · AdMob 연동은 README.md 참고) */
@@ -41,7 +41,8 @@ var AD_CONFIG = {
   rewarded: {
     enabled: true,                      /* 베타 무료 보상 3종 ON/OFF (기본 ON). false 면 버튼 숨김 + 지급 차단 */
     mockSeconds: 15,                    /* 베타 무료 보상 대기 카운트다운(초) — 실제 광고 길이에 적응하도록 15초 */
-    dungeonDailyLimit: 5,               /* 던전 즉시 입장 — 하루 최대 */
+    dungeonGemDailyLimit: 5,            /* v1.0.15c — 보석 광산 즉시 입장: 하루 최대 5회 (황금 유적과 따로 카운트) */
+    dungeonGoldDailyLimit: 5,           /* v1.0.15c — 황금 유적 즉시 입장: 하루 최대 5회 (보석 광산과 따로 카운트) */
     bonusPullDailyLimit: 3              /* 보너스 고급 모집 10회 — 하루 최대 (1일 3회 · 자정 초기화) */
   }
 };
@@ -86,23 +87,40 @@ function caAdsState(){
   var o = null;
   try { o = JSON.parse(localStorage.getItem(CA_ADS_STATE_KEY) || 'null'); } catch (e) { o = null; }
   if (!o || typeof o !== 'object' || o.date !== caAdsTodayStr()){
-    o = { date: caAdsTodayStr(), dungeon: 0, pull: 0 };
+    o = { date: caAdsTodayStr(), dungeon_gem: 0, dungeon_gold: 0, pull: 0 };
   }
-  if (!(o.dungeon >= 0)) o.dungeon = 0;
+  /* v1.0.15c — 던전 즉시 입장 횟수를 보석 광산(dungeon_gem) · 황금 유적(dungeon_gold) 으로 분리.
+     옛 저장(공유 'dungeon' 키만 있음)은 그 횟수를 두 칸에 각각 안전 폴백한다(하루 지나면 자정 초기화). */
+  if (o.dungeon_gem === undefined || o.dungeon_gem === null){
+    o.dungeon_gem = (o.dungeon !== undefined && o.dungeon !== null && o.dungeon >= 0) ? Math.floor(o.dungeon) : 0;
+  }
+  if (o.dungeon_gold === undefined || o.dungeon_gold === null){
+    o.dungeon_gold = (o.dungeon !== undefined && o.dungeon !== null && o.dungeon >= 0) ? Math.floor(o.dungeon) : 0;
+  }
+  if (!(o.dungeon_gem >= 0)) o.dungeon_gem = 0;
+  if (!(o.dungeon_gold >= 0)) o.dungeon_gold = 0;
   if (!(o.pull >= 0)) o.pull = 0;
+  try { delete o.dungeon; } catch (e) {}
   return o;
 }
 function caAdsWriteState(o){
   try { localStorage.setItem(CA_ADS_STATE_KEY, JSON.stringify(o)); } catch (e) {}
 }
+/* v1.0.15c — 던전 즉시 입장 카운트 키: 보석 광산 = 'dungeon_gem'(일 5회) · 황금 유적 = 'dungeon_gold'(일 5회) 각각 독립 */
+function caAdsDgKey(kind){ return kind === 'gem' ? 'dungeon_gem' : (kind === 'gold' ? 'dungeon_gold' : null); }
 function caAdsLimit(kind){
-  return kind === 'dungeon' ? AD_CONFIG.rewarded.dungeonDailyLimit : AD_CONFIG.rewarded.bonusPullDailyLimit;
+  if (kind === 'dungeon_gem') return AD_CONFIG.rewarded.dungeonGemDailyLimit;
+  if (kind === 'dungeon_gold') return AD_CONFIG.rewarded.dungeonGoldDailyLimit;
+  return AD_CONFIG.rewarded.bonusPullDailyLimit;
 }
-function caAdsUsed(kind){ return caAdsState()[kind === 'dungeon' ? 'dungeon' : 'pull'] || 0; }
+function caAdsUsed(kind){
+  var key = (kind === 'dungeon_gem' || kind === 'dungeon_gold') ? kind : 'pull';
+  return caAdsState()[key] || 0;
+}
 function caAdsRemaining(kind){ return Math.max(0, caAdsLimit(kind) - caAdsUsed(kind)); }
 function caAdsConsume(kind){
   var o = caAdsState();
-  var key = kind === 'dungeon' ? 'dungeon' : 'pull';
+  var key = (kind === 'dungeon_gem' || kind === 'dungeon_gold') ? kind : 'pull';
   o[key] = (o[key] || 0) + 1;
   caAdsWriteState(o);
   return o[key];
@@ -230,12 +248,13 @@ function caAdsMockFinish(rewarded, skipped){
   return true;
 }
 
-/* ═══════════════════════ ① 던전 즉시 입장 (일 5회 · 자정 초기화) ═══════════════════════ */
+/* ═══════════════════════ ① 던전 즉시 입장 (v1.0.15c — 보석 광산 일 5회 · 황금 유적 일 5회 각각 독립 · 자정 초기화) ═══════════════════════ */
 function instantDgBtnHtml(kind, st){
   if (!caAdsRewardedEnabled()) return '';
   if (!st || st.ready || st.inDungeon) return '';
-  var lim = AD_CONFIG.rewarded.dungeonDailyLimit;
-  var left = caAdsRemaining('dungeon');
+  var dgKey = caAdsDgKey(kind) || 'dungeon_gem';
+  var lim = caAdsLimit(dgKey);
+  var left = caAdsRemaining(dgKey);
   var nm = kind === 'gem' ? '보석 광산' : '황금 유적';
   var sec = caAdsWaitSecs();
   var label = left > 0
@@ -255,7 +274,7 @@ function syncInstantDgButton(kind, st){
   /* v1.0.15b — 남은 광고 횟수에 따른 빨간 점(has-dot)·잠금 상태 동기화 */
   var btn = document.getElementById('instantDgBtn-' + kind);
   if (btn && caAdsRewardedEnabled()){
-    var left = caAdsRemaining('dungeon');
+    var left = caAdsRemaining(caAdsDgKey(kind) || 'dungeon_gem');
     if (btn.classList){
       if (left > 0){ btn.classList.add('has-dot'); btn.classList.remove('used'); }
       else { btn.classList.remove('has-dot'); btn.classList.add('used'); }
@@ -270,16 +289,17 @@ function handleInstantDungeon(kind){
   if (typeof B !== 'undefined' && B && B.wipeT > 0){ toast('재정비 중에는 입장할 수 없습니다'); return; }
   var ready = kind === 'gem' ? gemMineReady() : dungeonReady();
   if (ready){ toast('지금 바로 입장할 수 있습니다'); return; }
-  var lim = AD_CONFIG.rewarded.dungeonDailyLimit;
-  if (caAdsRemaining('dungeon') <= 0){ toast('오늘 즉시 입장 횟수를 모두 사용했습니다 (' + lim + '회 · 자정 초기화)'); return; }
+  var dgKey = caAdsDgKey(kind) || 'dungeon_gem';
+  var lim = caAdsLimit(dgKey);
+  if (caAdsRemaining(dgKey) <= 0){ toast((kind === 'gem' ? '보석 광산' : '황금 유적') + ' 즉시 입장 횟수를 모두 사용했습니다 (' + lim + '회 · 자정 초기화)'); return; }
   caAdsShowRewarded('dungeon_instant').then(function(res){
     if (!res || !res.rewarded){
       if (res && res.skipped) toast('대기를 마치지 않아 보상이 지급되지 않았습니다');
       return;
     }
-    if (caAdsRemaining('dungeon') <= 0) return;
+    if (caAdsRemaining(dgKey) <= 0) return;
     if (typeof B !== 'undefined' && B && (B.dungeon || B.wipeT > 0)) return;
-    caAdsConsume('dungeon');
+    caAdsConsume(dgKey);
     if (kind === 'gem') S.gemMineAt = 0; else S.dungeonAt = 0;   /* 쿨타임 즉시 해제 */
     var r = startDungeon(kind);
     if (r && r.ok) toast((kind === 'gem' ? '보석 광산' : '황금 유적') + ' Tier ' + r.tier + ' 즉시 입장! 13초 안에 처치!');

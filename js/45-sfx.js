@@ -40,6 +40,7 @@ var _gachaRank = 0;          /* 현재 채널을 점유한 등급 rank (0=없음
 var _gachaName = '';         /* 현재 채널 이름 */
 var _gachaHtml = null;       /* HTMLAudio 폴백 단일 <audio> (뽑기 팡파레 전용) */
 var _gachaHtmlTimer = null;
+var _gachaHtmlFadeIv = null;  /* HTMLAudio 폴백 페이드아웃 인터벌 (교체 시 정리) */
 var _gachaPending = null;    /* 버퍼 디코딩 직전에 들어온 뽑기 팡파레 요청 {name, rank, t, end} */
 var _sfxTotal = 0;
 var _sfxPlayedTotal = 0;
@@ -297,6 +298,7 @@ function sfxFlush(){
     _gachaNode = null;
   }
   if (_gachaHtmlTimer){ try { clearTimeout(_gachaHtmlTimer); } catch (e) {} _gachaHtmlTimer = null; }
+  if (_gachaHtmlFadeIv){ try { clearInterval(_gachaHtmlFadeIv); } catch (e) {} _gachaHtmlFadeIv = null; }
   if (_gachaHtml){ try { _gachaHtml.pause(); } catch (e) {} try { _gachaHtml.currentTime = 0; } catch (e) {} }
   _gachaEnd = 0; _gachaRank = 0; _gachaName = ''; _gachaPending = null;
   try { _sfxPending.length = 0; } catch (e) {}
@@ -468,6 +470,7 @@ function _gachaStop(fadeSec){
       if (_sfxActive[i] && _sfxActive[i].src === src){ _sfxActive.splice(i, 1); break; }
     }
   }
+  if (_gachaHtmlFadeIv){ try { clearInterval(_gachaHtmlFadeIv); } catch (e) {} _gachaHtmlFadeIv = null; }
   if (_gachaHtml){
     var a = _gachaHtml;
     if (_gachaHtmlTimer){ try { clearTimeout(_gachaHtmlTimer); } catch (e) {} _gachaHtmlTimer = null; }
@@ -478,8 +481,15 @@ function _gachaStop(fadeSec){
         var iv = setInterval(function(){
           k++;
           try { a.volume = Math.max(0, v0 * (1 - k / steps)); } catch (e) {}
-          if (k >= steps){ try { clearInterval(iv); } catch (e) {} try { a.pause(); } catch (e) {} try { a.currentTime = 0; } catch (e) {} try { a.volume = v0; } catch (e2) {} }
+          if (k >= steps){
+            try { clearInterval(iv); } catch (e) {}
+            if (_gachaHtmlFadeIv === iv) _gachaHtmlFadeIv = null;
+            try { a.pause(); } catch (e) {}
+            try { a.currentTime = 0; } catch (e) {}
+            try { a.volume = v0; } catch (e2) {}
+          }
         }, Math.max(10, Math.round(fadeSec * 1000 / steps)));
+        _gachaHtmlFadeIv = iv;
       } catch (e) { try { a.pause(); } catch (e2) {} }
     } else {
       try { a.pause(); } catch (e) {}
@@ -542,6 +552,8 @@ function _sfxHtmlGachaEl(){
 function _sfxHtmlGachaPlay(def, name, durSec){
   var a = _sfxHtmlGachaEl();
   if (!a) return false;
+  /* 이전 교체 페이드 인터벌이 새 재생 볼륨을 덮지 않도록 정리 */
+  if (_gachaHtmlFadeIv){ try { clearInterval(_gachaHtmlFadeIv); } catch (e) {} _gachaHtmlFadeIv = null; }
   var startT = def.start || 0;
   var durS = Math.max(0.05, def.dur || durSec || 0.2);
   var gainVal = sfxGainOf(def, name);

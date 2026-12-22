@@ -525,7 +525,7 @@ var SAVE_PREFIX = 'cg:';
 /* ===== v1.0.5 운영 — 공지 · 업데이트 노트 / 건의 · 버그 제보 / 개인정보처리방침 =====
    · PATCH_NOTE_VER 이 바뀌면 ⚙️ 설정 버튼과 📜 공지 · 업데이트 노트 버튼에 NEW 룬 젬(◆)이 다시 켜진다.
    · 한 번 열어보면 localStorage 'cg:newsSeen' 에 이 버전이 기록되어 NEW 표시가 사라진다(슬롯 공용). */
-var PATCH_NOTE_VER = 'v1.0.12';
+var PATCH_NOTE_VER = 'v1.0.13';
 var PATCH_NOTE_SEEN_KEY = 'cg:newsSeen';
 var EVENT_NOTE_SEEN_KEY = 'cg:eventSeen';   /* v1.0.11 — 🎉 이벤트 탭 NEW 점 읽음 기록 (패치노트와 같은 패턴 · 슬롯 공용) */
 var BUG_REPORT_FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSc7d5fZm0f9OLauH125fcuOD3-6GCq1CsxzMWdq-7FyGn3HVw/viewform';
@@ -589,6 +589,11 @@ var EVENT_NOTE_VER = EVENT_NOTES[0].id;
    단일 소스: 인게임 [공지 | 이벤트 | 패치노트] 모달과 웹 updates.html 모두 이 배열을 읽는다.
    detail 은 updates.html 의 '📝 자세히 보기' 문단 전용(인게임 탭에서는 표시하지 않음). */
 var PATCH_NOTES = [
+  {ver:'v1.0.13', date:'2026-12-22', title:'영혼 파편 보유량 팝업 · 원정 특성 모집의 인연 문구 명확화', items:[
+     '💎 상단 재화 줄의 보라색 파편 칸을 누르면 등급별 영혼 파편 보유량 팝업이 열립니다 — 일반·희귀·영웅·전설·신화 5등급별 보유량과 합계를 한눈에 보고 [확인]으로 닫을 수 있습니다',
+     '🏕 원정 특성 ‘모집의 인연’ 효과 문구를 일반(골드) 모집 비용 감소로 명확히 표기 — 실제로 할인되는 골드 모집에만 적용됩니다 (수치·할인 로직은 그대로)'
+  ],
+   detail:'상단 재화 줄의 보라색 영혼 파편 칸에는 지금까지 5등급 합계만 보여서 영웅 파편 하나만 있는 것처럼 헷갈릴 수 있었습니다. 이제 그 칸을 누르면 일반·희귀·영웅·전설·신화 5등급별 보유량과 합계를 등급 배지와 수량으로 보여 주는 팝업이 열리고 [확인] 버튼으로 닫습니다. 원정 특성 ‘모집의 인연’의 효과 문구도 실제 할인 대상에 맞게 일반(골드) 모집 비용 감소로 바꿨습니다(수치·할인 로직과 다른 밸런스는 변경 없음).'},
   {ver:'v1.0.12', date:'2026-12-22', title:'iOS 튕김 근본 안정화 · 전투 이펙트 메모리 절감 · rAF 중복 루프 수정 · 오프라인 방치 보상 기본 80% · 모바일 Safari 배너 위치 정리 · 오프라인 보상 즉시 지급', items:[
      '🍎 iOS 강제 리로드(튕김) 근본 수정 — 피격·회복 순간마다 쓰던 CSS filter 섬광을 제거하고 미리 색 입힌 오버레이(opacity)로 교체했습니다. 이펙트 OFF 때는 피격 토글·캔버스 줄 자체가 실행·표시되지 않습니다',
      '⚡ 전투 이펙트 메모리 절감 — 데미지 숫자는 미리 만든 고정 슬롯(최대 16개 · iOS 12개)을 재사용하고, 적 이미지는 한 장을 유지한 채 주소만 바꾸며, 던전 클리어 연출은 30개 → 12개로 줄였습니다. iOS 저전력 모드에서는 혈월 오라 같은 무한 레이어를 정적으로 표시합니다',
@@ -717,7 +722,7 @@ var TALENTS = [
   {id:'atk',  name:'훈장의 검',  stat:'파티 공격력',   per:0.05, base:1, grow:1.60, maxLv:20},
   {id:'hp',   name:'강철의 의지',stat:'파티 체력',     per:0.06, base:1, grow:1.60, maxLv:20},
   {id:'gold', name:'황금의 길',  stat:'골드 획득',     per:0.08, base:1, grow:1.60, maxLv:20},
-  {id:'pull', name:'모집의 인연',stat:'모집 비용 감소',per:0.03, base:2, grow:1.70, maxLv:15, cap:0.45},
+  {id:'pull', name:'모집의 인연',stat:'일반(골드) 모집 비용 감소',per:0.03, base:2, grow:1.70, maxLv:15, cap:0.45},
   {id:'crit', name:'냉철한 눈',  stat:'치명타 피해',   per:0.06, base:2, grow:1.70, maxLv:15}
 ];
 var TALENT_BY_ID = {};

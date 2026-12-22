@@ -119,6 +119,10 @@ function handleAct(act, node){
       if (typeof showHeroSkillsModal === 'function') showHeroSkillsModal();
       break;
 
+    case 'openSouls':               /* v1.0.13 — 상단 헤더 파편 칸 탭 → 5등급별 영혼 파편 보유량 팝업 */
+      if (typeof showSoulModal === 'function') showSoulModal();
+      break;
+
     case 'rebirthArena':            /* 🔄 아레나 원클릭 윤회 — 기존 윤회 버튼과 동일한 확인 창 */
       showRebirthModal();
       break;

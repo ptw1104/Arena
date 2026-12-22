@@ -312,6 +312,32 @@ function soulPouchHtml(hlGrade){
   return h;
 }
 
+/* 💎 v1.0.13 — 상단 헤더 파편 칸 탭 → 5등급별 영혼 파편 보유량 팝업
+   헤더에는 soulTotal() 합계만 보여서 영웅 파편만 있는 것처럼 헷갈리던 문제를 해결한다.
+   일반·희귀·영웅·전설·신화 5등급별 보유량을 등급 배지 + 수량으로 보여 주고 합계를 함께 표시한다. */
+function soulModalHtml(){
+  var h = '<div class="soul-modal">';
+  h += '<button class="hm-close" type="button" data-act="closeModal" aria-label="닫기">✕</button>';
+  h += '<h2>💎 영혼 파편 보유량</h2>';
+  h += '<div class="m-sub">등급별로 따로 쌓이는 영혼 파편입니다. 같은 등급 영혼 파편 ' + SOUL_TO_DUP + '개 = 그 등급 용병 중복 +1 (승급 재료).</div>';
+  h += '<div class="soul-grid">';
+  for (var g = 0; g < SOUL_GRADES; g++){
+    var n = soulCount(g);
+    h += '<div class="soul-row ' + GRADE_CLS[g] + (n > 0 ? ' has' : '') + '" data-soul-row="' + g + '">'
+      + '<span class="sr-name"><i class="sr-badge">' + GRADE_NAME[g] + '</i> 영혼 파편</span>'
+      + '<b class="sr-cnt">' + fmtExact(n) + '</b></div>';
+  }
+  h += '</div>';
+  h += '<div class="soul-total-row"><span>합계</span><b id="soulModalTotal">' + fmtExact(soulTotal()) + '</b></div>';
+  h += '<p class="soul-note">보유 영웅 탭 → 영혼 파편 교환에서 같은 등급 파편 ' + SOUL_TO_DUP + '개로 중복 승급 재료를 만들 수 있어요.</p>';
+  h += '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">확인</button></div>';
+  h += '</div>';
+  return h;
+}
+function showSoulModal(){
+  openModal(soulModalHtml(), 'souls');
+}
+
 /* ---------- 1. 파티 (서브탭: 출전 | 보유 영웅) ---------- */
 function renderParty(){
   var el = document.getElementById('v-party');

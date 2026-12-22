@@ -4,7 +4,8 @@
    · pagehide 에서 clean:true 로 표시하고, 다음 부팅 때 직전 cg:bc 가 clean!==true 이고 up>=20초이면
      비정상 종료(crash_restart, iOS WKWebView 강제 리로드 등)로 판정해 직전 상태를 딱 1회 전송한다.
    · window error / unhandledrejection 도 같은 /err 로 전송한다 (세션당 최대 5회 · 같은 오류 5분 중복 드롭).
-   · 데브 서버(crimson-arena-dev.pages.dev) · localhost · file: · navigator.webdriver === true 에서는 전송하지 않는다. */
+   · v1.0.11 — env 필드: 본 서버(crimson-arena-rpg)는 env:"prod", 데브 서버(crimson-arena-dev)는 env:"dev" 로 태그해
+     Worker 가 본/데브 로그를 분리 저장한다. localhost · file: · navigator.webdriver === true · 미리보기 호스트는 전송하지 않는다. */
 (function(){
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
@@ -27,7 +28,18 @@
   var _lastEventWriteAt = 0;
   var _bg = (typeof document !== 'undefined' && document.hidden === true) ? 1 : 0;   /* v1.0.9 — 백그라운드(화면 숨김) 상태 1 · 플레이 중 0 */
 
-  /* ---- 전송 가드: 데브 서버 · 로컬 · 자동화 브라우저에서는 절대 보내지 않는다 ---- */
+  /* ---- v1.0.11 — 환경 태그: 데브 서버(crimson-arena-dev*)는 dev, 그 외 본 서버는 prod ---- */
+  function envName(){
+    try {
+      if (window.__CA_ENV === 'dev' || window.__CA_ENV === 'prod') return window.__CA_ENV;
+      var h = String((typeof location !== 'undefined' && location && location.hostname) || '').toLowerCase();
+      if (h.indexOf('crimson-arena-dev') === 0) return 'dev';
+    } catch (e) {}
+    return 'prod';
+  }
+  var _env = envName();
+
+  /* ---- 전송 가드: 로컬 · 자동화 브라우저 · 미리보기 호스트에서는 절대 보내지 않는다 (데브 서버는 env:dev 로 전송) ---- */
   function allowed(){
     try {
       if (window.__CA_ERR_DISABLED === true) return false;
@@ -37,7 +49,6 @@
         var h = String(location.hostname || '').toLowerCase();
         if (!h) return false;
         if (h === 'localhost' || h === '127.0.0.1' || h === '0.0.0.0' || h === '::1' || h === '[::1]') return false;
-        if (h.indexOf('crimson-arena-dev') === 0) return false;      /* 데브 전용 서버 — 메인 로그 오염 금지 */
         if (h.indexOf('preview') >= 0 && h.indexOf('crimson-arena') >= 0) return false;
       }
     } catch (e) {}
@@ -162,6 +173,7 @@
     var ex = extraInfo();
     var body = {
       kind: obj.kind,
+      env: _env,
       msg: msg,
       src: src,
       line: Math.max(0, Math.floor(Number(obj.line) || 0)),
@@ -320,6 +332,7 @@
 
   window.CA_ERR = {
     allowed: allowed,
+    env: function(){ return _env; },
     breadcrumb: function(){ try { return JSON.parse(localStorage.getItem(CFG.BC_KEY) || 'null'); } catch (e) { return null; } },
     sendTest: function(){ send({ kind: 'js_error', msg: 'manual-test', src: 'ca-err-test', line: 0 }); },
     actions: function(){ return _actions.slice(); }

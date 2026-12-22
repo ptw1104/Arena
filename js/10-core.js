@@ -1718,11 +1718,11 @@ function offlineReward(savedAt){
   var elapsed = clamp(nowMs() - savedAt, 0, offlineCapMs());
   if (elapsed < 60000) return null;
   var rate = goldPerSecAt(S.stage);
-  /* v1.0.9 — 오프라인 방치 보상 효율 75% (OFFLINE_EFFICIENCY). 대원정의 축복(환생 55회) ×2 는 그대로 유지 */
+  /* v1.0.11 — 오픈베타 이벤트(OFFLINE_EVENT_ACTIVE) 기간에는 OFFLINE_EFFICIENCY = 1.0(100%), 종료(false) 시 0.75 복귀. 대원정의 축복(환생 55회) ×2 는 그대로 유지 */
   var eff = (typeof OFFLINE_EFFICIENCY === 'number') ? OFFLINE_EFFICIENCY : 0.75;
   var gold = Math.floor(rate * (elapsed / 1000) * eff * (hasUnlock('grandbless') ? 2 : 1));
   if (gold < 1) return null;
-  return {ms: elapsed, gold: gold, rate: rate};
+  return {ms: elapsed, gold: gold, rate: rate, eff: eff, event: (typeof OFFLINE_EVENT_ACTIVE !== 'undefined') && !!OFFLINE_EVENT_ACTIVE};
 }
 function claimOffline(reward){
   if (!reward) return;

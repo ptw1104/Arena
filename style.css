@@ -2715,6 +2715,19 @@ h1,h2,h3,p{margin:0}
 .news-card li{position:relative; padding-left:11px; margin-top:3px; font-size:11px; line-height:1.55; color:var(--muted)}
 .news-card li::before{content:""; position:absolute; left:2px; top:.6em; width:4px; height:4px; transform:rotate(45deg); background:#d8a23c}
 .news-card.latest li{color:#d9cfb8}
+/* v1.0.11 — [공지 | 이벤트 | 패치노트] 3탭 · 🎉 이벤트 카드 */
+.camp-subtabs.subtabs-3{grid-template-columns:repeat(3, minmax(0,1fr))}
+.news-event{margin-top:7px; padding:9px 10px; border-radius:10px; border:1px solid #6e2531; background:linear-gradient(180deg,#2a141a,#151018)}
+.news-event.latest{border-color:#8c6d33; background:linear-gradient(180deg, rgba(216,162,60,.16), #151118)}
+.news-event .news-head b{flex:1 1 auto; min-width:0; font-family:'Pretendard','Noto Sans KR',sans-serif; font-size:12px; line-height:1.35; color:#ffe08e}
+.news-event.latest .news-head b{color:#ffd76a}
+.news-event .news-tag{flex:0 0 auto; white-space:nowrap; background:linear-gradient(180deg,#ff9a7a,#e0475e); color:#1a0508}
+.news-event-date{margin-top:2px; font-family:'JetBrains Mono','Pretendard',monospace; font-size:10px; color:var(--dim)}
+.news-event ul{margin:5px 0 0 0; padding:0; list-style:none}
+.news-event li{position:relative; padding-left:11px; margin-top:3px; font-size:11px; line-height:1.55; color:#d9cfb8}
+.news-event li::before{content:""; position:absolute; left:2px; top:.6em; width:4px; height:4px; transform:rotate(45deg); background:#ffd76a}
+/* v1.0.11 — 오프라인 방치 보상 모달: 오픈베타 이벤트 배지 1줄 (골드 글자 + 적색 테두리) */
+.offline-event-badge{display:block; margin:2px 0 8px; padding:7px 10px; border-radius:9px; text-align:center; font-size:11.5px; font-weight:800; letter-spacing:-.01em; color:#ffe9a8; border:1px solid rgba(242,193,78,.62); background:linear-gradient(180deg, rgba(176,26,46,.42), rgba(58,22,16,.58)); box-shadow:inset 0 1px 0 rgba(255,235,180,.18), 0 0 10px rgba(201,58,79,.25)}
 
 /* 📄 개인정보처리방침 모달 */
 .privacy-item{margin-top:8px; padding:9px 10px; border-radius:10px; border:1px solid var(--line); background:#121723}
@@ -3491,11 +3504,15 @@ html.has-ad-banner .toast{bottom:calc(72px + var(--safe-b))}
      큼(아이폰 16 프로 맥스 실측 98px)이라 #app 높이(100dvh - 62px - safe-b)가 그만큼 짧아지고, 그 빈틈에
      소개 글이 첫 화면 끝에 비쳤다. 배너 아래 여백을 그 safe-b 에 더해(16px + safe-b) 두면
      소개 섹션이 언제나 첫 화면(100dvh) 바로 10px 아래에서 시작한다 → 첫 화면 비침 0px, 스크롤하면 바로 보임.
-     (safe-b=0 인 일반 모바일/구형 Safari 에서는 섹션 margin-top 26px 이 남아 지금과 같은 26px 간격) */
+     (safe-b=0 인 일반 모바일/구형 Safari 에서는 섹션 margin-top 26px 이 남아 지금과 같은 26px 간격)
+   · v1.0.11 (태완님 실기기 IMG_7970): v1.0.10b 의 (16px + safe-b) 로도 iOS 26 Safari 일반 탭에서
+     소개 글 첫 2줄이 여전히 비쳤다 — env(safe-area-inset-bottom) 이 플로팅 주소창 몫을 충분히 반환하지 않아서다.
+     그래서 배너 아래 여백을 safe-b 와 무관하게 max(120px, 24px + safe-b) 로 넉넉히 고정한다.
+     (safe-b 0/34/98 어느 상황에서도 첫 화면 비침 0px · 스크롤하면 바로 아래에서 자연스럽게 등장) */
 @media (max-width: 899.98px){
   html:not(.is-standalone) .ad-bottom-banner{
     position:static; left:auto; bottom:auto; transform:none;
-    flex:0 0 auto; margin:6px auto calc(16px + var(--safe-b, 0px)); width:320px; height:50px;
+    flex:0 0 auto; margin:6px auto max(120px, calc(24px + var(--safe-b, 0px))); width:320px; height:50px;
   }
   /* 860~899.98px 구간에서도 첫 화면 하단 배너 자리를 똑같이 비워 둔다 (859.98px 이하 기존 규칙과 동일한 값) */
   html:not(.is-standalone).has-ad-banner #app{

@@ -989,6 +989,7 @@ function updateCountdowns(){
    PATCH_NOTE_VER 보다 사용자가 마지막으로 열어본 버전(localStorage 'cg:newsSeen')이 작으면
    ⚙️ 설정 버튼(상단 HUD · 타이틀 화면)에 룬 젬(--dot)을 띄운다. 한 번 열어보면 markPatchNoteSeen() 이 기록해 사라진다. */
 var _newsSeenVer = null;
+var _eventSeenVer = null;
 function patchNoteSeenVersion(){
   if (_newsSeenVer === null){
     try { _newsSeenVer = localStorage.getItem(PATCH_NOTE_SEEN_KEY) || ''; } catch (e) { _newsSeenVer = ''; }
@@ -1001,9 +1002,27 @@ function markPatchNoteSeen(){
   writeRawStorage(PATCH_NOTE_SEEN_KEY, PATCH_NOTE_VER);
   refreshNewsBadge();
 }
+/* ---- v1.0.11 🎉 이벤트 탭 NEW 점 ----
+   EVENT_NOTE_VER(최신 이벤트 id) 과 사용자가 마지막으로 열어본 이벤트(cg:eventSeen)가 다르면
+   [공지 | 이벤트 | 패치노트] 모달의 이벤트 탭에 룬 젬(.)을 띄운다. 이벤트 탭을 한 번 열면 markEventNoteSeen() 이 기록해 사라진다. */
+function eventNoteSeenVersion(){
+  if (_eventSeenVer === null){
+    try { _eventSeenVer = localStorage.getItem(EVENT_NOTE_SEEN_KEY) || ''; } catch (e) { _eventSeenVer = ''; }
+  }
+  return _eventSeenVer;
+}
+function eventNoteUnseen(){ return (typeof EVENT_NOTE_VER !== 'undefined') && eventNoteSeenVersion() !== EVENT_NOTE_VER; }
+function markEventNoteSeen(){
+  if (typeof EVENT_NOTE_VER === 'undefined') return;
+  _eventSeenVer = EVENT_NOTE_VER;
+  writeRawStorage(EVENT_NOTE_SEEN_KEY, EVENT_NOTE_VER);
+  refreshNewsBadge();
+}
+/* 설정 버튼 룬 젬은 새 패치노트나 새 이벤트 중 하나라도 안 읽었으면 켜진다 */
+function newsUnseen(){ return patchNoteUnseen() || eventNoteUnseen(); }
 function refreshNewsBadge(){
   if (typeof document === 'undefined' || !document.getElementById) return;
-  var unseen = patchNoteUnseen();
+  var unseen = newsUnseen();
   toggleCls(document.getElementById('settingsBtn'), 'has-news', unseen);
   toggleCls(document.getElementById('titleSettingsBtn'), 'has-news', unseen);
 }

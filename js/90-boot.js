@@ -65,6 +65,8 @@ if (typeof window !== 'undefined'){
     openPrivacy: function(){ return showPrivacyModal(); },
     patchNoteVer: function(){ return PATCH_NOTE_VER; },
     newsUnseen: function(){ return patchNoteUnseen(); },
+    eventUnseen: function(){ return (typeof eventNoteUnseen === 'function') ? eventNoteUnseen() : false; },
+    eventNoteVer: function(){ return (typeof EVENT_NOTE_VER !== 'undefined') ? EVENT_NOTE_VER : ''; },
     titleOpen: function(){ return titleOpen(); },
     titleEnter: function(){ return titleEnter(); },
     bgmToggle: function(){ return bgmToggle(); },

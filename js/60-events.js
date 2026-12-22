@@ -1318,8 +1318,11 @@ function showRebirthResultModal(rr){
 
 /* ---- 오프라인 방치 보상 ---- */
 function showOfflineModal(rew){
+  /* v1.0.11 — 오픈베타 이벤트(오프라인 방치 보상 100%) 배지 1줄 (강제 팝업 없음 · 모달 안 배지만) */
+  var evtOn = (typeof OFFLINE_EVENT_ACTIVE !== 'undefined') ? !!OFFLINE_EVENT_ACTIVE : !!(rew && rew.event);
   var h = '<h2>원정에서 돌아왔습니다</h2>'
     + '<div class="m-sub">용병단이 ' + durationText(rew.ms) + ' 동안 자동으로 사냥했습니다.</div>'
+    + (evtOn ? '<div class="offline-event-badge" role="note">🎉 오픈베타 이벤트 · 방치 보상 100% 적용 중!</div>' : '')
     + '<div class="m-big">+' + fmtGold(rew.gold) + '<small>Stage ' + S.stage + ' 방치 보상</small></div>'
     + '<div class="m-note">최대 ' + Math.round(offlineCapMs() / 3600000) + '시간까지 쌓입니다.</div>'
     + '<div class="m-actions m-stack">'
@@ -2453,17 +2456,20 @@ function showGuideModal(){
   openModal(h);
 }
 
-/* ---- 📜 공지 · 패치노트 모달 (v1.0.7 — [📢 공지 | 🛠️ 패치노트] 2탭) ----
-   공지사항(NEWS_NOTICES)과 패치노트(PATCH_NOTES)를 탭으로 나눠 보여 준다.
-   열어보는 순간 PATCH_NOTE_VER 을 'cg:newsSeen' 에 기록해 NEW 표식이 사라진다. */
-var newsTab = 'notice';   /* 'notice' 공지 | 'patch' 패치노트 — 화면 상태(저장 안 함) */
+/* ---- 📜 공지 · 이벤트 · 패치노트 모달 (v1.0.7 2탭 → v1.0.11 [📢 공지 | 🎉 이벤트 | 🛠️ 패치노트] 3탭) ----
+   공지사항(NEWS_NOTICES) · 진행 중 이벤트(EVENT_NOTES) · 패치노트(PATCH_NOTES)를 탭으로 나눠 보여 준다.
+   열어보는 순간 PATCH_NOTE_VER 을 'cg:newsSeen' 에 기록해 패치노트 NEW 표식이 사라지고,
+   이벤트 탭은 실제로 열어볼 때 'cg:eventSeen' 에 EVENT_NOTE_VER 이 기록되어 NEW 점이 사라진다. */
+var newsTab = 'notice';   /* 'notice' 공지 | 'event' 이벤트 | 'patch' 패치노트 — 화면 상태(저장 안 함) */
 
 function newsTabsHtml(){
-  var tabs = [{id:'notice', label:'📢 공지'}, {id:'patch', label:'🛠️ 패치노트'}];
-  var h = '<div class="camp-subtabs subtabs-2 news-tabs" role="tablist" aria-label="공지·패치노트 탭">';
+  var eventNew = (typeof eventNoteUnseen === 'function') ? eventNoteUnseen() : false;
+  var tabs = [{id:'notice', label:'📢 공지'}, {id:'event', label:'🎉 이벤트', dot:eventNew}, {id:'patch', label:'🛠️ 패치노트'}];
+  var h = '<div class="camp-subtabs subtabs-3 news-tabs" role="tablist" aria-label="공지·이벤트·패치노트 탭">';
   for (var i = 0; i < tabs.length; i++){
     var t = tabs[i], on = newsTab === t.id;
-    h += '<button id="newsTab-' + t.id + '" class="camp-subtab' + (on ? ' on' : '') + '" type="button" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" data-act="newsTab" data-sub="' + t.id + '">' + t.label + '</button>';
+    h += '<button id="newsTab-' + t.id + '" class="camp-subtab' + (on ? ' on' : '') + (t.dot ? ' has-dot' : '') + '" type="button" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" data-act="newsTab" data-sub="' + t.id + '">'
+      + '<span class="dot" aria-hidden="true"></span>' + t.label + '</button>';
   }
   return h + '</div>';
 }
@@ -2474,6 +2480,19 @@ function newsNoticePaneHtml(){
     h += '<div class="news-banner"><b>' + n.icon + ' ' + n.title + '</b>';
     for (var j = 0; j < n.lines.length; j++) h += '<p>' + n.lines[j] + '</p>';
     h += '</div>';
+  }
+  return h;
+}
+function newsEventPaneHtml(){
+  var h = '<div class="news-sec-title">🎉 진행 중 이벤트<small>' + EVENT_NOTES.length + '건</small></div>';
+  for (var i = 0; i < EVENT_NOTES.length; i++){
+    var ev = EVENT_NOTES[i];
+    h += '<div class="news-event' + (i === 0 ? ' latest' : '') + '">'
+      + '<div class="news-head"><b>' + ev.icon + ' ' + ev.title + '</b>' + (ev.tag ? '<em class="news-tag">' + ev.tag + '</em>' : '') + '</div>'
+      + '<div class="news-event-date">' + ev.date + '</div>'
+      + '<ul>';
+    for (var j = 0; j < ev.lines.length; j++) h += '<li>' + ev.lines[j] + '</li>';
+    h += '</ul></div>';
   }
   return h;
 }
@@ -2488,24 +2507,28 @@ function newsPatchPaneHtml(){
   }
   return h;
 }
+function newsPaneLabel(){
+  return newsTab === 'patch' ? '패치노트' : (newsTab === 'event' ? '이벤트' : '공지');
+}
 function patchNotesHtml(){
   var h = '<div class="news-modal">';
   /* v1.0.8 — 상단 우측 ✕ 닫기 버튼 (하단 [확인] 버튼도 유지) */
-  h += '<button class="news-close" type="button" data-act="closeModal" aria-label="공지 · 패치노트 닫기" title="닫기">✕</button>';
-  h += '<h2>📜 공지 · 패치노트</h2>';
-  h += '<div class="m-sub">크림슨 아레나: 무한 윤회 — 운영 공지와 버전별 패치 내역을 탭으로 나눠 확인합니다.</div>';
+  h += '<button class="news-close" type="button" data-act="closeModal" aria-label="공지 · 이벤트 · 패치노트 닫기" title="닫기">✕</button>';
+  h += '<h2>📜 공지 · 이벤트 · 패치노트</h2>';
+  h += '<div class="m-sub">크림슨 아레나: 무한 윤회 — 운영 공지, 진행 중인 이벤트와 버전별 패치 내역을 탭으로 나눠 확인합니다.</div>';
   h += newsTabsHtml();
-  h += '<div role="tabpanel" aria-label="' + (newsTab === 'patch' ? '패치노트' : '공지') + '">' + (newsTab === 'patch' ? newsPatchPaneHtml() : newsNoticePaneHtml()) + '</div>';
+  h += '<div role="tabpanel" aria-label="' + newsPaneLabel() + '">' + (newsTab === 'patch' ? newsPatchPaneHtml() : (newsTab === 'event' ? newsEventPaneHtml() : newsNoticePaneHtml())) + '</div>';
   h += '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">확인</button></div></div>';
   return h;
 }
 function showPatchNoteModal(){
-  markPatchNoteSeen();   /* 1번 열어보면 NEW 표식이 사라진다 */
+  markPatchNoteSeen();   /* 1번 열어보면 패치노트 NEW 표식이 사라진다 */
   newsTab = 'notice';    /* 열 때마다 기본은 공지 탭 */
   openModal(patchNotesHtml(), 'news');
 }
 function setNewsTab(tab){
-  newsTab = (tab === 'patch') ? 'patch' : 'notice';
+  newsTab = (tab === 'patch') ? 'patch' : (tab === 'event' ? 'event' : 'notice');
+  if (newsTab === 'event' && typeof markEventNoteSeen === 'function') markEventNoteSeen();   /* v1.0.11 — 이벤트 탭을 열면 NEW 점이 사라진다 */
   var body = document.getElementById('modalBody');
   if (body){ body.innerHTML = patchNotesHtml(); if (typeof resetModalScroll === 'function') resetModalScroll(); }
   return newsTab;
@@ -2521,7 +2544,7 @@ function privacyModalHtml(){
   h += '<div class="privacy-item"><b>3. 세이브 백업</b><p>브라우저 방문 기록·캐시를 지우면 로컬 저장 데이터가 사라질 수 있습니다. ⚙️ 설정 → 📦 세이브 코드 백업에서 코드를 내보내 보관해 주세요.</p></div>';
   h += '<div class="privacy-item"><b>4. 외부 광고 서비스</b><p>외부 웹 버전(https://crimson-arena-rpg.pages.dev/)은 추후 Google AdSense, Kakao AdFit 등 제3자 광고 서비스가 쿠키나 기기 식별자를 사용할 수 있습니다. 광고가 적용되면 이 방침을 갱신합니다.</p></div>';
   h += '<div class="privacy-item"><b>5. 건의 · 버그 제보</b><p>제보는 Google Forms(Google LLC)를 통해 접수되며, 보내 주신 유형·진행 상황·자세한 내용만 수집합니다. 이메일 주소는 수집하지 않습니다. 자세한 내용에 이름·연락처 등 개인정보를 적지 않도록 주의해 주세요. 제보 내용은 게임 개선 목적으로만 사용합니다.</p></div>';
-  h += '<div class="privacy-item"><b>6. 익명 오류 · 튕김 진단</b><p>서비스 안정성 개선을 위해 오류·비정상 종료 시 <em>개인정보 없이</em> 오류 문구·발생 위치(파일·줄)·Stage·윤회 횟수·열린 화면·최근 행동 5개·최근 발동 스킬 3개·이펙트/BGM 설정 여부·클라우드 동기화 횟수·기기 종류·화면 크기·경과 시간만 익명으로 Cloudflare Workers·KV에 최대 14일 보관합니다. 이메일·계정·세이브 코드·토큰·게임 기록의 내용은 보내지 않으며, 로컬(localhost)·데브 서버·자동화 테스트 환경에서는 전송하지 않습니다.</p></div>';  h += '<div class="privacy-item"><b>7. 문의</b><p>게임에 대한 문의·건의는 ⚙️ 설정 → 💬 건의 · 버그 제보로 보내 주세요.</p></div>';
+  h += '<div class="privacy-item"><b>6. 익명 오류 · 튕김 진단</b><p>서비스 안정성 개선을 위해 오류·비정상 종료 시 <em>개인정보 없이</em> 오류 문구·발생 위치(파일·줄)·Stage·윤회 횟수·열린 화면·최근 행동 5개·최근 발동 스킬 3개·이펙트/BGM 설정 여부·클라우드 동기화 횟수·기기 종류·화면 크기·경과 시간만 익명으로 Cloudflare Workers·KV에 최대 14일 보관합니다. 이메일·계정·세이브 코드·토큰·게임 기록의 내용은 보내지 않으며, 로컬(localhost)·자동화 테스트 환경에서는 전송하지 않습니다. 데브 서버 오류 로그는 env:"dev" 로 분리 저장합니다.</p></div>';  h += '<div class="privacy-item"><b>7. 문의</b><p>게임에 대한 문의·건의는 ⚙️ 설정 → 💬 건의 · 버그 제보로 보내 주세요.</p></div>';
   h += '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">확인</button></div>';
   h += '</div>';
   return h;
@@ -2559,7 +2582,7 @@ function applySettingsTabs(){
   }
 }
 function settingsSubTabsHtml(){
-  var newsNew = (typeof patchNoteUnseen === 'function') ? patchNoteUnseen() : false;
+  var newsNew = (typeof newsUnseen === 'function') ? newsUnseen() : false;
   var h = '<div class="set-tabs camp-subtabs" role="tablist" aria-label="설정 서브탭">';
   for (var i = 0; i < SETTINGS_TABS.length; i++){
     var t = SETTINGS_TABS[i], on = settingsTab === t.id;
@@ -2613,7 +2636,7 @@ function settingsNumberUnitRow(){
 }
 function settingsModalHtml(){
   var bgm = bgmOn(), sfx = sfxOn(), fx = fxEnabled();
-  var newsNew = (typeof patchNoteUnseen === 'function') ? patchNoteUnseen() : false;
+  var newsNew = (typeof newsUnseen === 'function') ? newsUnseen() : false;
   var h = '<div class="settings-modal">';
   h += '<h2>⚙️ 설정</h2>';
   h += '<div class="m-sub">게임 · 데이터 · 정보 탭에서 설정을 관리합니다.</div>';

@@ -508,21 +508,28 @@ function retreatStage(stageAt){
 function reviveAfterWipe(){
   var wasBoss = B.boss, stageAt = B.stage;
   B.wipeT = 0;
-  if (wasBoss) S.bossFail = stageAt;
-  S.stage = retreatStage(stageAt);
+  /* v1.0.11 — 전멸 스테이지 추락 방지:
+     · 보스(중간보스·챕터 보스) 실패 → 바로 앞 일반 스테이지로 딱 1회 후퇴(자동 파밍 · S.bossFail 유지)
+     · 일반 스테이지 전멸 → 스테이지를 내리지 않고 현재 S.stage 그대로 제자리 부활 */
+  if (wasBoss){
+    S.bossFail = stageAt;
+    S.stage = retreatStage(stageAt);
+  } else {
+    S.stage = stageAt;
+  }
   S.hold = true;
   buildUnits(true);
   startStage(S.stage);
   saveGame('wipe');
   markPanelDirty();
-  toast('Stage ' + S.stage + ' 자동 파밍으로 후퇴');
+  toast(wasBoss ? ('Stage ' + S.stage + ' 자동 파밍으로 후퇴') : ('Stage ' + S.stage + ' 재정비 · 제자리 부활'));
 }
 
 function failBoss(reason){
   if (B.wipeT > 0) return;
   var bossStage = B.stage;
   S.bossFail = bossStage;
-  S.stage = Math.max(1, bossStage - 1);
+  S.stage = retreatStage(bossStage);   /* v1.0.11 — 보스 실패 때만 바로 앞 일반 스테이지로 1회 후퇴(무한 추락 방지) */
   S.hold = true;
   B.wipeT = 0;
   buildUnits(true);

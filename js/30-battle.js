@@ -552,14 +552,18 @@ function finishDungeon(killed, wiped){
   if (!killed && ratio <= 0){ gold = 0; gems = 0; }
   S.gold += gold; S.totalGold += gold;
   S.gems += gems;
-  /* Tier 돌파 — 제한시간 내 처치 시 다음 Tier 해금 (Tier 2+ 는 환생 1회 필요) */
+  /* Tier 돌파 — 제한시간 내 처치 시 다음 Tier 해금 (Tier 2+ 는 환생 1회 필요)
+     v1.0.15b — 선택 Tier(dgSelTier)로 입장: 선택 Tier가 최고 해금 Tier(dgTier)일 때 처치하면 max+1 해금 + 선택 Tier도 함께 올림.
+     낮은 Tier 를 골라 돌 때는 이미 해금된 상위 Tier 를 다시 해금하지 않는다. */
   var tier = D.tier || 1;
   var nextTier = null, tierLocked = false;
   if (killed){
     var nx = tier + 1;
     if (dungeonTierLocked(nx)) tierLocked = true;
-    else if (nx > dungeonTier(D.kind)){
+    else if (tier >= dungeonTier(D.kind)){
       S.dgTier[D.kind] = nx;
+      if (!S.dgSelTier) S.dgSelTier = {gem: dungeonTier('gem'), gold: dungeonTier('gold')};
+      S.dgSelTier[D.kind] = nx;         /* 선택 Tier도 함께 상승 — 기존 자동 상승 흐름 유지 */
       nextTier = nx;
     }
   }

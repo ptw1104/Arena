@@ -35,7 +35,7 @@ var _sfxTotal = 0;
 var _sfxPlayedTotal = 0;
 var SFX_VOL = 0.525;           /* 100% 볼륨일 때 마스터 게인 — 기본 사용자 음량 60%(sfxVolNow) × 이 값 = 0.315
                                   (2026-12-22 60/60 기본 개편: 예전 75% × 0.42 = 0.315 와 같은 체감. 100%까지 올리면 예전보다 크게) */
-var SFX_SPRITE_URL = 'assets/sfx_sprite.mp3';
+var SFX_SPRITE_URL = 'assets/sfx_sprite.mp3?v=1.0.15b';   /* v1.0.15b — 업그레이드/레벨업 맑은 차임 통일 + legend 슬롯 추가(캐시 갱신) */
 var SFX_SPRITE_DATA_URI = '';  /* build.py --inline-sfx 로 단일 HTML 공유용 폴백을 심을 때만 채워진다(정식 빌드는 상대경로 사용) */
 var SFX_HTML_POOL_SIZE = 6;
 /* v14 — iOS 연타 보호: 종류별 최소 50ms 쿨다운(기존 click 40ms → 50ms). 연타해도 같은 소리가
@@ -44,7 +44,7 @@ var SFX_MIN_GAP_MS = 50;
 /* 🎚 뽑기·전설/신화 강림 믹스 보강(2026-12-21 태완님 — "뽑기 오픈·신화 강림 효과음이 전투 타격음 대비 시원하게"):
    스프라이트 메타(SFX_DEFS.gain)는 원본 그대로 두고, 재생 시 추가 게인 배율만 얹는다.
    hit 0.80 → 실효 0.80 : gacha 0.82×1.28=1.05 · gachaGood 0.92×1.33=1.22 · gachaBig 0.95×1.42=1.35 · mythic 1.00×1.50=1.50 */
-var SFX_BOOST = { gacha: 1.28, gachaGood: 1.33, gachaBig: 1.42, mythic: 1.50 };
+var SFX_BOOST = { gacha: 1.28, gachaGood: 1.33, gachaBig: 1.42, mythic: 1.50, legend: 1.45 };   /* v1.0.15b — legend(전설 전용 황금 팡파레) 추가 */
 function sfxGainOf(def, name){
   var g = (def && def.gain != null) ? def.gain : 1;
   if (name && SFX_BOOST[name]) g *= SFX_BOOST[name];
@@ -393,14 +393,16 @@ function _sfxHtmlPlay(def, name){
   } catch (e) { a.__sfxBusy = false; return false; }
 }
 
-/* ───────────────────────────── 효과음 정의 (v11 오디오 스프라이트 슬롯 23종 · v11.1 7종 + v11.2 levelup 재제작) ─────────────────────────────
+/* ───────────────────────────── 효과음 정의 (v11 오디오 스프라이트 23종 → v1.0.15b 24종: legend 신설 · upgrade/levelup 맑은 차임 통일) ─────────────────────────────
    기존 18종 키(click·select·hit·crit·skill·ult·ultHeal·gacha·gachaGood·gachaBig·relic·stageClear·bossClear·
-   upgrade·levelup·deny·enrage·mythic) 100% 호환 + v11 신규 5종(hitSword·hitArrow·hitHammer·hitMagic·ultShield).
+   upgrade·levelup·deny·enrage·mythic) 100% 호환 + v11 신규 5종(hitSword·hitArrow·hitHammer·hitMagic·ultShield)
+   + v1.0.15b 신규 1종 legend(전설 등장 전용 황금 화음 팡파레).
    값 = { start: 스프라이트 내 시작(초), dur: 길이(초), gain: 게인 밸런스 }.
-   · assets/sfx_sprite.mp3 = 44.1kHz 스테레오 192kbps / 전체 -16.40 LUFS / True Peak -2.5 dBFS (자연 다이나믹).
-   · v11.1 데모 청음 피드백 반영: hitMagic(불꽃 파이어볼+마력 울림) · upgrade·click·select(신스 제거, 나무/금속/차임)
-     · ultHeal(성광 하프+오라 패드) · enrage(1.64초 그로울링) · stageClear/bossClear(심플 짧은 승리음) · ultShield(묵직한 강철 방패)
-   · v11.2: levelup — 화려한 차임 제거, 나무 톡 + 대장장이 금속 벨 단발의 심플한 1타(0.33초).
+   · assets/sfx_sprite.mp3 = 44.1kHz 스테레오 192kbps / 전체 -16.50 LUFS / True Peak -2.50 dBFS (자연 다이나믹).
+   · v1.0.15b — 태완님 피드백: "영웅 레벨업은 깡통소리, 스킬·유물은 깡통+띠리링" → 대장장이 금속 벨(metalPot3)·나무 톡(wood_02·item_wood_01) 제거,
+     upgrade·levelup 모두 맑은 크리스탈 차임(띠리링: magical_3 + item_gem_03/01)만으로 통일.
+   · v1.0.15b — legend: 전설 등장 전용 황금 화음 팡파레(sine+triangle 합성 · lowpass · peak -5.5dBFS · clip 0 · 1.10초).
+     sawtooth/square·날카로운 고음 없이 따뜻하고 묵직한 D 메이저 아르페지오 + 화음 패드 + 은은한 잔향.
    · UI/버튼(click·select·upgrade·levelup·deny)은 gain 0.28~0.34 로 크게 낮췄고,
      전투 타격·뽑기·돌파는 0.80~1.00 으로 유지한다. 타임스탬프는 sfx_sprite_meta.json 실측 기준. */
 var SFX_DEFS = {
@@ -420,9 +422,9 @@ var SFX_DEFS = {
   ultHeal:   { start: 4.413, dur: 1.561, gain: 0.92 },
   /* 뽑기 시작 — 상승 텐션(Rise 연쇄) + 마법 상자 차임 */
   gacha:     { start: 6.074, dur: 1.419, gain: 0.82 },
-  /* 영웅/전설 — 영롱한 상승 바이브라폰 팡파르 + 크리스탈 벨 */
+  /* 영웅 — 영롱한 상승 바이브라폰 팡파르 + 크리스탈 벨 */
   gachaGood: { start: 7.593, dur: 1.920, gain: 0.92 },
-  /* 전설/신화 — 브라스 승전 팡파르 + 반짝이는 차임 */
+  /* 신화 포함 10연차 오픈 — 브라스 승전 팡파르 + 반짝이는 차임 */
   gachaBig:  { start: 9.613, dur: 2.050, gain: 0.95 },
   /* 성물 — 신비로운 종소리 + 보석 차임 */
   relic:     { start: 11.763, dur: 1.220, gain: 0.82 },
@@ -430,31 +432,33 @@ var SFX_DEFS = {
   stageClear: { start: 13.083, dur: 0.565, gain: 0.88 },
   /* 보스 격파 — 심플하고 또렷한 짧은 승전보 (PIZZI10+SAX10 · 0.99초, v11.1) */
   bossClear: { start: 13.748, dur: 0.993, gain: 0.95 },
-  /* 강화(유물·스킬) — 대장장이 금속 벨 울림 + 크리스탈 차임 (gain 0.34 · v11.1) */
+  /* 강화(유물·스킬) — v1.0.15b: 깡통 타격음 0, 맑은 '띠리링' 크리스탈 차임 (gain 0.34) */
   upgrade:   { start: 14.841, dur: 0.550, gain: 0.34 },
-  /* 영웅 강화 버튼 — 아주 심플한 1타: 나무 톡 + 대장장이 금속 벨 단발 (0.33초 · v11.2) */
-  levelup:   { start: 15.491, dur: 0.331, gain: 0.34 },
+  /* 영웅 레벨업 — v1.0.15b: upgrade 와 똑같은 맑은 '띠리링' 차임으로 통일 (gain 0.34) */
+  levelup:   { start: 15.491, dur: 0.550, gain: 0.34 },
   /* 거부 — 나무 둔탁음 + 돌 + 책 닫기 (gain 0.30) */
-  deny:      { start: 15.923, dur: 0.335, gain: 0.30 },
+  deny:      { start: 16.141, dur: 0.335, gain: 0.30 },
   /* 보스 광폭화 — 1.64초 길고 깊게 울리는 괴수/용 포효 그로울링 (v11.1) */
-  enrage:    { start: 16.358, dur: 1.643, gain: 0.95 },
+  enrage:    { start: 16.576, dur: 1.643, gain: 0.95 },
   /* 신화 강림 — 오케스트라 승전 팡파르 + 반짝이는 차임 + 종 */
-  mythic:    { start: 18.100, dur: 2.546, gain: 1.00 },
+  mythic:    { start: 18.319, dur: 2.546, gain: 1.00 },
   /* v11 신규 — 검/도끼 근접: 날카로운 금속 쉬익-촛! 베기 */
-  hitSword:  { start: 20.746, dur: 0.344, gain: 0.84 },
+  hitSword:  { start: 20.965, dur: 0.344, gain: 0.84 },
   /* v11 신규 — 활/창: 바람 가르는 퓩-탁! 꽂히기 */
-  hitArrow:  { start: 21.190, dur: 0.357, gain: 0.82 },
+  hitArrow:  { start: 21.409, dur: 0.357, gain: 0.82 },
   /* v11 신규 — 망치/철퇴: 묵직하고 단단한 쿵! */
-  hitHammer: { start: 21.647, dur: 0.400, gain: 0.86 },
+  hitHammer: { start: 21.866, dur: 0.400, gain: 0.86 },
   /* v11.1 — 마법사/힐러: 판타지 불꽃 파이어볼(훅-퍼석) + 영롱한 마력 울림 (레이저/사이버틱 0) */
-  hitMagic:  { start: 22.147, dur: 0.440, gain: 0.80 },
+  hitMagic:  { start: 22.366, dur: 0.440, gain: 0.80 },
   /* v11.1 — 궁극기 · 방패 돌진: 무거운 철갑 돌진 우르릉 + 성문/강철 방패 쾅! 저음 임팩트 + 금속 잔향 */
-  ultShield: { start: 22.687, dur: 1.593, gain: 0.95 }
+  ultShield: { start: 22.906, dur: 1.593, gain: 0.95 },
+  /* v1.0.15b 신규 — 전설 등장 전용 황금 화음 팡파레 (신화 바로 아래 체급 · 1.10초 · clip 0) */
+  legend:    { start: 24.599, dur: 1.100, gain: 0.92 }
 };
 
 var SFX_THROTTLE = { click: 0.05, select: 0.05, hit: 0.06, crit: 0.07, skill: 0.12, ult: 0.15, ultHeal: 0.15,
   gacha: 0.15, gachaGood: 0.15, gachaBig: 0.15, relic: 0.15, stageClear: 0.15, bossClear: 0.15,
-  upgrade: 0.06, levelup: 0.06, deny: 0.15, enrage: 0.15, mythic: 0.2,
+  upgrade: 0.06, levelup: 0.06, deny: 0.15, enrage: 0.15, mythic: 0.2, legend: 0.25,
   hitSword: 0.06, hitArrow: 0.06, hitHammer: 0.07, hitMagic: 0.07, ultShield: 0.15 };
 
 function sfxPlay(name){

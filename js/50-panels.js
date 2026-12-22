@@ -252,6 +252,7 @@ function partySpecBarHtml(tc, gc){
   h += '<div class="spec-modal-btns">'
     + '<button class="btn small syn-modal-btn" type="button" data-act="partySynergyModal" aria-label="파티 시너지 조합표 모달 열기"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-skill"/></svg>파티 시너지</button>'
     + '<button class="btn small sk-modal-btn" type="button" data-act="heroSkillsModal" aria-label="영웅 고유 스킬 목록 모달 열기"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-book"/></svg>고유 스킬</button>'
+    + '<button class="btn small stat-modal-btn" type="button" data-act="totalStatsModal" aria-label="총 스탯 상세 모달 열기"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-upgrade"/></svg>📊 총 스탯</button>'
     + '</div>';
   h += '</div></div>';
   return h;
@@ -302,7 +303,7 @@ function pityLineText(){
 /* 💎 등급별 영혼 파편 보유 칩 행 — 파티 탭 모집 카드 · 영웅 상세 모달 공용 (hlGrade: 현재 영웅 등급 강조) */
 function soulPouchHtml(hlGrade){
   var h = '<div class="soul-pouch" aria-label="등급별 영혼 파편 보유">';
-  h += '<span class="sp-lbl">💎 영혼 파편</span>';
+  h += '<span class="sp-lbl"><img class="soul-ico sp-ico" src="assets/gui/ic_soul_s.webp" alt="" draggable="false">영혼 파편</span>';
   for (var g = 0; g < SOUL_GRADES; g++){
     var n = soulCount(g);
     h += '<span class="sp-chip ' + GRADE_CLS[g] + (n > 0 ? ' has' : '') + (g === hlGrade ? ' cur' : '') + '" data-soul-grade="' + g + '">'
@@ -371,9 +372,9 @@ function partyDeployHtml(){
 function partyRosterHtml(){
   var ownedCount = Object.keys(S.heroes.owned).length;
   var h = '';
-  /* 💎 영혼 파편 → 중복 승급 재료 교환 */
+  /* 💎 영혼 파편 → 중복 승급 재료 교환 (v1.0.15b: 보라색 파편 아이콘으로 통일) */
   h += '<div class="card soul-exchange-card" aria-label="영혼 파편 교환">';
-  h += '<div class="gc-head"><b>💎 영혼 파편 → 중복 승급 재료</b><span class="cnt">' + SOUL_TO_DUP + '개 = 중복 +1</span></div>';
+  h += '<div class="gc-head"><b><img class="soul-ico sp-ico" src="assets/gui/ic_soul_s.webp" alt="" draggable="false">영혼 파편 → 중복 승급 재료</b><span class="cnt">' + SOUL_TO_DUP + '개 = 중복 +1</span></div>';
   h += soulPouchHtml(-1);
   h += '<p class="sx-hint">중복 카드가 부족하면 같은 등급 영혼 파편 ' + SOUL_TO_DUP + '개로 중복 1장을 대신해 승급할 수 있어요. 승급·초월은 영웅 카드를 눌러 상세 모달에서!</p>';
   h += '</div>';
@@ -737,6 +738,97 @@ function showHeroSkillsModal(){
   openModal(heroSkillsModalHtml(), 'skills');
 }
 
+/* ===== v1.0.15b — [📊 총 스탯] 모달 (실제 전투 공식 직결 · 10-core.js 함수 그대로) ===== */
+function statRowHtml(label, val, cls){
+  return '<div class="ts-row' + (cls ? ' ' + cls : '') + '"><span class="ts-l">' + label + '</span><b class="ts-v">' + val + '</b></div>';
+}
+function statMulRowHtml(label, addPct, cls){
+  var f = 1 + (addPct || 0);
+  var p = (addPct || 0) > 0 ? ('+' + pctText(addPct)) : '—';
+  return statRowHtml(label, p + ' <em>×' + f.toFixed(2) + '</em>', cls);
+}
+function totalStatsModalHtml(){
+  /* 공격력·체력 기본(성급·초월 제외) 합계 — 10-core.js heroAtkBase/heroHpBase 와 같은 공식 */
+  var baseAtk = 0, baseHp = 0, withStarAtk = 0, withStarHp = 0;
+  for (var i = 0; i < ROLE_ORDER.length; i++){
+    var id = S.heroes.party[ROLE_ORDER[i]], h = HERO_BY_ID[id];
+    if (!h) continue;
+    var gm = GRADE_MUL[h.grade] * Math.pow(heroLvGrow(h.grade), heroLv(id) - 1);
+    baseAtk += h.atk * gm; baseHp += h.hp * gm;
+    withStarAtk += heroAtkBase(id); withStarHp += heroHpBase(id);
+  }
+  var starAtkAvg = baseAtk > 0 ? withStarAtk / baseAtk : 1;
+  var starHpAvg = baseHp > 0 ? withStarHp / baseHp : 1;
+  var awDef = relicAwakenLv('def');
+  var awDefP = awDef > 0 ? (RELIC_BY_ID.def.awaken.per * awDef) : 0;
+  var awCrit = relicAwakenLv('crit');
+  var awCritP = awCrit > 0 ? (RELIC_BY_ID.crit.awaken.per * awCrit) : 0;
+  var relicCrit = Math.min(RELIC_BY_ID.crit.cap, RELIC_BY_ID.crit.per * relicLv('crit'));
+  var king = kingStatMul();
+  var offEff = ((typeof OFFLINE_EFFICIENCY === 'number') ? OFFLINE_EFFICIENCY : 0.80) * (hasUnlock('grandbless') ? 2 : 1);
+  var spd = 1 / ROLE.dealer.atkI;
+  var h = '<div class="stat-modal">';
+  h += '<button class="hm-close" type="button" data-act="closeModal" aria-label="닫기">✕</button>';
+  h += '<h2>📊 총 스탯</h2>';
+  h += '<div class="m-sub">실제 전투 공식으로 계산한 현재 파티의 최종 수치입니다.</div>';
+  h += '<div class="ts-grid">'
+    + '<div class="ts-cell"><i>최종 공격력</i><b id="tsAtk">' + fmt(partyAtkSum()) + '</b></div>'
+    + '<div class="ts-cell"><i>최종 체력</i><b id="tsHp">' + fmt(partyHpSum()) + '</b></div>'
+    + '<div class="ts-cell"><i>초당 피해 (DPS)</i><b id="tsDps">' + fmt(partyDps()) + '</b></div>'
+    + '<div class="ts-cell"><i>골드 획득 배율</i><b id="tsGold">×' + goldMul().toFixed(2) + '</b></div>'
+    + '<div class="ts-cell"><i>치명타 확률</i><b id="tsCrit">' + pctText(critRate()) + '</b></div>'
+    + '<div class="ts-cell"><i>치명타 피해</i><b id="tsCdmg">×' + critDmg().toFixed(2) + '</b></div>'
+    + '<div class="ts-cell"><i>공격 속도</i><b id="tsSpd">' + spd.toFixed(2) + '회/초</b></div>'
+    + '<div class="ts-cell"><i>방치 효율</i><b id="tsOff">' + Math.round(offEff * 100) + '%</b></div>'
+    + '</div>';
+  /* ① 공격력 출처 — 기본·성급 → + 합연산 / × 곱연산 출처 → 최종 */
+  h += '<div class="sec-title ts-title">공격력 출처</div>';
+  h += statRowHtml('영웅 기본 · 레벨 · 등급', fmt(baseAtk * 1), 'base');
+  h += statRowHtml('성급 · 초월 각성', '+' + fmt((withStarAtk - baseAtk) * atkMul()) + ' <em>×' + starAtkAvg.toFixed(2) + '</em>', 'add');
+  h += statMulRowHtml('파티 시너지', synSum('atk') * 1);
+  h += statMulRowHtml('유물 · 전투의 룬', relicLinearValue('atk'));
+  h += statMulRowHtml('원정 특성 · 훈장의 검', talentPer('atk'));
+  h += statMulRowHtml('윤회 훈장 (누적 ' + (S.medalTotal != null ? S.medalTotal : S.medals) + ')', rebirthAtkMul() - 1);
+  h += statMulRowHtml('귀속 성물', rebirthRelicSum('atk'));
+  h += statRowHtml('전체 스탯 특전', (king > 1 ? '<em>×' + king.toFixed(2) + '</em>' : '—'), king > 1 ? 'mul' : 'off');
+  h += statRowHtml('최종 공격력', fmt(partyAtkSum()), 'total');
+  /* ② 체력 출처 */
+  h += '<div class="sec-title ts-title">체력 출처</div>';
+  h += statRowHtml('영웅 기본 · 레벨 · 등급', fmt(baseHp), 'base');
+  h += statRowHtml('성급 · 초월 각성', '+' + fmt((withStarHp - baseHp) * hpMul()) + ' <em>×' + starHpAvg.toFixed(2) + '</em>', 'add');
+  h += statMulRowHtml('파티 시너지', synSum('hp') * 1);
+  h += statMulRowHtml('유물 · 생명의 성수', relicLinearValue('hp'));
+  h += statRowHtml('철벽의 방패 각성', (awDefP > 0 ? ('+' + pctText(awDefP) + ' <em>×' + (1 + awDefP).toFixed(2) + '</em>') : '—'), awDefP > 0 ? 'add' : 'off');
+  h += statMulRowHtml('원정 특성 · 강철의 의지', talentPer('hp'));
+  h += statMulRowHtml('귀속 성물', rebirthRelicSum('hp'));
+  h += statRowHtml('전체 스탯 특전', (king > 1 ? '<em>×' + king.toFixed(2) + '</em>' : '—'), king > 1 ? 'mul' : 'off');
+  h += statRowHtml('최종 체력', fmt(partyHpSum()), 'total');
+  /* ③ 치명타 출처 */
+  h += '<div class="sec-title ts-title">치명타 출처</div>';
+  h += statRowHtml('치명타 확률', '기본 5% + 유물 ' + pctText(relicCrit) + ' + 시너지 ' + pctText(synSum('crit')) + ' + 성물 ' + pctText(rebirthRelicSum('crit')) + ' → <b>' + pctText(critRate()) + '</b>', 'formula');
+  h += statRowHtml('치명타 피해', '기본 160% + 유물 ' + pctText(relicLinearValue('cdmg')) + (awCritP > 0 ? (' + 각성 ' + pctText(awCritP)) : '') + ' + 특성 ' + pctText(TALENT_BY_ID.crit ? TALENT_BY_ID.crit.per * talentLv('crit') : 0) + ' + 성물 ' + pctText(rebirthRelicSum('cdmg')) + ' + 시너지 ' + pctText(synSum('cdmg')) + (kingCritDmgBonus() > 0 ? (' + 전체 특전 ' + pctText(kingCritDmgBonus())) : '') + ' → <b>×' + critDmg().toFixed(2) + '</b>', 'formula');
+  /* ④ 골드 획득 배율 출처 — 실제 적용 중인 항목만 */
+  h += '<div class="sec-title ts-title">골드 획득 배율 출처</div>';
+  var anyGold = false;
+  if (relicLinearValue('gold') > 0){ anyGold = true; h += statMulRowHtml('유물 · 황금 인장', relicLinearValue('gold')); }
+  if (talentPer('gold') > 0){ anyGold = true; h += statMulRowHtml('원정 특성 · 황금의 길', talentPer('gold')); }
+  if (rebirthGoldMul() > 1){ anyGold = true; h += statMulRowHtml('윤회 훈장 (누적 ' + (S.medalTotal != null ? S.medalTotal : S.medals) + ')', rebirthGoldMul() - 1); }
+  if (rebirthRelicSum('gold') > 0){ anyGold = true; h += statMulRowHtml('귀속 성물', rebirthRelicSum('gold')); }
+  if (king > 1){ anyGold = true; h += statRowHtml('전체 스탯 특전', '<em>×' + king.toFixed(2) + '</em>', 'mul'); }
+  if (!anyGold) h += statRowHtml('적용 중인 골드 배율 항목', '없음', 'off');
+  h += statRowHtml('최종 골드 배율', '×' + goldMul().toFixed(2), 'total');
+  if (gemMul() > 1) h += statRowHtml('보석 획득 배율 (귀속 성물)', '×' + gemMul().toFixed(2), 'mul');
+  /* 보스·던전 추가 피해 — 공격력 배율과 별도 곱연산 */
+  if (bossDmgMul() > 1) h += statRowHtml('보스 · 던전 추가 피해', '+' + pctText(bossDmgMul() - 1) + (hasUnlock('bosshunter') ? ' (초월 각성 +15% · 보스 사냥꾼 +35%)' : ' (초월 각성)'), 'mul');
+  h += '<p class="ts-note">💡 방치 효율 ' + Math.round(offEff * 100) + '% = 기본 방치 보상' + ((typeof OFFLINE_EVENT_ACTIVE !== 'undefined' && OFFLINE_EVENT_ACTIVE) ? ' (오픈베타 이벤트 100%)' : '') + (hasUnlock('grandbless') ? ' × 대원정의 축복 2배' : '') + ' · 공격 속도는 딜러 기준(탱커 ' + (1 / ROLE.tank.atkI).toFixed(2) + ' · 힐러 ' + (1 / ROLE.healer.atkI).toFixed(2) + '회/초)</p>';
+  h += '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">확인</button></div>';
+  h += '</div>';
+  return h;
+}
+function showTotalStatsModal(){
+  openModal(totalStatsModalHtml(), 'stats');
+}
+
 
 /* ---------- 2. 모집 (독립 메인 탭) ---------- */
 function pityGaugeHtml(){
@@ -809,7 +901,7 @@ function renderRecruit(){
   h += '<button id="ticketPull10Btn" class="btn cyan gb' + (t10dot ? ' has-dot' : '') + '" type="button" data-act="ticketPull" data-id="10" data-cost="10" data-cost-kind="ticket" aria-label="고급 모집 10회 (모집권 우선 · 부족분 보석 혼합 결제)"' + (t10ready ? '' : ' disabled') + '><span class="dot" aria-hidden="true"></span>모집권 10회<small>' + t10Label + '</small></button>';
   h += '</div></div>';
   /* 🎬 보상형 광고 — 보너스 고급 모집 (웹 전용 48-ads.js · 공식 미니앱에서는 함수 없음) */
-  h += (typeof adBonusPullBtnHtml === 'function' ? adBonusPullBtnHtml() : '');
+  h += (typeof bonusPullBtnHtml === 'function' ? bonusPullBtnHtml() : '');
   /* ⚡ 자동 연속 — 고급 10회 최적 결제(모집권 우선 · 부족분 보석 27/장) 반복 · 선택한 중지 조건까지 */
   h += '<button class="btn cyan gc-auto" type="button" data-act="pullAutoStart" aria-label="자동 연속 뽑기 시작">⚡ 자동 연속<small>(모집권 우선 · 부족분은 27보석/장 · 선택한 중지 조건까지)</small></button>';
   /* 🎯 100회 천장 게이지 */
@@ -822,7 +914,7 @@ function renderRecruit(){
   h += '</div>';
   /* 💎 영혼 파편 현황 (읽기 전용 요약 — 교환은 [파티 → 보유 영웅]) */
   h += '<div class="recruit-souls">' + soulPouchHtml(-1)
-    + '<p class="gem-hint">💎 영혼 파편 교환은 [파티 → 보유 영웅] 서브탭에서 할 수 있어요.</p></div>';
+    + '<p class="gem-hint"><img class="soul-ico sp-ico" src="assets/gui/ic_soul_s.webp" alt="" draggable="false">영혼 파편 교환은 [파티 → 보유 영웅] 서브탭에서 할 수 있어요.</p></div>';
   h += '</div>';
   el.innerHTML = h;
   refreshAffordability();
@@ -989,16 +1081,29 @@ function patchCamp(){
       setCampText('campMileSub', '보석 +' + fmtExact(msRw.gems) + ' · 골드 +' + fmt(msRw.gold) + (msRw.tickets ? ' · 모집권 +' + fmtExact(msRw.tickets) : '') + ' · 최초 1회');
       setCampText('campMileProg', '돌파 ' + (S.mile || 0));
     }
+    /* v1.0.15b — 카드 미리보기·< > 버튼은 선택 Tier(dungeonSelTier) 기준으로 국소 갱신 */
     var mprev = dungeonRewardPreview('gem');
-    var mNextLock = dungeonTierLocked(mprev.tier + 1);
+    var mMax = dungeonTier('gem'), mSel = mprev.tier;
+    var mNextLock = dungeonTierLocked(mMax + 1);
     setCampText('campGemTier', 'Tier ' + mprev.tier);
     setCampText('campGemSub', '10분마다 · 13초 미니 전투 · 처치 시 보석 +' + fmtExact(mprev.gems) + ' (황금 유적 보석 몫 포함)');
-    setCampText('campGemNext', mNextLock ? 'Tier ' + (mprev.tier + 1) + '는 윤회 1회 후 해금' : '처치 시 ' + gemMineNextTierText(mprev.tier + 1));
+    setCampText('campGemNext', mSel < mMax
+      ? ('다음 Tier ' + (mSel + 1) + ' · 보상 ' + fmtExact(gemMineRewardAtTier(mSel + 1)) + ' 보석 (+' + Math.round((gemMineTierMul(mSel + 1) / gemMineTierMul(mSel) - 1) * 100) + '%)')
+      : (mNextLock ? 'Tier ' + (mSel + 1) + '는 윤회 1회 후 해금' : '처치 시 ' + gemMineNextTierText(mSel + 1)));
+    var mPB = document.getElementById('dgPrevGem'), mNB = document.getElementById('dgNextGem');
+    if (mPB && mPB.disabled !== (mSel <= 1)) mPB.disabled = (mSel <= 1);
+    if (mNB && mNB.disabled !== (mSel >= mMax)) mNB.disabled = (mSel >= mMax);
     var gprev = dungeonRewardPreview('gold');
-    var gNextLock = dungeonTierLocked(gprev.tier + 1);
+    var gMax = dungeonTier('gold'), gSel = gprev.tier;
+    var gNextLock = dungeonTierLocked(gMax + 1);
     setCampText('campGoldTier', 'Tier ' + gprev.tier);
     setCampHtml('campGoldSub', '10분마다 · 13초 미니 전투 · 처치 시 +' + fmtGold(gprev.gold));
-    setCampText('campGoldNext', gNextLock ? 'Tier ' + (gprev.tier + 1) + '는 윤회 1회 후 해금' : '처치 시 Tier ' + (gprev.tier + 1) + ' 해금 · 보상 ' + DUNGEON_TIER_REWARD + '배');
+    setCampText('campGoldNext', gSel < gMax
+      ? ('다음 Tier ' + (gSel + 1) + ' · 보상 ' + DUNGEON_TIER_REWARD + '배 (' + fmtGoldText(dungeonGoldRewardAtTier(gSel + 1)) + ')')
+      : (gNextLock ? 'Tier ' + (gSel + 1) + '는 윤회 1회 후 해금' : '처치 시 Tier ' + (gSel + 1) + ' 해금 · 보상 ' + DUNGEON_TIER_REWARD + '배'));
+    var gPB = document.getElementById('dgPrevGold'), gNB = document.getElementById('dgNextGold');
+    if (gPB && gPB.disabled !== (gSel <= 1)) gPB.disabled = (gSel <= 1);
+    if (gNB && gNB.disabled !== (gSel >= gMax)) gNB.disabled = (gSel >= gMax);
     setCampText('campRecCnt', S.rebirths + '회 윤회 · 보스 ' + Math.floor(S.maxStage / 10) + '회 격파');
     setCampText('campPower', fmt(combatPower()));
     setCampText('campDps', fmt(partyDps()));
@@ -1087,32 +1192,38 @@ function campMainHtml(){
   var mineSt = dungeonCardState('gem');
   var mineReady = mineSt.ready;
   var mprev = dungeonRewardPreview('gem');
-  var mNextLock = dungeonTierLocked(mprev.tier + 1);
-  h += '<div id="dgCardGem" class="card camp-slim dg-card gem-dg' + (mineReady ? ' has-dot' : '') + '">'
+  var mMax = dungeonTier('gem'), mSel = mprev.tier;
+  var mNextLock = dungeonTierLocked(mMax + 1);
+  h += '<div id="dgCardGem" class="card camp-slim dg-card gem-dg' + (mineReady ? ' has-gdot' : '') + '">'
     + '<span class="dot" aria-hidden="true"></span>'
-    + '<div class="cs-info"><b>보석 광산 <span class="tier-tag" id="campGemTier">Tier ' + mprev.tier + '</span></b>'
+    + '<div class="cs-info"><b>보석 광산 <span class="tier-ctrl"><button id="dgPrevGem" class="tier-nav" type="button" data-act="dgTier" data-kind="gem" data-dir="-1" aria-label="보석 광산 한 단계 낮은 티어"' + (mSel <= 1 ? ' disabled' : '') + '>&lt;</button><span class="tier-tag" id="campGemTier">Tier ' + mprev.tier + '</span><button id="dgNextGem" class="tier-nav" type="button" data-act="dgTier" data-kind="gem" data-dir="1" aria-label="보석 광산 한 단계 높은 티어"' + (mSel >= mMax ? ' disabled' : '') + '>&gt;</button></span></b>'
     + '<span class="sub" id="campGemSub">10분마다 · 13초 미니 전투 · 처치 시 보석 +' + fmtExact(mprev.gems) + ' (황금 유적 보석 몫 포함)</span>'
-    + '<span class="sub dg-next" id="campGemNext">' + (mNextLock ? 'Tier ' + (mprev.tier + 1) + '는 윤회 1회 후 해금' : '처치 시 ' + gemMineNextTierText(mprev.tier + 1)) + '</span></div>'
+    + '<span class="sub dg-next" id="campGemNext">' + (mSel < mMax
+        ? ('다음 Tier ' + (mSel + 1) + ' · 보상 ' + fmtExact(gemMineRewardAtTier(mSel + 1)) + ' 보석 (+' + Math.round((gemMineTierMul(mSel + 1) / gemMineTierMul(mSel) - 1) * 100) + '%)')
+        : (mNextLock ? 'Tier ' + (mSel + 1) + '는 윤회 1회 후 해금' : '처치 시 ' + gemMineNextTierText(mSel + 1))) + '</span></div>'
     + '<button id="dgBtnGem" class="btn cyan cs-btn" type="button" data-act="gemMine" data-cd="gemMine" ' + (mineSt.disabled ? 'disabled' : '') + '>'
     + mineSt.txt + '</button>'
     + '<div class="dg-prog" aria-hidden="true"><i id="dgProgGem" style="width:' + mineSt.prog + '%"></i></div>'
-    + (typeof adDungeonBtnHtml === 'function' ? adDungeonBtnHtml('gem', mineSt) : '')   /* 🎬 광고 보고 즉시 입장 */
+    + (typeof instantDgBtnHtml === 'function' ? instantDgBtnHtml('gem', mineSt) : '')   /* 🎬 광고 보고 즉시 입장 */
     + '</div>';
 
   /* 황금 유적 — 10분 쿨타임, Tier 단계 미니 전투 */
   var goldSt = dungeonCardState('gold');
   var ready = goldSt.ready;
   var gprev = dungeonRewardPreview('gold');
-  var gNextLock = dungeonTierLocked(gprev.tier + 1);
-  h += '<div id="dgCardGold" class="card camp-slim dg-card gold-dg' + (ready ? ' has-dot' : '') + '">'
+  var gMax = dungeonTier('gold'), gSel = gprev.tier;
+  var gNextLock = dungeonTierLocked(gMax + 1);
+  h += '<div id="dgCardGold" class="card camp-slim dg-card gold-dg' + (ready ? ' has-gdot' : '') + '">'
     + '<span class="dot" aria-hidden="true"></span>'
-    + '<div class="cs-info"><b>황금 유적 <span class="tier-tag" id="campGoldTier">Tier ' + gprev.tier + '</span></b>'
+    + '<div class="cs-info"><b>황금 유적 <span class="tier-ctrl"><button id="dgPrevGold" class="tier-nav" type="button" data-act="dgTier" data-kind="gold" data-dir="-1" aria-label="황금 유적 한 단계 낮은 티어"' + (gSel <= 1 ? ' disabled' : '') + '>&lt;</button><span class="tier-tag" id="campGoldTier">Tier ' + gprev.tier + '</span><button id="dgNextGold" class="tier-nav" type="button" data-act="dgTier" data-kind="gold" data-dir="1" aria-label="황금 유적 한 단계 높은 티어"' + (gSel >= gMax ? ' disabled' : '') + '>&gt;</button></span></b>'
     + '<span class="sub" id="campGoldSub">10분마다 · 13초 미니 전투 · 처치 시 +' + fmtGold(gprev.gold) + '</span>'
-    + '<span class="sub dg-next" id="campGoldNext">' + (gNextLock ? 'Tier ' + (gprev.tier + 1) + '는 윤회 1회 후 해금' : '처치 시 Tier ' + (gprev.tier + 1) + ' 해금 · 보상 ' + DUNGEON_TIER_REWARD + '배') + '</span></div>'
+    + '<span class="sub dg-next" id="campGoldNext">' + (gSel < gMax
+        ? ('다음 Tier ' + (gSel + 1) + ' · 보상 ' + DUNGEON_TIER_REWARD + '배 (' + fmtGoldText(dungeonGoldRewardAtTier(gSel + 1)) + ')')
+        : (gNextLock ? 'Tier ' + (gSel + 1) + '는 윤회 1회 후 해금' : '처치 시 Tier ' + (gSel + 1) + ' 해금 · 보상 ' + DUNGEON_TIER_REWARD + '배')) + '</span></div>'
     + '<button id="dgBtnGold" class="btn gold cs-btn" type="button" data-act="dungeon" data-cd="dungeon" ' + (goldSt.disabled ? 'disabled' : '') + '>'
     + goldSt.txt + '</button>'
     + '<div class="dg-prog" aria-hidden="true"><i id="dgProgGold" style="width:' + goldSt.prog + '%"></i></div>'
-    + (typeof adDungeonBtnHtml === 'function' ? adDungeonBtnHtml('gold', goldSt) : '')   /* 🎬 광고 보고 즉시 입장 */
+    + (typeof instantDgBtnHtml === 'function' ? instantDgBtnHtml('gold', goldSt) : '')   /* 🎬 광고 보고 즉시 입장 */
     + '</div>';
   h += '<p class="gem-hint">💡 보석: 광산·보스·최초 돌파 / 골드: 유적 (실패 시 피해 비례 보상)</p>';
 

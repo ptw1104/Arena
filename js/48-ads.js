@@ -151,7 +151,7 @@ function caAdsMockEnsure(){
     + '  <p class="ca-ad-desc" id="caAdDesc">실제 광고 연동 전까지 ' + defSecs + '초 대기 후 보상을 받을 수 있습니다.</p>'
     + '  <div class="ca-ad-count"><b id="caAdCount">' + defSecs + '</b><small>초</small></div>'
     + '  <div class="ca-ad-bar" aria-hidden="true"><i id="caAdBar"></i></div>'
-    + '  <div class="ca-ad-btns">'
+    + '  <div class="ca-rw-btns">'
     + '    <button class="btn" id="caAdSkipBtn" type="button">건너뛰기<small>보상 없음</small></button>'
     + '    <button class="btn gold" id="caAdClaimBtn" type="button" disabled>보상 받기</button>'
     + '  </div>'
@@ -231,7 +231,7 @@ function caAdsMockFinish(rewarded, skipped){
 }
 
 /* ═══════════════════════ ① 던전 즉시 입장 (일 5회 · 자정 초기화) ═══════════════════════ */
-function adDungeonBtnHtml(kind, st){
+function instantDgBtnHtml(kind, st){
   if (!caAdsRewardedEnabled()) return '';
   if (!st || st.ready || st.inDungeon) return '';
   var lim = AD_CONFIG.rewarded.dungeonDailyLimit;
@@ -241,19 +241,29 @@ function adDungeonBtnHtml(kind, st){
   var label = left > 0
     ? ('⏳ 즉시 입장 (' + sec + '초)<small>' + nm + ' · 오늘 ' + (lim - left) + ' / ' + lim + '회 사용</small>')
     : ('⏳ 즉시 입장 (' + sec + '초) — 오늘 ' + lim + '회 모두 사용<small>자정에 다시 충전됩니다</small>');
-  return '<div class="ad-dg-row" id="adDgRow-' + kind + '">'
-    + '<button id="adDgBtn-' + kind + '" class="btn ad-btn ad-dg-btn' + (left > 0 ? '' : ' used') + '" type="button" data-act="adDungeon" data-kind="' + kind + '"'
-    + (left > 0 ? '' : ' disabled') + ' aria-label="' + nm + ' ' + sec + '초 대기 후 즉시 입장">' + label + '</button>'
+  return '<div class="rw-dg-row" id="instantDgRow-' + kind + '">'
+    + '<button id="instantDgBtn-' + kind + '" class="btn rw-btn rw-dg-btn' + (left > 0 ? ' has-dot' : ' used') + '" type="button" data-act="instantDungeon" data-kind="' + kind + '"'
+    + (left > 0 ? '' : ' disabled') + ' aria-label="' + nm + ' ' + sec + '초 대기 후 즉시 입장">' + (left > 0 ? '<span class="dot" aria-hidden="true"></span>' : '') + label + '</button>'
     + '</div>';
 }
 /* 실시간 카운트다운 패치(40-ui.js)가 쿨타임 종료/전투 중에 광고 버튼을 숨긴다 */
-function adSyncDungeonButton(kind, st){
-  var row = document.getElementById('adDgRow-' + kind);
+function syncInstantDgButton(kind, st){
+  var row = document.getElementById('instantDgRow-' + kind);
   if (!row) return;
   var hide = !caAdsRewardedEnabled() || !st || st.ready || st.inDungeon;
   if (row.hidden !== hide) row.hidden = hide;
+  /* v1.0.15b — 남은 광고 횟수에 따른 빨간 점(has-dot)·잠금 상태 동기화 */
+  var btn = document.getElementById('instantDgBtn-' + kind);
+  if (btn && caAdsRewardedEnabled()){
+    var left = caAdsRemaining('dungeon');
+    if (btn.classList){
+      if (left > 0){ btn.classList.add('has-dot'); btn.classList.remove('used'); }
+      else { btn.classList.remove('has-dot'); btn.classList.add('used'); }
+    }
+    if (btn.disabled !== (left <= 0)) btn.disabled = (left <= 0);
+  }
 }
-function handleAdDungeon(kind){
+function handleInstantDungeon(kind){
   if (!caAdsRewardedEnabled()) return;
   if (kind !== 'gem' && kind !== 'gold') return;
   if (typeof B !== 'undefined' && B && B.dungeon){ toast('이미 던전 전투 중입니다'); return; }
@@ -280,12 +290,12 @@ function handleAdDungeon(kind){
 }
 
 /* ═══════════════════════ ② 오프라인 방치 보상 2배 ═══════════════════════ */
-function adOfflineDoubleBtnHtml(rew){
+function doubleOffBtnHtml(rew){
   if (!caAdsRewardedEnabled() || !rew) return '';
   var sec = caAdsWaitSecs();
-  return '<button class="btn ad-btn ad-offline" type="button" data-act="adOfflineDouble">⏳ 2배 받기 (' + sec + '초)<small>+' + fmtGold(rew.gold * 2) + '</small></button>';
+  return '<button class="btn rw-btn rw-offline" type="button" data-act="doubleOffline">⏳ 2배 받기 (' + sec + '초)<small>+' + fmtGold(rew.gold * 2) + '</small></button>';
 }
-function handleAdOfflineDouble(){
+function handleDoubleOffline(){
   if (!caAdsRewardedEnabled()) return;
   var rew = (typeof _pendingOffline !== 'undefined') ? _pendingOffline : null;
   if (!rew){ closeModal(); return; }
@@ -307,7 +317,7 @@ function handleAdOfflineDouble(){
 }
 
 /* ═══════════════════════ ③ 보너스 고급 모집 10회 (일 3회 · 자정 초기화) ═══════════════════════ */
-function adBonusPullBtnHtml(){
+function bonusPullBtnHtml(){
   if (!caAdsRewardedEnabled()) return '';
   var lim = AD_CONFIG.rewarded.bonusPullDailyLimit;
   var left = caAdsRemaining('pull');
@@ -315,11 +325,11 @@ function adBonusPullBtnHtml(){
   var label = left > 0
     ? ('⏳ 고급 10회 (' + sec + '초)<small>광고 보상 10연차 · 남은 ' + left + '회 (오늘 ' + (lim - left) + ' / ' + lim + '회)</small>')
     : ('⏳ 고급 10회 (' + sec + '초) — 오늘 ' + lim + '회 모두 사용<small>남은 0회 · 자정에 다시 충전됩니다</small>');
-  return '<button id="adBonusPullBtn" class="btn ad-btn gc-ad' + (left > 0 ? ' has-dot' : ' used') + '" type="button" data-act="adBonusPull"'
+  return '<button id="bonusPullBtn" class="btn rw-btn gc-bonus' + (left > 0 ? ' has-dot' : ' used') + '" type="button" data-act="bonusPull"'
     + (left > 0 ? '' : ' disabled') + ' aria-label="' + sec + '초 대기 후 고급 모집 10회 (남은 ' + left + '회)">' + (left > 0 ? '<span class="dot" aria-hidden="true"></span>' : '') + label + '</button>';
 }
 /* 베타 무료 보상 고급 모집 10회 — 보석 비용 0 · 고급 확률(RATE_GEM) · 천장 카운트 포함 · 영웅 이상 1명 보장 */
-function adBonusPremiumPull(){
+function bonusPremiumPull(){
   if (!S || !S.heroes || !S.heroes.owned) return {ok:false, msg:'지금은 모집할 수 없습니다'};
   var results = [], gotHigh = false;
   for (var i = 0; i < 10; i++){
@@ -337,7 +347,7 @@ function adBonusPremiumPull(){
   saveGame('pull');
   return {ok:true, results:results, cost:0, currency:'ad'};
 }
-function handleAdBonusPull(){
+function handleBonusPull(){
   if (!caAdsRewardedEnabled()) return;
   var lim = AD_CONFIG.rewarded.bonusPullDailyLimit;
   if (caAdsRemaining('pull') <= 0){ toast('오늘 무료 모집 횟수를 모두 사용했습니다 (' + lim + '회 · 자정 초기화)'); return; }
@@ -347,7 +357,7 @@ function handleAdBonusPull(){
       return;
     }
     if (caAdsRemaining('pull') <= 0) return;
-    var r = adBonusPremiumPull();
+    var r = bonusPremiumPull();
     if (!r || !r.ok){ toast((r && r.msg) || '모집할 수 없습니다'); return; }
     caAdsConsume('pull');
     if (typeof showPullResult === 'function') showPullResult(r);

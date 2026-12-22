@@ -206,6 +206,7 @@ function defaultState(){
     relics: {atk:0, hp:0, def:0, crit:0, cdmg:0, gold:0},
     talents: {atk:0, hp:0, gold:0, pull:0, crit:0},
     dgTier: {gem:1, gold:1},
+    dgSelTier: {gem:1, gold:1},   /* v1.0.15b — 던전 카드 < > 로 고르는 입장 Tier (dgTier = 최고 해금 Tier 유지) */
     sanctum: {bloodseal:0, aegis:0, compass:0, scholar:0, chalice:0, orb:0, dice:0, helm:0, heart:0, crown:0},
     ults: {shield:1, meteor:1, heal:1},
     autoSkill: true,
@@ -232,7 +233,7 @@ function stateGroups(){
             stage: S.stage, maxStage: S.maxStage,
             hold: S.hold, bossFail: S.bossFail, rebirths: S.rebirths, totalGold: S.totalGold,
             dungeonAt: S.dungeonAt, freePullAt: S.freePullAt, gemMineAt: S.gemMineAt,
-            talents: S.talents, dgTier: S.dgTier, sanctum: S.sanctum},
+            talents: S.talents, dgTier: S.dgTier, dgSelTier: S.dgSelTier, sanctum: S.sanctum},
     heroes: {owned: S.heroes.owned, party: S.heroes.party},
     relics: S.relics,
     ults: S.ults,
@@ -373,6 +374,14 @@ function loadGame(){
     if (stats.dgTier && typeof stats.dgTier === 'object'){
       st.dgTier.gem = clamp(Math.floor(safeNum(stats.dgTier.gem, 1)), 1, 999);
       st.dgTier.gold = clamp(Math.floor(safeNum(stats.dgTier.gold, 1)), 1, 999);
+    }
+    /* v1.0.15b — 선택 입장 Tier (저장값이 없으면 최고 해금 Tier 로 기본값) */
+    if (stats.dgSelTier && typeof stats.dgSelTier === 'object'){
+      st.dgSelTier.gem = clamp(Math.floor(safeNum(stats.dgSelTier.gem, st.dgTier.gem)), 1, st.dgTier.gem);
+      st.dgSelTier.gold = clamp(Math.floor(safeNum(stats.dgSelTier.gold, st.dgTier.gold)), 1, st.dgTier.gold);
+    } else {
+      st.dgSelTier.gem = st.dgTier.gem;
+      st.dgSelTier.gold = st.dgTier.gold;
     }
     /* 귀속 성물 — 저장값이 없으면 환생 횟수에서 소급 계산 (기존 rebirths:2/3 저장도 즉시 적용) */
     var sanctum = {};
@@ -1590,15 +1599,31 @@ function gemMineRewardGems(){
 }
 
 /* ---- 던전 단계(Tier) ---- */
-function dungeonTier(kind){ return (S.dgTier && S.dgTier[kind]) || 1; }
+function dungeonTier(kind){ return (S.dgTier && S.dgTier[kind]) || 1; }        /* 최고 해금 Tier (불변 · 해금 조건 판정에 사용) */
+/* v1.0.15b — 현재 선택된 입장 Tier (1 ~ 최고 해금 Tier). 카드의 < > 버튼으로 내리고 올린다. */
+function dungeonSelTier(kind){
+  var max = dungeonTier(kind);
+  var v = (S && S.dgSelTier && S.dgSelTier[kind] != null) ? Math.floor(safeNum(S.dgSelTier[kind], max)) : max;
+  return clamp(v, 1, max);
+}
+function dungeonSetSelTier(kind, tier){
+  if (kind !== 'gem' && kind !== 'gold') return 0;
+  var max = dungeonTier(kind);
+  var v = clamp(Math.floor(safeNum(tier, max)), 1, max);
+  if (!S.dgSelTier) S.dgSelTier = {gem: dungeonTier('gem'), gold: dungeonTier('gold')};
+  if (S.dgSelTier[kind] !== v){ S.dgSelTier[kind] = v; scheduleSave('dungeon-tier'); }
+  return v;
+}
 function dungeonTierRewardMul(tier){ return Math.pow(DUNGEON_TIER_REWARD, Math.max(0, tier - 1)); }        /* 황금 유적(골드) 보상 배율 — 불변 */
 function gemMineTierMul(tier){ return 1 + GEM_MINE_TIER_GROW * Math.max(0, tier - 1); }                       /* 보석 광산(보석) 보상 배율 (선형) */
 function dungeonTierHpMul(tier){ return Math.pow(DUNGEON_TIER_HP, Math.max(0, tier - 1)); }                  /* 던전 Tier HP 배율 — 황금 유적·보석 광산 공통 (v1.0.8) */
 function dungeonTierLocked(tier){ return tier >= 2 && (S.rebirths || 0) < DUNGEON_TIER_REBIRTH; }
+function dungeonGoldRewardAtTier(tier){ return Math.ceil(dungeonGold() * dungeonTierRewardMul(tier)); }
+/* 카드 미리보기 · 입장은 선택 Tier(dungeonSelTier)를 따른다 */
 function dungeonRewardPreview(kind){
-  var tier = dungeonTier(kind), rmul = dungeonTierRewardMul(tier);
-  if (kind === 'gold') return {tier:tier, gold:Math.ceil(dungeonGold() * rmul), gems:0};
-  return {tier:tier, gold:0, gems:gemMineRewardGems()};
+  var tier = dungeonSelTier(kind);
+  if (kind === 'gold') return {tier:tier, gold:dungeonGoldRewardAtTier(tier), gems:0};
+  return {tier:tier, gold:0, gems:gemMineRewardAtTier(tier)};
 }
 /* 원정 카드의 다음 Tier 안내 문구 — 보석 광산은 금액·증가율, 황금 유적은 기존 1.38배 표기 */
 function gemMineNextTierText(tier){
@@ -1630,12 +1655,12 @@ function attendanceBaseGems(){
   return gemMineRewardGems();
 }
 function attendanceBaseGold(){
-  return dungeonRewardPreview('gold').gold;
+  return dungeonGoldRewardAtTier(dungeonTier('gold'));      /* v1.0.15b — 출석 보상 기준은 최고 해금 Tier (선택 Tier 에 흔들리지 않음) */
 }
 function attendanceRewardFor(dayIdx){
   var d = ((Math.floor(dayIdx || 0) % 7) + 7) % 7;
   var g = gemMineRewardGems();
-  var dg = dungeonRewardPreview('gold').gold;
+  var dg = dungeonGoldRewardAtTier(dungeonTier('gold'));
   if (d === 0) return {gems: Math.max(300, Math.round(g * 0.5)), tickets: 0, gold: 0, legend: false};
   if (d === 1) return {gems: 0, tickets: 1, gold: Math.max(2000, Math.round(dg * 0.5)), legend: false};
   if (d === 2) return {gems: Math.max(350, Math.round(g * 0.7)), tickets: 0, gold: 0, legend: false};
@@ -1684,12 +1709,12 @@ function startDungeon(kind){
   } else {
     if (!gemMineReady()) return {ok:false, msg:'아직 정비 중입니다 (' + hhmmss(GEM_MINE_CD - (nowMs() - (S.gemMineAt || 0))) + ')'};
   }
-  var tier = dungeonTier(kind);
+  var tier = dungeonSelTier(kind);                       /* v1.0.15b — 실제 입장은 선택 Tier 로 */
   var rmul = kind === 'gem' ? gemMineTierMul(tier) : dungeonTierRewardMul(tier),
       hmul = dungeonTierHpMul(tier);                       /* v1.0.8 — 보석 광산도 황금 유적과 동일한 Tier HP 배율 1.20 (gem 분기 제거) */
   var full = kind === 'gold'
-    ? {gold: Math.ceil(dungeonGold() * rmul), gems: 0}
-    : {gold: 0, gems: gemMineRewardGems()};
+    ? {gold: dungeonGoldRewardAtTier(tier), gems: 0}
+    : {gold: 0, gems: gemMineRewardAtTier(tier)};
   var time = DUNGEON_TIME;
   var dps = Math.max(1, partyDps());
   var hp = Math.ceil(dps * time * DUNGEON_HP_MUL * hmul);

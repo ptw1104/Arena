@@ -2675,7 +2675,7 @@ html.low-power .arena-bg .arena-bg-img{transition:none}
    ● 대신 ◆ 다이아몬드(rotate 45°) — 금장 테두리 + 루비→호박빛 그라데이션 + 크림슨/금빛 글로우.
    하단 탭(파티·원정) · 상단 출석 버튼 · 원정 서브탭(전투·던전 / 특성·성물) · 던전 카드(보석 광산·황금 유적)
    모두 같은 룬 젬 .dot 을 쓴다. */
-.tab .dot, .icon-btn.att-btn .dot, .icon-btn.settings-btn .dot, .camp-subtab .dot, .dg-card .dot, .gb .dot, .ad-btn .dot, .dot.rune{
+.tab .dot, .icon-btn.att-btn .dot, .icon-btn.settings-btn .dot, .camp-subtab .dot, .dg-card .dot, .gb .dot, .rw-btn .dot, .dot.rune{
   position:absolute; width:7px; height:7px; border-radius:1px;
   background:radial-gradient(circle at 30% 28%, #fff6d5 0%, #ffd27a 24%, #ff8a4c 42%, #ff3b55 68%, #a80f2a 100%);
   border:1px solid #f4c85a;
@@ -2695,9 +2695,9 @@ html.low-power .arena-bg .arena-bg-img{transition:none}
 .icon-btn.settings-btn .dot{display:none; top:-3px; right:-3px; width:8px; height:8px}
 .camp-subtab .dot{display:none; top:4px; right:5px; width:7px; height:7px}
 .dg-card .dot{display:none; top:6px; right:8px; width:7px; height:7px}
-.gb, .ad-btn{position:relative}
-.gb .dot, .ad-btn .dot{display:none; top:6px; right:7px; width:7px; height:7px}
-.gb.has-dot .dot, .ad-btn.has-dot .dot{display:block}
+.gb, .rw-btn{position:relative}
+.gb .dot, .rw-btn .dot{display:none; top:6px; right:7px; width:7px; height:7px}
+.gb.has-dot .dot, .rw-btn.has-dot .dot{display:block}
 .tab.has-dot .dot{display:block}
 .icon-btn.att-btn.pending .dot{display:block}
 .icon-btn.settings-btn.has-news .dot{display:block}
@@ -3552,6 +3552,106 @@ html.low-power .boss-btn.retry{ animation: none; opacity: 1; }
   .gcard.open .oc-pity{ top:1px; right:20px; font-size:6px; padding:0 2px; }
 }
 
+/* ============================================================================
+   🔧 v1.0.15b — 2색 알림 점 · 던전 Tier < > · [📊 총 스탯] · AUTO ON 정렬 ·
+   7일 출석 보상 숫자 · [공지] 건의 카드 · 타이틀 버전 표시
+   ============================================================================ */
+/* ① 2색 알림 점 — 금색(.has-gdot: 쿨타임만 기다리면 되는 무료 보상) / 빨간(.has-dot: 할 일).
+   같은 요소에 둘 다 붙어도 빨간 점이 우선한다. */
+.tab.has-gdot .dot, .icon-btn.att-btn.has-gdot .dot, .icon-btn.settings-btn.has-gdot .dot,
+.camp-subtab.has-gdot .dot, .dg-card.has-gdot .dot, .gb.has-gdot .dot, .rw-btn.has-gdot .dot,
+.dot.has-gdot{
+  background:radial-gradient(circle at 30% 28%, #fffdf0 0%, #ffe98a 26%, #ffd24a 44%, #f2a92e 68%, #a8690f 100%);
+  border-color:#ffe9a8;
+  box-shadow:0 0 0 1px rgba(26,16,4,.92), 0 0 5px rgba(255,214,90,.95), 0 0 10px rgba(255,238,160,.7), inset 0 1px 1px rgba(255,255,255,.85), inset 0 -1px 1px rgba(140,80,8,.7);
+}
+.tab.has-gdot .dot, .icon-btn.att-btn.has-gdot .dot, .icon-btn.settings-btn.has-gdot .dot,
+.camp-subtab.has-gdot .dot, .dg-card.has-gdot .dot, .gb.has-gdot .dot, .rw-btn.has-gdot .dot{ display:block; }
+.tab.has-dot.has-gdot .dot, .camp-subtab.has-dot.has-gdot .dot, .dg-card.has-dot.has-gdot .dot,
+.gb.has-dot.has-gdot .dot, .rw-btn.has-dot.has-gdot .dot{
+  background:radial-gradient(circle at 30% 28%, #fff6d5 0%, #ffd27a 24%, #ff8a4c 42%, #ff3b55 68%, #a80f2a 100%);
+  border-color:#f4c85a;
+  box-shadow:0 0 0 1px rgba(18,6,10,.92), 0 0 5px rgba(255,72,96,.9), 0 0 10px rgba(255,186,80,.6), inset 0 1px 1px rgba(255,255,255,.7), inset 0 -1px 1px rgba(120,8,24,.7);
+}
+
+/* ② 던전 카드 Tier < > 버튼 */
+.tier-ctrl{ display:inline-flex; align-items:center; gap:2px; vertical-align:middle; margin-left:2px; }
+.tier-nav{
+  min-width:24px; min-height:24px; width:24px; height:24px; padding:0; margin:0;
+  display:inline-flex; align-items:center; justify-content:center;
+  font-family:'JetBrains Mono', monospace; font-size:11px; font-weight:900; line-height:1;
+  color:#ffe2a6; background:linear-gradient(180deg,#3a2f1c,#1e1810);
+  border:1px solid rgba(216,177,92,.55); border-radius:4px;
+  box-shadow:inset 0 1px 0 rgba(255,235,180,.18); vertical-align:middle;
+}
+.tier-nav:active{ transform:translateY(1px); background:#4a3a1c; }
+.tier-nav:disabled{ opacity:.32; border-color:#3a3222; color:#8a7c62; box-shadow:none; transform:none; }
+
+/* ③ [파티 → 출전] [📊 총 스탯] 버튼 — 390px 에서도 3버튼 한 줄 유지 */
+.spec-modal-btns{ flex-wrap:nowrap; }
+.spec-modal-btns .btn{ white-space:nowrap; }
+@media (max-width: 420px){ .spec-modal-btns .btn{ padding:0 6px; font-size:9.5px; gap:2px; } .spec-modal-btns{ gap:3px; } }
+
+/* ④ [📊 총 스탯] 모달 */
+.stat-modal{ text-align:left; position:relative; }
+.stat-modal h2{ padding-right:44px; }
+.stat-modal .m-sub{ word-break:keep-all; }
+.ts-grid{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:6px; margin-top:10px; }
+.ts-cell{ padding:7px 9px; border-radius:9px; border:1px solid #2e2a3f; background:linear-gradient(180deg,#171b2a,#0d0f18); min-width:0; }
+.ts-cell i{ display:block; font-style:normal; font-size:9.5px; font-weight:700; color:#a79d86; letter-spacing:.01em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ts-cell b{ display:block; margin-top:2px; font-family:'JetBrains Mono','Pretendard',monospace; font-size:14px; font-weight:900; color:#ffe9a8; letter-spacing:-.01em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ts-title{ margin-top:12px; }
+.ts-row{ display:flex; align-items:baseline; justify-content:space-between; gap:8px; padding:4px 2px; border-bottom:1px dashed rgba(90,84,70,.35); font-size:10.5px; line-height:1.4; }
+.ts-row .ts-l{ color:#c7bda6; min-width:0; word-break:keep-all; }
+.ts-row .ts-v{ font-family:'JetBrains Mono','Pretendard',monospace; font-size:10.5px; font-weight:800; color:#f4e7c6; white-space:nowrap; }
+.ts-row .ts-v em{ font-style:normal; color:#9fb3cf; font-weight:700; }
+.ts-row.add .ts-v{ color:#b8e6a8; }
+.ts-row.mul .ts-v{ color:#ffe08e; }
+.ts-row.off{ opacity:.5; }
+.ts-row.total{ margin-top:4px; border-bottom:0; padding-top:6px; }
+.ts-row.total .ts-l{ font-weight:800; color:#ffe9a8; }
+.ts-row.total .ts-v{ font-size:13px; color:#ffe08e; }
+.ts-row.formula{ display:block; }
+.ts-row.formula .ts-l{ display:inline; color:#ffe9a8; font-weight:800; margin-right:4px; }
+.ts-row.formula .ts-v{ display:inline; white-space:normal; font-size:10px; line-height:1.5; color:#d9cfb8; }
+.ts-row.formula .ts-v b{ color:#ffe08e; }
+.ts-note{ margin-top:9px; font-size:9.5px; line-height:1.55; color:#9a917e; word-break:keep-all; }
+
+/* ⑤ AUTO ON 토글 — 스킬 3개와 정중앙 기준선 일치 · 우측 금테 안쪽 여백 확보 */
+#skillBar{ align-items:center; padding:0 10px; }
+#skillBar .ult-chip{ align-self:center; min-height:0; height:54px; padding:1px 2px 2px; gap:1px; }
+#skillBar .auto-chip{ align-self:center; margin:0; padding:0 10px 0 8px; justify-content:center; align-items:center; gap:6px; }
+.auto-chip .sw{ align-self:center; }
+.auto-chip .al{ align-items:center; justify-content:center; text-align:center; }
+@media (min-width: 900px){ html[data-wide] #skillBar{ padding:6px 10px; height:auto; min-height:58px; } }
+
+/* ⑥ 7일 출석체크 — 1~6일차 보상 숫자 뚜렷하게 · 설명 keep-all · [확인] 슬림 */
+.att-modal .m-sub, .att-modal .att-prob{ word-break:keep-all; }
+.att-day{ min-height:84px; padding:4px 1px; gap:1px; }
+.att-day .ad-txt{ display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:1px; font-size:9px; line-height:1.12; letter-spacing:0; }
+.att-day .ad-main{ display:block; font-family:'JetBrains Mono','Pretendard',sans-serif; font-size:9.5px; font-weight:900; line-height:1.12; color:#fff3cf; letter-spacing:-.02em; white-space:nowrap; }
+.att-day .ad-sub{ display:block; font-style:normal; font-size:7.4px; font-weight:800; line-height:1.12; color:#cfc3a6; letter-spacing:-.02em; white-space:nowrap; }
+.att-day .ad-extra{ font-size:6.8px; font-weight:700; color:#a99f88; white-space:normal; line-height:1.15; }
+.att-day.done .ad-ico, .att-day.done .ad-txt{ opacity:.5; }
+.att-day.done .ad-main{ color:#d9cfb8; }
+.att-day.today .ad-main{ color:#fff3cf; }
+.att-day.just .ad-main{ color:#e9ffe9; }
+.att-modal .m-actions.att-actions{ justify-content:center; }
+.att-modal .m-actions.att-actions .btn{ flex:0 1 190px; min-height:40px; font-size:13px; border-radius:8px; }
+
+/* ⑦ [공지] 탭 최상단 — 건의 · 버그 제보 안내 카드 */
+.news-feedback-card{ margin-top:7px; padding:10px 11px; border-radius:10px; border:1px solid #8c6d33;
+  background:linear-gradient(180deg, rgba(216,162,60,.18), #15131a); box-shadow:inset 0 1px 0 rgba(255,235,180,.14); }
+.news-feedback-card .nfb-title{ display:block; font-family:var(--gf-krserif,'Pretendard',sans-serif); font-size:13px; font-weight:900; color:#ffe08e; letter-spacing:.01em; }
+.news-feedback-card p{ margin-top:4px; font-size:11px; line-height:1.6; color:#d9cfb8; word-break:keep-all; }
+.news-feedback-card .nfb-btn{ width:100%; min-height:40px; margin-top:8px; font-size:12px; font-weight:800; border-radius:8px; text-decoration:none; display:flex; align-items:center; justify-content:center; }
+
+/* ⑧ 타이틀 화면 하단 버전 표시 */
+.title-ver{ margin-top:8px; font-family:'JetBrains Mono','Pretendard',monospace; font-size:10.5px; font-weight:600; letter-spacing:.06em; color:rgba(214,208,194,.55); pointer-events:none; text-shadow:0 1px 2px rgba(0,0,0,.8); }
+@media (min-width: 900px){ .title-ver{ font-size:clamp(10.5px, 1.3vh, 20px); } }
+/* ⑨ 영혼 파편 라벨 아이콘 통일 (💎 파란 이모지 → 보라색 파편 아이콘 ic_soul_s.webp) */
+.soul-ico.sp-ico{ display:inline-block; height:1.15em; width:auto; object-fit:contain; vertical-align:-.16em; margin-right:3px; }
+
 
 /* ==== ads.css (범용 웹 배포: 광고 슬롯 · 하단 배너 · 모의 보상형 모달) ==== */
 /* =========================== 광고 슬롯 (48-ads.js) ===========================
@@ -3603,28 +3703,28 @@ html.has-ad-banner .toast{bottom:calc(72px + var(--safe-b))}
 }
 
 /* ---- 보상형 광고 버튼 공통 (다크 판타지 톤) ---- */
-.ad-btn{
+.rw-btn{
   border-color:#9c7c3c; color:#ffe9b0;
   background:linear-gradient(180deg,#2c2416 0%,#1c1710 50%,#0d0b08 100%);
   box-shadow:inset 0 1px 0 rgba(255,224,150,.28), inset 0 -2px 0 rgba(0,0,0,.55), 0 0 0 1px #05060a;
 }
-.ad-btn small{display:block; font-family:'JetBrains Mono',monospace; font-size:9px; font-weight:700; opacity:.9; line-height:1.15; margin-top:1px; white-space:nowrap}
-.ad-btn.used, .ad-btn:disabled{opacity:.55}
+.rw-btn small{display:block; font-family:'JetBrains Mono',monospace; font-size:9px; font-weight:700; opacity:.9; line-height:1.15; margin-top:1px; white-space:nowrap}
+.rw-btn.used, .rw-btn:disabled{opacity:.55}
 
 /* 던전 카드 — 쿨타임 중 '⏳ 즉시 입장 (15초)' (카드 아래 전체 폭 한 줄) */
 .camp-slim.dg-card{flex-wrap:wrap; row-gap:4px}
-.ad-dg-row{flex:1 0 100%; margin-top:0}
-.ad-dg-row[hidden]{display:none !important}
-.ad-dg-btn{width:100%; min-height:38px; padding:4px 8px; font-size:11.5px; line-height:1.2; flex-direction:row; flex-wrap:wrap; gap:1px 6px; white-space:normal; flex:0 0 auto}
-.ad-dg-btn small{margin-top:0}
+.rw-dg-row{flex:1 0 100%; margin-top:0}
+.rw-dg-row[hidden]{display:none !important}
+.rw-dg-btn{width:100%; min-height:38px; padding:4px 8px; font-size:11.5px; line-height:1.2; flex-direction:row; flex-wrap:wrap; gap:1px 6px; white-space:normal; flex:0 0 auto}
+.rw-dg-btn small{margin-top:0}
 
 /* 파티 탭 용병 모집 — '⏳ 무료 1회 (15초)' */
-.gc-ad{width:100%; margin-top:6px; min-height:42px; padding:4px 8px; font-size:12px; line-height:1.2; flex-direction:column; gap:0; white-space:normal}
+.gc-bonus{width:100%; margin-top:6px; min-height:42px; padding:4px 8px; font-size:12px; line-height:1.2; flex-direction:column; gap:0; white-space:normal}
 
 /* 오프라인 보상 모달 — '⏳ 2배 받기 (15초)' + '수령하기' 세로 스택 */
 .m-actions.m-stack{flex-direction:column; gap:6px}
 .m-actions.m-stack .btn{flex:0 0 auto; width:100%}
-.ad-offline{min-height:50px; font-size:14.5px; flex-direction:column; gap:0}
+.rw-offline{min-height:50px; font-size:14.5px; flex-direction:column; gap:0}
 
 /* ---- 베타 무료 보상 대기 모달 (웹 기본값 · 15초 카운트다운) ---- */
 .ca-ad-overlay{
@@ -3649,9 +3749,9 @@ html.has-ad-banner .toast{bottom:calc(72px + var(--safe-b))}
 .ca-ad-count small{font-size:11px; margin-left:2px; color:var(--muted)}
 .ca-ad-bar{height:5px; border-radius:3px; background:#0a0c12; border:1px solid #2e2a3f; overflow:hidden; margin:8px 0 10px}
 .ca-ad-bar i{display:block; height:100%; width:0; background:linear-gradient(90deg,#8c1c2e,#d8b15c); transition:width .1s linear}
-.ca-ad-btns{display:flex; gap:8px}
-.ca-ad-btns .btn{flex:1 1 0; min-height:46px; flex-direction:column; gap:0; font-size:13px}
-.ca-ad-btns .btn small{display:block; font-size:8.5px; opacity:.8; font-weight:700}
+.ca-rw-btns{display:flex; gap:8px}
+.ca-rw-btns .btn{flex:1 1 0; min-height:46px; flex-direction:column; gap:0; font-size:13px}
+.ca-rw-btns .btn small{display:block; font-size:8.5px; opacity:.8; font-weight:700}
 .ca-ad-note{margin-top:8px; font-size:10.5px; color:#9a917e; line-height:1.45}
 
 /* ==== 웹 전용 정적 콘텐츠 페이지 링크 (⚙️ 설정 모달 하단 보조 링크) ==== */

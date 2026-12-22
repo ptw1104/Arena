@@ -120,6 +120,10 @@ function handleAct(act, node){
       if (typeof showHeroSkillsModal === 'function') showHeroSkillsModal();
       break;
 
+    case 'totalStatsModal':         /* v1.0.15b — [파티 → 출전] [📊 총 스탯] 모달 */
+      if (typeof showTotalStatsModal === 'function') showTotalStatsModal();
+      break;
+
     case 'openSouls':               /* v1.0.13 — 상단 헤더 파편 칸 탭 → 5등급별 영혼 파편 보유량 팝업 */
       if (typeof showSoulModal === 'function') showSoulModal();
       break;
@@ -131,6 +135,15 @@ function handleAct(act, node){
     case 'campSubTab':
       setCampSubTab(node.getAttribute('data-sub') || '');
       break;
+
+    case 'dgTier': {                /* v1.0.15b — 던전 카드 Tier < > 버튼 (선택 Tier 변경) */
+      var dtKind = (kind === 'gold') ? 'gold' : 'gem';
+      var dtDir = (parseInt(node.getAttribute('data-dir'), 10) === 1) ? 1 : -1;
+      var dtCur = dungeonSelTier(dtKind);
+      var dtNew = dungeonSetSelTier(dtKind, dtCur + dtDir);
+      if (dtNew !== dtCur && activeTab === 'camp' && campSubTab === 'main' && typeof renderCamp === 'function') renderCamp();
+      break;
+    }
 
     case 'lore':
       showLoreModal();
@@ -435,8 +448,20 @@ function handleAct(act, node){
     case 'freePull': {
       var fr = doFreePull();
       if (!fr.ok){ toast(fr.msg); break; }
-      showPullResult(fr);
-      markPanelDirty();
+      /* v1.0.15b — 무료 모집은 결과 모달(gacha-screen) 없이 즉시 지급 + 1줄 토스트.
+         토스트 안 등급·영웅명은 해당 등급 색, 효과음은 등급별(신화 mythic · 전설 legend · 영웅 upgrade · 일반/희귀 select). */
+      var fr0 = (fr.results && fr.results[0]) || null;
+      var frHero = fr0 ? HERO_BY_ID[fr0.id] : null;
+      var frGrade = frHero ? frHero.grade : 0;
+      var frCol = (typeof GRADE_COLOR !== 'undefined' && GRADE_COLOR[frGrade]) ? GRADE_COLOR[frGrade] : '#ffe9a8';
+      var frStat = fr0 ? (fr0.soul ? ('영혼 파편 +' + fr0.soul) : (fr0.upgraded ? ('★' + fr0.star + ' 승급!') : '중복 +1')) : '';
+      var frHtml = '🎁 무료 모집! <b style="color:' + frCol + ';text-shadow:0 0 8px ' + frCol + '">'
+        + (fr0 && fr0.isNew ? '✨ NEW! ' : '') + '[' + GRADE_NAME[frGrade] + '] ' + (frHero ? frHero.name : '') + '</b> ' + frStat;
+      if (typeof toastHtml === 'function') toastHtml(frHtml); else toast('🎁 무료 모집! [' + GRADE_NAME[frGrade] + '] ' + (frHero ? frHero.name : '') + ' ' + frStat);
+      if (typeof markPanelDirty === 'function') markPanelDirty();
+      if (typeof updateHud === 'function') updateHud();
+      var frSfx = frGrade >= 4 ? 'mythic' : (frGrade === 3 ? 'legend' : (frGrade === 2 ? 'upgrade' : 'select'));
+      if (typeof sfxPlay === 'function') sfxPlay(frSfx);
       break;
     }
 
@@ -514,16 +539,16 @@ function handleAct(act, node){
       break;
     }
 
-    case 'adDungeon':            /* 🎬 광고 보고 던전 즉시 입장 */
-      if (typeof handleAdDungeon === 'function') handleAdDungeon(kind);
+    case 'instantDungeon':            /* 🎬 광고 보고 던전 즉시 입장 */
+      if (typeof handleInstantDungeon === 'function') handleInstantDungeon(kind);
       break;
 
-    case 'adOfflineDouble':      /* 🎬 광고 보고 오프라인 보상 2배 */
-      if (typeof handleAdOfflineDouble === 'function') handleAdOfflineDouble();
+    case 'doubleOffline':      /* 🎬 광고 보고 오프라인 보상 2배 */
+      if (typeof handleDoubleOffline === 'function') handleDoubleOffline();
       break;
 
-    case 'adBonusPull':          /* 🎬 광고 보고 보너스 고급 모집 1회 */
-      if (typeof handleAdBonusPull === 'function') handleAdBonusPull();
+    case 'bonusPull':          /* 🎬 광고 보고 보너스 고급 모집 1회 */
+      if (typeof handleBonusPull === 'function') handleBonusPull();
       break;
 
     case 'dungeon': {
@@ -1139,7 +1164,7 @@ function showPullResult(res, keepAuto){
     + '<button class="fbtn tv big" type="button" data-act="closeModal" id="pullConfirmBtn">확인</button>'
     + '</footer>'
     + '</div></div>';
-  if (typeof sfxPlay === 'function') sfxPlay(best >= 3 ? 'gachaBig' : (best >= 2 ? 'gachaGood' : 'gacha'));
+  if (typeof sfxPlay === 'function') sfxPlay(best >= 4 ? 'gachaBig' : (best === 3 ? 'legend' : (best === 2 ? 'gachaGood' : 'gacha')));   /* v1.0.15b — 전설이 최고 등급이면 legend 팡파레 (신화는 기존 유지) */
   openModal(h, 'pull');
   startPullFlip(results);
   syncPullAutoUi();
@@ -1347,7 +1372,7 @@ function showOfflineModal(rew){
     + '<div class="m-big">+' + fmtGold(rew.gold) + '<small>Stage ' + S.stage + ' 방치 보상</small></div>'
     + '<div class="m-note">최대 ' + Math.round(offlineCapMs() / 3600000) + '시간까지 쌓입니다.</div>'
     + '<div class="m-actions m-stack">'
-    + (typeof adOfflineDoubleBtnHtml === 'function' ? adOfflineDoubleBtnHtml(rew) : '')   /* ⏳ 2배 받기 (15초) — rewarded.enabled=false 면 빈 문자열 */
+    + (typeof doubleOffBtnHtml === 'function' ? doubleOffBtnHtml(rew) : '')   /* ⏳ 2배 받기 (15초) — rewarded.enabled=false 면 빈 문자열 */
     + '<button class="btn gold" type="button" data-act="closeModal">확인</button></div>';
   openModal(h, 'offline');
 }
@@ -1381,15 +1406,21 @@ function attendanceRewardText(ar){
   return parts.join(' · ');
 }
 function attendanceRewardCell(dayIdx){
+  /* v1.0.15b — 1~7일차 칸에 보상 숫자가 뚜렷하게 보이도록 main(숫자)·sub(종류)·extra(추가)로 나눈다 */
   var rw = attendanceRewardFor(dayIdx);
-  var parts = [];
-  if (rw.gems > 0) parts.push('보석 +' + fmtExact(rw.gems));
-  if (rw.gold > 0) parts.push('골드 +' + fmt(rw.gold));
-  if (rw.tickets > 0) parts.push('모집권 ×' + fmtExact(rw.tickets));
   var icon = rw.legend ? '👑' : ((rw.tickets > 0 && !rw.gems) ? '🎫' : '💎');
-  var txt = parts.join(' + ');
-  if (rw.legend) txt += ' + 전설~신화 영웅 확정';
-  return {icon: icon, txt: txt};
+  var main = '', sub = '', extra = '';
+  if (rw.legend){
+    main = '+' + fmtExact(rw.gems); sub = '보석'; extra = '전설~신화 확정';
+  } else if (rw.tickets > 0){
+    main = fmtExact(rw.tickets) + '장'; sub = '모집권'; extra = rw.gold > 0 ? ('+' + fmt(rw.gold) + ' 골드') : '';
+  } else if (rw.gems > 0){
+    main = '+' + fmtExact(rw.gems); sub = '보석';
+  } else if (rw.gold > 0){
+    main = '+' + fmt(rw.gold); sub = '골드';
+  }
+  var txt = main + ' ' + sub + (extra ? ' ' + extra : '');
+  return {icon: icon, txt: txt, main: main, sub: sub, extra: extra};
 }
 function showAttendanceModal(result){
   var claimedToday = attendanceClaimedToday();
@@ -1417,7 +1448,8 @@ function showAttendanceModal(result){
     h += '<div class="att-day d' + (i + 1) + ' ' + state + '">'
       + '<span class="ad-num">' + (i + 1) + '일차' + (i === 6 ? ' · 확정' : '') + '</span>'
       + '<span class="ad-ico">' + cell.icon + '</span>'
-      + '<span class="ad-txt">' + cell.txt + '</span>'
+      + '<span class="ad-txt"><b class="ad-main">' + cell.main + '</b><em class="ad-sub">' + cell.sub + '</em>'
+      + (cell.extra ? '<em class="ad-sub ad-extra">' + cell.extra + '</em>' : '') + '</span>'
       + '<span class="ad-mark">✓ 수령</span>'
       + '</div>';
   }
@@ -1440,7 +1472,7 @@ function showAttendanceModal(result){
   }
   h += '<div class="att-prob">7일차 확정 추첨: 전설~신화 영웅 1명 확정 · 7일 후 1일차부터 다시 순환</div>';
   if (just || claimedToday){
-    h += '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">확인</button></div>';
+    h += '<div class="m-actions att-actions"><button class="btn gold" type="button" data-act="closeModal">확인</button></div>';
   } else {
     h += '<div class="att-sub-btns">'
       + '<button class="btn" type="button" data-act="closeModal">나중에</button>'
@@ -2140,6 +2172,9 @@ function renderTitleScreen(){
   /* 키 아트 배경의 붉은 달의 눈이 로고 상단에 그대로 드러난다 (별도 SVG 심볼 없음) */
   var chip = document.getElementById('titleSlotChip');
   if (chip) chip.textContent = titleSlotText();
+  /* v1.0.15b — 타이틀 하단 안쪽 버전 표시 (PATCH_NOTE_VER 단일 상수 연동) */
+  var tv = document.getElementById('titleVer');
+  if (tv) tv.textContent = (typeof PATCH_NOTE_VER !== 'undefined') ? PATCH_NOTE_VER : '';
   var btn = document.getElementById('titleStartBtn');
   var btnTxt = document.getElementById('titleStartTxt');
   if (btnTxt) btnTxt.textContent = titleStartLabel();
@@ -2507,6 +2542,14 @@ function newsTabsHtml(){
 }
 function newsNoticePaneHtml(){
   var h = '';
+  /* v1.0.15b — [공지] 탭 최상단: 건의 · 버그 제보 안내 카드 (구글 폼 직결 · 진솔한 사람 톤) */
+  h += '<div class="news-feedback-card" role="note">'
+    + '<b class="nfb-title">💬 편하게 한마디 남겨 주세요</b>'
+    + '<p>혼자 열심히 깎아 만들고 있는 오픈 베타 게임입니다.</p>'
+    + '<p>버그나 튕김, "이건 좀 불편한데?" 싶은 점, "이런 게 있으면 좋겠다!" 싶은 아이디어까지 무엇이든 편하게 적어 주세요.</p>'
+    + '<p>보내 주신 글은 한 줄 한 줄 다 읽고 최대한 빠르게 반영하겠습니다!</p>'
+    + '<a class="btn gold nfb-btn" href="' + BUG_REPORT_FORM_URL + '" target="_blank" rel="noopener noreferrer">건의 · 버그 제보 남기기</a>'
+    + '</div>';
   for (var i = 0; i < NEWS_NOTICES.length; i++){
     var n = NEWS_NOTICES[i];
     h += '<div class="news-banner"><b>' + n.icon + ' ' + n.title + '</b>';

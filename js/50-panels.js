@@ -559,7 +559,7 @@ function renderSkills(){
       + '<button id="ultB1-' + u.id + '" class="btn small gold" type="button" data-act="ultUp" data-id="' + u.id + '" data-mode="1" data-cost="' + (maxed ? 0 : cost) + '"' + lock + '><b>+1</b><span class="cost">' + (maxed ? 'MAX' : fmtGold(cost)) + '</span></button>'
       + '<button id="ultB10-' + u.id + '" class="btn small gold" type="button" data-act="ultUp" data-id="' + u.id + '" data-mode="10" data-cost="' + c10 + '"' + lock + '><b>+10</b><span class="cost">' + (maxed ? 'MAX' : fmtGold(c10)) + '</span></button>'
       + '<button id="ultB50-' + u.id + '" class="btn small gold" type="button" data-act="ultUp" data-id="' + u.id + '" data-mode="50" data-cost="' + c50 + '"' + lock + '><b>+50</b><span class="cost">' + (maxed ? 'MAX' : fmtGold(c50)) + '</span></button>'
-      + '<button id="ultBA-' + u.id + '" class="btn small gold" type="button" data-act="ultUp" data-id="' + u.id + '" data-mode="adaptive" data-step="' + aStepU + '" data-cost="' + aCostU + '"' + aLockU + '><b>+' + aStepU + '</b><span class="cost">' + (maxed ? 'MAX' : (aStepU > 0 ? fmtGold(aCostU) : '골드 부족')) + '</span></button>'
+      + '<button id="ultBA-' + u.id + '" class="btn small gold' + (ultUpDotReady(u.id) ? ' has-dot' : '') + '" type="button" data-act="ultUp" data-id="' + u.id + '" data-mode="adaptive" data-step="' + aStepU + '" data-cost="' + aCostU + '"' + aLockU + '><b>+' + aStepU + '</b><span class="cost">' + (maxed ? 'MAX' : (aStepU > 0 ? fmtGold(aCostU) : '골드 부족')) + '</span><span class="dot upg-dot" aria-hidden="true"></span></button>'
       + '<button id="ultBM-' + u.id + '" class="btn small gold" type="button" data-act="ultUp" data-id="' + u.id + '" data-mode="max" data-cost="' + (maxed ? 0 : cost) + '"' + lock + '><b>MAX</b><span class="cost">' + (maxed ? 'MAX' : '가능') + '</span></button>'
       + '</div></div></div>';
   }
@@ -978,7 +978,7 @@ function renderRelics(){
       + '<button id="rlB1-' + r.id + '" class="btn" type="button" data-act="relic" data-id="' + r.id + '" data-mode="1" data-cost="' + c1 + '"' + lock + '><b>x1</b><span>' + (maxed ? 'MAX' : fmtGold(c1)) + '</span></button>'
       + '<button id="rlB10-' + r.id + '" class="btn" type="button" data-act="relic" data-id="' + r.id + '" data-mode="10" data-cost="' + c10 + '"' + lock + '><b>x' + (maxed ? 10 : n10) + '</b><span>' + (maxed ? 'MAX' : fmtGold(c10)) + '</span></button>'
       + '<button id="rlB50-' + r.id + '" class="btn" type="button" data-act="relic" data-id="' + r.id + '" data-mode="50" data-cost="' + c50 + '"' + lock + '><b>x' + (maxed ? 50 : Math.min(50, relicRemain(r.id))) + '</b><span>' + (maxed ? 'MAX' : fmtGold(c50)) + '</span></button>'
-      + '<button id="rlBA-' + r.id + '" class="btn" type="button" data-act="relic" data-id="' + r.id + '" data-mode="adaptive" data-step="' + aStepR + '" data-cost="' + aCostR + '"' + aLockR + '><b>x' + aStepR + '</b><span>' + (maxed ? 'MAX' : (aStepR > 0 ? fmtGold(aCostR) : '골드 부족')) + '</span></button>'
+      + '<button id="rlBA-' + r.id + '" class="btn' + (relicUpDotReady(r.id) ? ' has-dot' : '') + '" type="button" data-act="relic" data-id="' + r.id + '" data-mode="adaptive" data-step="' + aStepR + '" data-cost="' + aCostR + '"' + aLockR + '><b>x' + aStepR + '</b><span>' + (maxed ? 'MAX' : (aStepR > 0 ? fmtGold(aCostR) : '골드 부족')) + '</span><span class="dot upg-dot" aria-hidden="true"></span></button>'
       + '<button id="rlBM-' + r.id + '" class="btn gold" type="button" data-act="relic" data-id="' + r.id + '" data-mode="max" data-cost="0"' + lock + '><b>' + (aw ? '✨MAX' : 'MAX') + '</b><span>' + (maxed ? 'MAX' : (aw ? '각성 한도' : (inf ? '골드 한도' : '전부'))) + '</span></button>'
       + '</div></div>';
   }
@@ -1011,16 +1011,19 @@ function campDungeonDotReady(){
 }
 /* v11 — 원정 서브탭별 알림: ⚔ 전투·던전 = 던전 입장 가능 / 달의 눈 윤회 = 원정 특성에 쓸 훈장(SP) > 0 */
 function campSubTabsHtml(){
-  var subDot = campDungeonDotReady();
+  /* v1.0.15g — 2색 점 통일: 전투·던전 = 빨강(즉시 입장 광고 남음) + 금색(던전·광산 10분 쿨타임 완료) 동시 표시 · 윤회 = 빨강(원정 특성) */
+  var mainRed = (typeof dungeonAdDotReady === 'function') ? dungeonAdDotReady() : false;
+  var mainGold = campDungeonDotReady();
   var relicDot = (typeof talentDotReady === 'function') ? talentDotReady() : false;
   var h = '<div class="camp-subtabs subtabs-2" role="tablist" aria-label="원정 서브탭">';
   for (var i = 0; i < CAMP_SUBTABS.length; i++){
     var t = CAMP_SUBTABS[i], on = campSubTab === t.id;
     var isMain = t.id === 'main';
-    var dotOn = (isMain && subDot) || (!isMain && relicDot);
+    var red = isMain ? mainRed : relicDot;
+    var gold = isMain ? mainGold : false;
     var btnId = isMain ? ' id="campSubTabMain"' : ' id="campSubTabUnlock"';
-    h += '<button' + btnId + ' class="camp-subtab ' + (on ? 'on' : '') + (dotOn ? ' has-dot' : '') + '" type="button" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" data-act="campSubTab" data-sub="' + t.id + '">'
-      + '<span class="dot" aria-hidden="true"></span>' + t.label + '</button>';
+    h += '<button' + btnId + ' class="camp-subtab ' + (on ? 'on' : '') + (red ? ' has-dot' : '') + (gold ? ' has-gdot' : '') + '" type="button" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" data-act="campSubTab" data-sub="' + t.id + '">'
+      + '<span class="dot" aria-hidden="true"></span><span class="dot gdot" aria-hidden="true"></span>' + t.label + '</button>';
   }
   h += '</div>';
   return h;

@@ -769,6 +769,32 @@ function handleAct(act, node){
       break;
     }
 
+    /* v1.0.15g — STAGE 배지 하이브리드 파밍 전환 모달 (안전 파밍 / 이전 층 고정 / 최고 층 도전) */
+    case 'farmMode':
+      showFarmModal();
+      break;
+
+    case 'farmGoSafe': {
+      closeModal();
+      var fs = farmGoMode('auto');
+      if (!fs.ok && fs.msg) toast(fs.msg);
+      break;
+    }
+
+    case 'farmGoFixed': {
+      closeModal();
+      var ff = farmGoMode('fixed');
+      if (!ff.ok && ff.msg) toast(ff.msg);
+      break;
+    }
+
+    case 'farmChallenge': {
+      closeModal();
+      var fc = farmChallengeGo();
+      if (!fc.ok && fc.msg) toast(fc.msg);
+      break;
+    }
+
     case 'resetAsk':
       showResetModal();
       break;
@@ -1368,6 +1394,7 @@ function showMilestoneModal(rw){
       + '<span>열세 개의 붉은 눈이 이번 윤회의 기록을 내려다본다.<br>되감기는 모래시계가 다시 뒤집히기 시작한다…</span></div>';
   }
   h += '<div class="m-big">보석 +' + fmtExact(rw.gems) + '<small>골드 +' + fmt(rw.gold) + (rw.tickets ? (' · 모집권 +' + fmtExact(rw.tickets)) : '') + '</small></div>'
+    + ((rw.stage >= 60 && rw.stage % 60 === 0) ? '<div class="m-note">🎁 제' + (Math.floor(rw.stage / 60) + 1) + ' 순환 첫 돌파 보너스 · 모집권 +' + fmtExact(rw.tickets) + '장이 함께 지급되었습니다</div>' : '')
     + '<div class="m-note">최초 돌파 보상은 스테이지당 1회 지급됩니다.</div>'
     + '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">확인</button></div>';
   openModal(h);
@@ -1549,15 +1576,67 @@ function showIntroModal(){
   openModal(h, 'intro');
 }
 
+/* ---- v1.0.15g — STAGE 배지 탭: 파밍 방식 하이브리드 전환 모달 ---- */
+function showFarmModal(){
+  if (!S) return;
+  var auto = farmModeIsAuto();
+  var cur = (S.bossFail > 0) ? retreatStage(S.bossFail) : (S.stage || 1);
+  var safe = safeFarmStage(S.bossFail > 0 ? retreatStage(S.bossFail) : Math.max(1, (S.stage || 1) - 1));
+  var fixed = S.bossFail > 0 ? retreatStage(S.bossFail) : (S.stage || 1);
+  var chal = farmChallengeTarget();
+  var blocked = !!(S.hold || S.bossFail > 0 || (typeof B !== 'undefined' && B.wipeT > 0));
+  var stateTxt = blocked ? (auto ? '🛡 안전 파밍 중' : '📍 이전 층 고정 파밍 중') : '⚔ 자동 진행 중';
+  var h = '<div class="farm-modal">'
+    + '<h2>파밍 방식</h2>'
+    + '<div class="m-sub">STAGE 배지를 눌러 안전 파밍과 최고 층 도전을 바로 바꿉니다.</div>'
+    + '<div class="farm-current">현재 <b>Stage ' + (S.stage || 1) + '</b> · 최고 기록 <b>Stage ' + (S.maxStage || 1) + '</b>'
+    + (S.bossFail > 0 ? ' · 실패한 도전 <b>Stage ' + S.bossFail + '</b>' : '')
+    + '<br>' + stateTxt + ' — 전멸해도 골드 0으로 죽기만 하지 않습니다.</div>'
+    + '<div class="farm-opts">'
+    + '<button class="farm-opt' + (auto && blocked ? ' on' : '') + '" type="button" data-act="farmGoSafe">'
+    + '<span class="fo-ic">🛡</span><span class="fo-tx"><b>안전 파밍 · Stage ' + safe + '</b><span>안전하게 잡히는 가장 높은 층에서 꾸준히 골드를 모읍니다 (자동)</span></span>'
+    + (auto && blocked ? '<span class="fo-now">사용 중</span>' : '') + '</button>'
+    + '<button class="farm-opt' + (!auto && blocked ? ' on' : '') + '" type="button" data-act="farmGoFixed">'
+    + '<span class="fo-ic">📍</span><span class="fo-tx"><b>이전 층 고정 파밍 · Stage ' + fixed + '</b><span>실패 지점 바로 앞 일반 층에 머물러 수동으로만 다시 도전합니다</span></span>'
+    + (!auto && blocked ? '<span class="fo-now">사용 중</span>' : '') + '</button>'
+    + '<button class="farm-opt" type="button" data-act="farmChallenge">'
+    + '<span class="fo-ic">⚔</span><span class="fo-tx"><b>최고 층 도전 · Stage ' + chal + '</b><span>' + (S.bossFail > 0 ? '실패한 보스에 다시 도전' : '다음 층으로 올라가 자동 진행을 다시 켭니다') + '</span></span></button>'
+    + '</div>'
+    + '<div class="farm-note">안전 파밍 하한은 실패 지점보다 최대 ' + FARM_SAFE_DROP + '층 아래입니다. 층이 높을수록 골드가 많아 안전한 최고 층을 고릅니다.</div>'
+    + '<div class="m-actions"><button class="btn" type="button" data-act="closeModal">닫기</button></div>'
+    + '</div>';
+  openModal(h, 'farm');
+}
+
 /* ---- 윤회 확인 ---- */
 function showRebirthModal(){
   var gain = rebirthMedalGain();
   if (!canRebirth()){ toast('Stage ' + REBIRTH_MIN + ' 이상에서만 가능합니다'); return; }
+  var curTotal = (S.medalTotal != null) ? S.medalTotal : S.medals;
+  var nextTotal = curTotal + gain;
+  var curRb = (S.rebirths || 0), nextRb = curRb + 1;
+  /* v1.0.15g — 이번 윤회로 해금되는 특전 / 다음 특전 (실제 REBIRTH_UNLOCKS 기준) */
+  var newly = [], nextU = null;
+  for (var ui = 0; ui < REBIRTH_UNLOCKS.length; ui++){
+    var uu = REBIRTH_UNLOCKS[ui];
+    if (uu.need <= curRb) continue;
+    if (uu.need <= nextRb) newly.push(uu);
+    else if (!nextU || uu.need < nextU.need) nextU = uu;
+  }
+  var unlockHtml = '';
+  if (newly.length){
+    unlockHtml += '<div class="m-note">🎉 이번 윤회로 해금 · ' + newly.map(function(u){ return '윤회 ' + u.need + '회 <b>' + u.name + '</b> — ' + u.desc; }).join('<br>') + '</div>';
+  }
+  if (nextU){
+    unlockHtml += '<div class="m-note">🔜 다음 특전 해금 · 윤회 ' + nextU.need + '회 <b>' + nextU.name + '</b> — ' + nextU.desc + ' (' + (nextU.need - nextRb) + '회 남음)</div>';
+  }
   var h = '<h2>윤회</h2>'
     + '<div class="m-sub">용병단이 모래시계를 뒤집고 첫 걸음으로 되돌아갑니다.</div>'
-    + '<div class="m-big">+' + gain + ' 훈장<small>보유 ' + S.medals + ' → ' + (S.medals + gain) + ' · 누적 ' + (S.medalTotal + gain) + '</small></div>'
-    + '<div class="m-note">영구 효과 · 피해 +' + pctText(rebirthAtkMulAt(S.medalTotal + gain) - 1) + ' · 골드 +' + pctText(rebirthGoldMulAt(S.medalTotal + gain) - 1) + '</div>'
+    + '<div class="m-big">+' + gain + ' 훈장<small>보유 ' + S.medals + ' → ' + (S.medals + gain) + ' · 누적 ' + nextTotal + '</small></div>'
+    + '<div class="m-note">훈장 보너스 · <b>공격 +' + pctText(rebirthAtkMulAt(nextTotal) - 1) + ' · 골드 +' + pctText(rebirthGoldMulAt(nextTotal) - 1) + '</b>'
+    + ' (지금 공격 +' + pctText(rebirthAtkMulAt(curTotal) - 1) + ' · 골드 +' + pctText(rebirthGoldMulAt(curTotal) - 1) + ' · 훈장 1개당 공격 +20% / 골드 +15%)</div>'
     + '<div class="m-note">💰 윤회 후 이미 돌파한 5·10·15… 스테이지에 다시 도달하면 돌파 골드 100% 재지급</div>'
+    + unlockHtml
     + '<div class="kept-rows">'
     + '<p class="kept-row keep-row"><span class="keep">✅ 유지</span> 영웅·성급·성물·특성·보석·특전·던전Tier</p>'
     + '<p class="kept-row reset-row"><span class="reset">🔄 초기화</span> 영웅Lv·유물·궁극기·스테이지(' + fastStartStage() + '부터)·골드</p>'

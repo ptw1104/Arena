@@ -30,8 +30,9 @@ var B = {
 };
 
 /* ---- 📊 PIP 역할별 기여 집계 (저장하지 않는 전투 메모리) ----
-   평균 수치(메인) = 누적값 / 경과 초 · 실시간 수치(서브) = 최근 DPS_PIP_WINDOW(3)초 창의 초당량. */
-var DPS_PIP_WINDOW = 3;
+   평균 수치(메인) = 누적값 / 경과 초 · 실시간 수치(서브) = 최근 DPS_PIP_WINDOW(8)초 창의 초당량.
+   v1.0.15g — 실시간 창 3초 → 8초 이동 평균(널뛰기 완화 · 체감 검증 후 8초 확정). */
+var DPS_PIP_WINDOW = 8;
 function newMeter(){
   return { tank: {taken: 0, dmg: 0}, dealer: {dmg: 0}, healer: {heal: 0}, sec: 0,
            live: { tank: [], dealer: [], healer: [] } };
@@ -49,7 +50,7 @@ function meterLivePush(role, amount){
   if (!arr) return;
   arr.push({t: m.sec || 0, v: amount});
 }
-/* 최근 3초 창 밖으로 밀려난 기록 정리 (stepBattle 경과 초가 오를 때마다 호출) */
+/* 최근 DPS_PIP_WINDOW(8)초 창 밖으로 밀려난 기록 정리 (stepBattle 경과 초가 오를 때마다 호출) */
 function meterLivePrune(){
   var m = B.meter;
   if (!m || !m.live) return;
@@ -61,7 +62,7 @@ function meterLivePrune(){
     if (i > 0) arr.splice(0, i);
   }
 }
-/* 최근 3초 창 합계 */
+/* 최근 DPS_PIP_WINDOW(8)초 창 합계 */
 function meterLiveSum(role){
   var m = B.meter;
   if (!m || !m.live) return 0;
@@ -401,8 +402,9 @@ function onEnemyKill(){
     S.maxStage = Math.max(S.maxStage, cleared);
     var ms = claimMilestone(cleared);
     var label = kind === 'mid' ? '중간보스' : '챕터 보스';
-    /* v1.0.15c — 윤회 후 재도달(goldOnly)은 챕터 보스여도 모달 없이 깔끔한 골드 토스트만 */
-    if (ms && ms.goldOnly) toast('💰 Stage ' + cleared + ' 돌파 골드 +' + fmtGoldText(ms.gold));
+    /* v1.0.15c — 윤회 후 재도달(goldOnly)은 챕터 보스여도 모달 없이 깔끔한 골드 토스트만
+       v1.0.15g — 위에서 실제로 지급된 격파 보석(gems)이 있으면 토스트에도 +보석을 함께 표시 (지급 로직과 100% 일치) */
+    if (ms && ms.goldOnly) toast('💰 Stage ' + cleared + ' 돌파 골드 +' + fmtGoldText(ms.gold) + (gems > 0 ? ' · 보석 +' + gems : ''));
     else toast('Stage ' + cleared + ' ' + label + ' 격파! +' + fmtGoldText(g) + ' · 보석 +' + gems + (ms ? ' · 최초 돌파!' : ''));
     /* v1.0.15 — 중간보스 격파음도 챕터 보스와 같은 승리 팡파레(bossClear)로 통일 (stageClear 의 된 소리가 '윈도우 에러음'처럼 들리던 문제) */
     if (typeof sfxPlay === 'function') sfxPlay('bossClear');
@@ -514,31 +516,113 @@ function retreatStage(stageAt){
   return s;
 }
 
+/* ═══════════ v1.0.15g — 자동 안전 파밍 하이브리드(C안) ═══════════
+   전멸·보스 실패로 더 못 밀 때 죽기만 하고 골드 0이 되는 현상을 막기 위해,
+   자동으로 "안전하게 잡히는 가장 높은 일반 층"으로 이동해 안정 파밍한다.
+   · farmMode 'auto'  = 자동 안전 파밍 (기본값) — 실패 지점보다 최대 FARM_SAFE_DROP(15)층 아래까지만 내려가는 하한
+   · farmMode 'fixed' = 이전 층 고정 파밍 (v1.0.11 방식 그대로: 보스 실패만 바로 앞 일반 층 1회 후퇴 · 일반은 제자리)
+   · 최고 층 도전 = farmChallengeGo() — 보스 재도전 또는 다음 층 도전으로 즉시 복귀 (전환 UI 는 상단 STAGE 배지) */
+var FARM_SAFE_DROP = 15;      /* 안전 파밍 하한 — 실패 지점에서 최대 15층 아래까지만 내려간다 */
+function farmModeIsAuto(){ return !S || S.farmMode !== 'fixed'; }
+/* 해당 일반 층이 "안전하게 잡히는" 층인지 추정 (파티 DPS · 탱커 체력 기준) */
+function farmStageSafe(s){
+  if (s <= 1) return true;
+  try {
+    var es = enemyStats(s);
+    var dps = Math.max(1, partyDps());
+    var killT = es.hp / dps;                               /* 예상 처치 시간(초) */
+    if (killT > 6) return false;
+    var hit = es.atk * dmgTakenMul();                      /* 일반 몹 1타 피해(광폭화 없음) */
+    var tankId = (S.heroes && S.heroes.party) ? S.heroes.party.tank : null;
+    var tankHp = (tankId && typeof unitMaxHp === 'function') ? unitMaxHp(tankId) : Math.max(1, partyHpSum());
+    if (hit > tankHp * 0.22) return false;
+    return true;
+  } catch (e) { return true; }
+}
+/* 실패 지점(fromStage) 이하에서 안전하게 잡히는 가장 높은 일반 층 — 하한 FARM_SAFE_DROP 층 */
+function safeFarmStage(fromStage){
+  var hi = Math.max(1, Math.floor(fromStage || 1));
+  while (hi > 1 && isBossStage(hi)) hi--;
+  var floor = Math.max(1, hi - FARM_SAFE_DROP);
+  for (var s = hi; s >= floor; s--){
+    if (isBossStage(s)) continue;
+    if (farmStageSafe(s)) return s;
+  }
+  while (floor > 1 && isBossStage(floor)) floor--;
+  return floor;
+}
+/* 최고 층 도전 대상 — 실패한 보스가 있으면 그 보스, 없으면 최고 기록 + 1 */
+function farmChallengeTarget(){
+  if (S.bossFail > 0) return S.bossFail;
+  return Math.max(1, (S.maxStage || 1) + 1);
+}
+/* 하이브리드 전환 — 안전 파밍(fixed=false) / 이전 층 고정(fixed=true) 으로 이동 */
+function farmGoMode(mode){
+  if (B.dungeon) return {ok:false, msg:'던전 전투 중입니다'};
+  S.farmMode = (mode === 'fixed') ? 'fixed' : 'auto';
+  var ret = S.bossFail > 0 ? retreatStage(S.bossFail) : retreatStage(S.stage || 1);
+  var t = (S.farmMode === 'fixed') ? ret : safeFarmStage(ret);
+  S.hold = true;
+  S.stage = t;
+  B.wipeT = 0;
+  buildUnits(true);
+  startStage(t);
+  saveGame('farmmode');
+  markPanelDirty();
+  toast((S.farmMode === 'fixed' ? '📍 이전 층 고정 파밍 · Stage ' : '🛡 안전 파밍 · Stage ') + t);
+  return {ok:true, stage:t, mode:S.farmMode};
+}
+/* 최고 층 도전 — 실패한 보스/다음 층으로 즉시 복귀해 자동 진행 재개 */
+function farmChallengeGo(){
+  if (B.dungeon) return {ok:false, msg:'던전 전투 중입니다'};
+  var target = farmChallengeTarget();
+  S.bossFail = 0;
+  S.hold = false;
+  B.wipeT = 0;
+  S.stage = target;
+  if ((typeof FXC !== 'undefined' && FXC.lowPower) || (typeof fxcLowPower === 'function' && fxcLowPower())){
+    if (typeof fxcStop === 'function') fxcStop();
+    if (typeof sfxFlush === 'function') sfxFlush();
+  }
+  buildUnits(true);
+  startStage(target);
+  saveGame('farmchallenge');
+  markPanelDirty();
+  toast('⚔ 최고 층 도전 · Stage ' + target + (isMidBoss(target) ? ' 중간보스전 시작!' : (isChapterBoss(target) ? ' 챕터 보스전 시작!' : ' 도전!')));
+  return {ok:true, stage:target};
+}
+
 function reviveAfterWipe(){
   var wasBoss = B.boss, stageAt = B.stage;
   B.wipeT = 0;
   /* v1.0.11 — 전멸 스테이지 추락 방지:
-     · 보스(중간보스·챕터 보스) 실패 → 바로 앞 일반 스테이지로 딱 1회 후퇴(자동 파밍 · S.bossFail 유지)
-     · 일반 스테이지 전멸 → 스테이지를 내리지 않고 현재 S.stage 그대로 제자리 부활 */
+     · 보스(중간보스·챕터 보스) 실패 → 바로 앞 일반 스테이지로 후퇴(자동 파밍 · S.bossFail 유지)
+     · 일반 스테이지 전멸 → 스테이지를 내리지 않고 제자리 부활
+     v1.0.15g — 기본(farmMode 'auto')은 자동 안전 파밍: 안전하게 잡히는 가장 높은 층으로 이동(하한 15층). */
+  var prev = S.stage;
   if (wasBoss){
     S.bossFail = stageAt;
-    S.stage = retreatStage(stageAt);
+    S.stage = farmModeIsAuto() ? safeFarmStage(retreatStage(stageAt)) : retreatStage(stageAt);
   } else {
-    S.stage = stageAt;
+    S.stage = farmModeIsAuto() ? safeFarmStage(retreatStage(stageAt)) : stageAt;
   }
   S.hold = true;
   buildUnits(true);
   startStage(S.stage);
   saveGame('wipe');
   markPanelDirty();
-  toast(wasBoss ? ('Stage ' + S.stage + ' 자동 파밍으로 후퇴') : ('Stage ' + S.stage + ' 재정비 · 제자리 부활'));
+  if (S.stage === prev){
+    toast(wasBoss ? ('Stage ' + S.stage + ' 자동 파밍으로 후퇴') : ('Stage ' + S.stage + ' 재정비 · 제자리 부활'));
+  } else {
+    toast('🛡 Stage ' + S.stage + (wasBoss ? ' 안전 파밍으로 이동' : ' 안전 파밍 · 재정비'));
+  }
 }
 
 function failBoss(reason){
   if (B.wipeT > 0) return;
   var bossStage = B.stage;
   S.bossFail = bossStage;
-  S.stage = retreatStage(bossStage);   /* v1.0.11 — 보스 실패 때만 바로 앞 일반 스테이지로 1회 후퇴(무한 추락 방지) */
+  S.stage = farmModeIsAuto() ? safeFarmStage(retreatStage(bossStage)) : retreatStage(bossStage);   /* v1.0.15g — 자동 안전 파밍(하한 15층) */
   S.hold = true;
   B.wipeT = 0;
   buildUnits(true);
@@ -895,7 +979,7 @@ function abandonBoss(){
   if (!(B.boss && B.hp > 0 && B.wipeT <= 0)) return {ok:false, msg:'보스 교전 중이 아닙니다'};
   var bossStage = B.stage;
   S.bossFail = bossStage;              /* 보스 재도전 버튼 대상 유지 */
-  S.stage = retreatStage(bossStage);   /* 보스 바로 앞 일반 스테이지로 후퇴 */
+  S.stage = farmModeIsAuto() ? safeFarmStage(retreatStage(bossStage)) : retreatStage(bossStage);   /* v1.0.15g — 기본은 안전 파밍으로 후퇴 */
   S.hold = true;                       /* 자동 진행을 멈추고 그 스테이지 일반 사냥 루프 */
   B.wipeT = 0;
   clearBossEnrage();

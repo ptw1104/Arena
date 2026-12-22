@@ -197,30 +197,56 @@ function syncRecruitButtonDots(){
     toggleCls(document.getElementById('bonusPullBtn'), 'has-dot', !!adDot);
   } catch (e) {}
 }
-/* v1.0.15c — 강화 탭 빨간 점: 현재 보유 골드로 [+10] 강화를 한 번에 할 수 있는 스킬·유물 항목이 있을 때만
-   (v1.0.15b 의 '영웅 1레벨업 비용보다 싼 항목' 비교 제거 — 실제 +10 비용 함수 ultCostTotal / relicCostTotal 직결) */
+/* v1.0.15g — [강화] 빨간 점 15% 연동: 각 스킬·유물 "자기 레벨의 15%" (최소 +5 · 최대 +10)를 지금 골드로 올릴 수 있을 때만
+   Lv 1~39 → +5 · 40~46 → +6 · 47~53 → +7 · 54~59 → +8 · 60~66 → +9 · 67+ → +10
+   (v1.0.15c 의 고정 +10 기준을 레벨 비례로 변경 — 강화 탭·서브탭 빨간 점과 카드 버튼의 작은 빨간 점이 같은 판정을 공유) */
+function upgDotStep(lv){ return Math.min(10, Math.max(5, Math.floor((lv || 1) * 0.15))); }
+function ultUpDotReady(id){
+  try {
+    if (!S || !S.heroes || !ULT_BY_ID[id]) return false;
+    var lv = S.ults[id] || 1;
+    if (ultMaxed(id)) return false;
+    var step = upgDotStep(lv);
+    if (ultMaxLv(id) - lv < step) return false;
+    return ultCostTotal(id, step) <= (S.gold || 0);
+  } catch (e) { return false; }
+}
+function relicUpDotReady(id){
+  try {
+    if (!S || !S.heroes || !RELIC_BY_ID[id]) return false;
+    if (relicMaxed(id)) return false;
+    var lv = relicLv(id);
+    var step = upgDotStep(lv);
+    if (relicRemain(id) < step) return false;
+    return relicCostTotal(id, step) <= (S.gold || 0);
+  } catch (e) { return false; }
+}
 function upgCanBuy10Ready(kind){
   try {
     if (!S || !S.heroes) return false;
-    var gold = S.gold || 0, i;
+    var i;
     if (kind !== 'relic'){
-      for (i = 0; i < ULTS.length; i++){
-        var u = ULTS[i];
-        if (ultMaxed(u.id)) continue;
-        if (ultMaxLv(u.id) - (S.ults[u.id] || 1) < 10) continue;      /* +10레벨을 한 번에 올릴 수 있는 상태 */
-        if (ultCostTotal(u.id, 10) <= gold) return true;
-      }
+      for (i = 0; i < ULTS.length; i++){ if (ultUpDotReady(ULTS[i].id)) return true; }
     }
     if (kind !== 'skill'){
-      for (i = 0; i < RELICS.length; i++){
-        var r = RELICS[i];
-        if (relicMaxed(r.id)) continue;
-        if (relicRemain(r.id) < 10) continue;
-        if (relicCostTotal(r.id, 10) <= gold) return true;
-      }
+      for (i = 0; i < RELICS.length; i++){ if (relicUpDotReady(RELICS[i].id)) return true; }
     }
   } catch (e) {}
   return false;
+}
+/* v1.0.15g — 강화 카드의 [+N] 버튼 옆 작은 빨간 점 동기화 (어느 항목 때문에 탭 점이 켜졌는지 즉시 보임) */
+function syncUpgradeCardDots(){
+  try {
+    var i;
+    for (i = 0; i < ULTS.length; i++){
+      var ub = document.getElementById('ultBA-' + ULTS[i].id);
+      if (ub) toggleCls(ub, 'has-dot', ultUpDotReady(ULTS[i].id));
+    }
+    for (i = 0; i < RELICS.length; i++){
+      var rb = document.getElementById('rlBA-' + RELICS[i].id);
+      if (rb) toggleCls(rb, 'has-dot', relicUpDotReady(RELICS[i].id));
+    }
+  } catch (e) {}
 }
 function skillSubDotReady(){ return upgCanBuy10Ready('skill'); }     /* 강화(스킬) — 지금 골드로 궁극기 +10 가능 */
 function relicSubDotReady(){ return upgCanBuy10Ready('relic'); }     /* 강화(유물) — 지금 골드로 유물 x10 가능 */
@@ -1377,15 +1403,18 @@ function updateHud(){
   var campGold = (typeof campTabGoldDotReady === 'function') ? campTabGoldDotReady() : false;
   var recRed = (typeof recruitDotReady === 'function') ? !!recruitDotReady() : false;
   var recGold = (typeof recruitGoldDotReady === 'function') ? !!recruitGoldDotReady() : false;
+  /* v1.0.15g — 2색 알림 점 룰 통일 + 동시 표시: 빨간 점(.has-dot)=지금 할 수 있는 행동 · 금색 점(.has-gdot)=쿨타임 완료.
+     한 탭에 두 조건이 모두 맞으면 덮어쓰지 않고 두 점을 나란히 표시한다 (CSS: .dot + .dot.gdot). */
   toggleCls(document.getElementById('tabCamp'), 'has-dot', !!campRed);
-  toggleCls(document.getElementById('tabCamp'), 'has-gdot', !!campGold && !campRed);
+  toggleCls(document.getElementById('tabCamp'), 'has-gdot', !!campGold);
   toggleCls(document.getElementById('tabParty'), 'has-dot', (typeof partyDotReady === 'function') ? !!partyDotReady() : false);
   toggleCls(document.getElementById('tabParty'), 'has-gdot', false);
   toggleCls(document.getElementById('tabRecruit'), 'has-dot', recRed);
-  toggleCls(document.getElementById('tabRecruit'), 'has-gdot', recGold && !recRed);
+  toggleCls(document.getElementById('tabRecruit'), 'has-gdot', recGold);
   if (typeof syncRecruitButtonDots === 'function') syncRecruitButtonDots();
   toggleCls(document.getElementById('tabUpgrade'), 'has-dot', (typeof upgradeDotReady === 'function') ? !!upgradeDotReady() : false);
   toggleCls(document.getElementById('tabUpgrade'), 'has-gdot', false);
+  if (typeof syncUpgradeCardDots === 'function') syncUpgradeCardDots();
   /* 파티 서브탭 — [출전] = 출전 3인 승급 가능 / [보유 영웅] = 승급·영혼 교환 가능 */
   toggleCls(document.getElementById('partySubTabDeploy'), 'has-dot', (typeof deploySubDotReady === 'function') ? !!deploySubDotReady() : false);
   toggleCls(document.getElementById('partySubTabRoster'), 'has-dot', (typeof rosterSubDotReady === 'function') ? !!rosterSubDotReady() : false);
@@ -1396,7 +1425,7 @@ function updateHud(){
   var campSubRed = (typeof dungeonAdDotReady === 'function') ? dungeonAdDotReady() : false;
   var campSubGold = (typeof dungeonReady === 'function' && dungeonReady()) || (typeof gemMineReady === 'function' && gemMineReady());
   toggleCls(document.getElementById('campSubTabMain'), 'has-dot', !!campSubRed);
-  toggleCls(document.getElementById('campSubTabMain'), 'has-gdot', !!campSubGold && !campSubRed);
+  toggleCls(document.getElementById('campSubTabMain'), 'has-gdot', !!campSubGold);   /* v1.0.15g — 두 조건 동시 표시 */
   var gemCard = document.getElementById('dgCardGem');
   if (gemCard){ toggleCls(gemCard, 'has-gdot', (typeof gemMineReady === 'function') && gemMineReady()); toggleCls(gemCard, 'has-dot', false); }
   var goldCard = document.getElementById('dgCardGold');

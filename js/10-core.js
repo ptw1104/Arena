@@ -199,6 +199,7 @@ function defaultState(){
     claimedMail: {},               /* v1.0.15f — 전체 우편 보상함 수령 기록 { 보상 id: 수령 시각 ms } · 윤회·클라우드 저장에도 영구 유지 */
     stage: 1, maxStage: 1,
     hold: false, bossFail: 0,
+    farmMode: 'auto',   /* v1.0.15g — 자동 안전 파밍 하이브리드: 'auto'(기본 안전 파밍) · 'fixed'(이전 층 고정) */
     rebirths: 0, totalGold: 0,
     dungeonAt: 0, freePullAt: 0, gemMineAt: 0,   /* v1.0.15f — 새 게임(1층) 시작하자마자 황금 유적·보석 광산 즉시 1판 체험 가능(시작 쿨타임 0) */
     heroes: {
@@ -233,7 +234,7 @@ function stateGroups(){
             attDay: (S.attDay || 0) % 7, attLast: S.attLast || '',
             claimedMail: S.claimedMail || {},
             stage: S.stage, maxStage: S.maxStage,
-            hold: S.hold, bossFail: S.bossFail, rebirths: S.rebirths, totalGold: S.totalGold,
+            hold: S.hold, bossFail: S.bossFail, farmMode: S.farmMode === 'fixed' ? 'fixed' : 'auto', rebirths: S.rebirths, totalGold: S.totalGold,
             dungeonAt: S.dungeonAt, freePullAt: S.freePullAt, gemMineAt: S.gemMineAt,
             talents: S.talents, dgTier: S.dgTier, dgSelTier: S.dgSelTier, sanctum: S.sanctum},
     heroes: {owned: S.heroes.owned, party: S.heroes.party},
@@ -369,6 +370,7 @@ function loadGame(){
       : (Math.floor((st.stage - 1) / 10) + 1);
     st.hold = !!stats.hold;
     st.bossFail = Math.floor(safeNum(stats.bossFail, 0));
+    st.farmMode = (stats.farmMode === 'fixed') ? 'fixed' : 'auto';   /* v1.0.15g — 옛 저장은 기본 자동 안전 파밍 */
     st.rebirths = Math.floor(safeNum(stats.rebirths, 0));
     st.totalGold = safeNum(stats.totalGold, 0);
     st.dungeonAt = safeNum(stats.dungeonAt, 0);
@@ -1582,6 +1584,8 @@ function milestoneReward(stage){
   var gems = isChapter ? (30 + chapter * 8) : (12 + chapter * 4);
   var gold = Math.ceil(enemyStats(stage).gold * (isChapter ? 100 : 60) * goldMul());
   var tickets = isChapter ? 10 : 3;
+  /* v1.0.15g — 제2·제3 순환 첫 돌파 보상 상향: Stage 60(제2 순환) 모집권 15장 · Stage 120(제3 순환) 20장 (이후 60층마다 +5장) */
+  if (isChapter && stage >= 60 && stage % 60 === 0) tickets = 10 + 5 * Math.floor(stage / 60);
   if (stage % 25 === 0){ tickets += 3; gems = Math.ceil(gems * 1.5); }
   return {stage:stage, kind:isChapter ? 'chapter' : 'mid', gems:gems, gold:gold, tickets:tickets, modal:isChapter};
 }

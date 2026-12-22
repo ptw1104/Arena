@@ -271,15 +271,32 @@ function syncInstantDgButton(kind, st){
   if (!row) return;
   var hide = !caAdsRewardedEnabled() || !st || st.ready || st.inDungeon;
   if (row.hidden !== hide) row.hidden = hide;
-  /* v1.0.15b — 남은 광고 횟수에 따른 빨간 점(has-dot)·잠금 상태 동기화 */
+  /* v1.0.15b — 남은 광고 횟수에 따른 빨간 점(has-dot)·잠금 상태 동기화
+     v1.0.15g — 버튼 안 [오늘 X / 5회 사용] 문구도 실시간 갱신 (광고 시청·자정 초기화 직후 즉시 반영) */
   var btn = document.getElementById('instantDgBtn-' + kind);
   if (btn && caAdsRewardedEnabled()){
-    var left = caAdsRemaining(caAdsDgKey(kind) || 'dungeon_gem');
+    var dgKey = caAdsDgKey(kind) || 'dungeon_gem';
+    var lim = caAdsLimit(dgKey);
+    var left = caAdsRemaining(dgKey);
     if (btn.classList){
       if (left > 0){ btn.classList.add('has-dot'); btn.classList.remove('used'); }
       else { btn.classList.remove('has-dot'); btn.classList.add('used'); }
     }
     if (btn.disabled !== (left <= 0)) btn.disabled = (left <= 0);
+    var nm = kind === 'gem' ? '보석 광산' : '황금 유적';
+    var sec = caAdsWaitSecs();
+    var used = lim - left;
+    var wantPlain = left > 0
+      ? ('⏳ 즉시 입장 (' + sec + '초)' + nm + ' · 오늘 ' + used + ' / ' + lim + '회 사용')
+      : ('⏳ 즉시 입장 (' + sec + '초) — 오늘 ' + lim + '회 모두 사용자정에 다시 충전됩니다');
+    var curPlain = String(btn.textContent || '').replace(/\s+/g, ' ').trim();
+    if (curPlain !== wantPlain){
+      var label = left > 0
+        ? ('⏳ 즉시 입장 (' + sec + '초)<small>' + nm + ' · 오늘 ' + used + ' / ' + lim + '회 사용</small>')
+        : ('⏳ 즉시 입장 (' + sec + '초) — 오늘 ' + lim + '회 모두 사용<small>자정에 다시 충전됩니다</small>');
+      if (typeof btn.setAttribute === 'function') btn.setAttribute('aria-label', nm + ' ' + sec + '초 대기 후 즉시 입장');
+      btn.innerHTML = (left > 0 ? '<span class="dot" aria-hidden="true"></span>' : '') + label;
+    }
   }
 }
 function handleInstantDungeon(kind){

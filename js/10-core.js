@@ -1788,6 +1788,8 @@ function refreshAfterLoad(){
   buildUnits(true);
   startStage(S.stage);
   if (typeof renderPartyArt === 'function') renderPartyArt();
+  /* v1.0.15 — 불러오기·초기화 뒤에는 원정 탭 재사용 서명을 비워 다음 렌더에서 새로 그리게 한다 */
+  if (typeof invalidateCampRender === 'function') invalidateCampRender();
   if (typeof renderTabs === 'function') renderTabs();
   if (typeof renderPanel === 'function') renderPanel();
   if (typeof updateHud === 'function') updateHud();

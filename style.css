@@ -431,7 +431,7 @@ html.low-power .arena-bg .arena-bg-img{transition:none}
 
 /* ============ 패널 ============ */
 #panel{
-  flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch;
+  flex:1 1 auto; min-height:0; overflow-y:auto;
   padding:10px 12px calc(84px + var(--safe-b)); overscroll-behavior:contain;
 }
 .view{display:none}
@@ -3498,6 +3498,58 @@ button.res{-webkit-appearance:none; appearance:none; cursor:pointer}
   .gacha-screen .crow{ gap: 8px; }
   .gacha-screen .cgrid .gcard{ --gcw: clamp(58px, min(18.6vw, 9.6vh), 92px); }
   .gacha-screen .cgrid.single .gcard{ --gcw: clamp(112px, min(34vw, 18vh), 150px); }
+}
+
+/* ============================================================================
+   🏕 v1.0.15 — iOS WebKit GPU 타일 드롭 · 합성기 크래시 대응 (원정 탭 중심 CSS 정리)
+   · 증상: iOS 18.7 홈 화면 앱(440×894)에서 '원정' 탭을 누르면 #panel 본문이 새까맣게 날아가고
+     탭 바 아이콘까지 일부 소실되다 1~3초 뒤 타이틀 화면으로 강제 리로드. JS 예외 0 · 최근 행동은 항상 원정 탭.
+   · 대응: ① 탭 전환 때 #v-camp 를 통째로 재생성하지 않도록 JS(renderCamp→patchCamp)에서 노드를 재사용(50-panels.js).
+           ② 합성 레이어·타일 메모리를 먹는 장식(이중 그라디언트 · 다중 inset 그림자 · clip-path · 무한 opacity 점)을
+              iOS 저전력(html.low-power)에서 정적·단순 표현으로 내린다. PC·데스크톱은 기존 그대로.
+           ③ #panel 스크롤 레이어 · #tabs · .view 에 깔끔한 경계(contain/isolation)만 두고
+              과도한 will-change · 중첩 transform 은 쓰지 않는다.
+   ============================================================================ */
+/* ① 레이어 경계 — #panel(스크롤 컨테이너) · #tabs(하단 4탭) · .view(탭 본문) */
+#panel{ contain: layout paint; }
+#tabs{ position: relative; z-index: 2; isolation: isolate; }
+.view{ contain: layout style; }
+/* ② 원정 탭 — 던전 카드 이중 linear-gradient(2겹 배경) → 단일 그라디언트 */
+.camp-slim.dg-card{ background: linear-gradient(180deg, #1d1a24 0%, #100e14 100%); }
+.camp-slim.dg-card:not(.gold-dg){ background: linear-gradient(180deg, #16202e 0%, #0c1119 100%); }
+/* ③ iOS 저전력(low-power) — 원정 탭 카드·성물·윤회 카드의 다중 그림자 · 2겹 그라디언트 · clip-path 단순화 */
+html.low-power .camp-card,
+html.low-power .camp-slim,
+html.low-power .cs-btn{ box-shadow: none; }
+html.low-power .camp-slim.dg-card{ background: #171420; }
+html.low-power .camp-slim.dg-card:not(.gold-dg){ background: #121a26; }
+html.low-power .dg-card:not(.gold-dg) .tier-tag,
+html.low-power .camp-slim .tier-tag{ background: #3a2c14; box-shadow: none; }
+html.low-power .dg-prog i{ background: #d8b15c; }
+html.low-power .sanctum-card{ background: #121622; border-color: #2e2a3f; }
+html.low-power .sanctum-ico{ background: rgba(255,255,255,.06); box-shadow: none; }
+html.low-power .rebirth-card{ background: #1a1410; }
+html.low-power .rebirth-card.can{ box-shadow: none; }
+html.low-power .unlock-card .unlock-row .unlock-flag{ box-shadow: none; }
+html.low-power .sec-title{ clip-path: none; border-radius: 0 8px 8px 0; }
+html.low-power .camp-subtab.on{ background: #61111f; box-shadow: none; }
+/* ④ 무한 opacity 펄스(.dot 룬 젬 · 보스/순환 배지 · 다음 해금 깃발) → 저전력에서는 정적 표시 (합성 레이어 0) */
+html.low-power .dot{ animation: none; opacity: 1; }
+html.low-power .unlock-row.next .unlock-flag{ animation: none; opacity: 1; }
+html.low-power .sc-cycle,
+html.low-power .sc-boss,
+html.low-power .boss-btn.retry{ animation: none; opacity: 1; }
+
+/* ============ v1.0.15 🎴 PC 모집 결과 화면 — 천장 배지 위치 · 안내 줄 여백 ============ */
+/* ① 100회 천장 배지(.oc-pity): 카드 우하단 → 우상단(직업 아이콘 왼쪽) 빈 자리로 이동해
+    '신화 영혼 파편 +10' 같은 카드 하단 설명 글자와 겹치지 않게 한다. */
+.gcard.open .oc-pity{ top:2px; right:21px; bottom:auto; left:auto; }
+/* ② '100회 천장 발동!' 안내 줄(#pullPityNote): 카드(고등급 카드는 결과에서 1.08배 확대·그림자 포함)와
+    겹치지 않도록 위쪽 여유를 둔다. 모바일 v1.0.14 세로 가운데 정렬은 margin-top·margin-bottom:auto 로 유지된다. */
+#pullPityNote{ margin-top:10px; }
+@media (min-width: 900px){ #pullPityNote{ margin-top:12px; } }
+@media (max-width: 899.98px){
+  .gcard.open .oc-pity{ top:1px; right:20px; font-size:6px; padding:0 2px; }
 }
 
 

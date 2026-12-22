@@ -139,12 +139,25 @@
     try { localStorage.setItem(CFG.BC_KEY, JSON.stringify(buildBc(_clean))); } catch (e) {}
   }
 
-  /* 행동·스킬·모달 전환은 1.5초에 최대 1회만 즉시 반영 — 튕김 직전 상태를 놓치지 않도록 */
+  /* 행동·스킬·모달 전환은 바로 반영 — 튕김 직전 상태를 놓치지 않도록
+     v1.0.15 — 1.5초 스로틀을 120ms + 예약 플러시로 낮췄다. 탭을 연달아 눌러도(예: 원정→강화→모집)
+     마지막 탭 클릭까지 cg:bc 에 남아, 다음 튕김 로그의 '직전 행동'이 실제 마지막 행동과 일치한다. */
+  var _bcEventT = 0;
   function writeBcEvent(){
     var now = Date.now();
-    if (now - _lastEventWriteAt < 1500) return;
-    _lastEventWriteAt = now;
-    writeBc(true);
+    var wait = 120 - (now - _lastEventWriteAt);
+    if (wait <= 0){
+      _lastEventWriteAt = now;
+      writeBc(true);
+      return;
+    }
+    if (!_bcEventT && typeof setTimeout === 'function'){
+      _bcEventT = setTimeout(function(){
+        _bcEventT = 0;
+        _lastEventWriteAt = Date.now();
+        writeBc(true);
+      }, wait);
+    }
   }
 
   function noteAction(a){

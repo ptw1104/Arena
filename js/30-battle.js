@@ -402,7 +402,8 @@ function onEnemyKill(){
     var ms = claimMilestone(cleared);
     var label = kind === 'mid' ? '중간보스' : '챕터 보스';
     toast('Stage ' + cleared + ' ' + label + ' 격파! +' + fmtGoldText(g) + ' · 보석 +' + gems + (ms ? ' · 최초 돌파!' : ''));
-    if (typeof sfxPlay === 'function') sfxPlay(kind === 'boss' ? 'bossClear' : 'stageClear');
+    /* v1.0.15 — 중간보스 격파음도 챕터 보스와 같은 승리 팡파레(bossClear)로 통일 (stageClear 의 된 소리가 '윈도우 에러음'처럼 들리던 문제) */
+    if (typeof sfxPlay === 'function') sfxPlay('bossClear');
     saveGame('boss');
     markPanelDirty();
     /* 최초 돌파 보상 팝업 통합 — 다음 스테이지 진입에서 챕터 스토리 팝업이 뜨는 구간이면

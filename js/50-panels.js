@@ -934,13 +934,117 @@ function campSubTabsHtml(){
   return h;
 }
 
+/* ===== v1.0.15 — 원정 탭 재사용 렌더 (iOS WebKit GPU 타일 드롭·합성기 크래시 대응) =====
+   탭을 오갈 때마다 #v-camp 를 통째로 innerHTML 재생성(자식 전부 파괴 → 재생성 → 이미지 재디코딩 → 합성 레이어 재할당)하지 않는다.
+   · 같은 서브탭이고 구조 서명(campRenderSig)이 같으면: 이미 그려 둔 노드를 그대로 두고 patchCamp() 로 숫자·문구만 국소 갱신.
+   · 구조가 바뀔 때만(서브탭 전환 · 윤회/성물 · 마일스톤/던전 Tier 변화) 다시 그린다.
+   · 저장 불러오기/초기화 직후처럼 DOM 을 무효화해야 할 때는 invalidateCampRender() 로 서명을 비운다. */
+function campRenderSig(){
+  if (campSubTab === 'unlock'){
+    var sanc = '';
+    try { sanc = JSON.stringify(S.sanctum || {}); } catch (e) { sanc = ''; }
+    return 'u|' + (S.rebirths || 0) + '|' + (canUseTalents() ? 1 : 0) + '|' + (hasUnlock('transcend') ? 1 : 0) + '|' + sanc;
+  }
+  /* 전투·던전: 다음 돌파 마일스톤 · 던전 Tier · 윤회 횟수(던전 Tier 해금 조건)만 구조에 영향 */
+  return 'm|' + nextMilestoneStage() + '|' + dungeonTier('gem') + '|' + dungeonTier('gold') + '|' + (S.rebirths || 0);
+}
+function invalidateCampRender(){
+  var el = document.getElementById('v-camp');
+  if (el && el.removeAttribute) el.removeAttribute('data-camp-sig');
+}
+function setCampText(id, txt){
+  var el = document.getElementById(id);
+  if (el && el.textContent !== txt) el.textContent = txt;
+}
+function setCampHtml(id, html){
+  var el = document.getElementById(id);
+  if (el && el.innerHTML !== html) el.innerHTML = html;
+}
+/* 귀속 성물 합산 요약 HTML — 초기 렌더와 patchCamp 가 같은 문자열을 쓴다 */
+function sanctumSumHtml(){
+  var ownedRelics = 0;
+  for (var p = 0; p < SANCTUM_POOL.length; p++){
+    if (sanctumLv(SANCTUM_POOL[p].id) > 0) ownedRelics++;
+  }
+  var h = '<span>성물 <b>' + ownedRelics + ' / ' + SANCTUM_POOL.length + '</b></span>'
+    + (rebirthRelicSum('atk') ? '<span>공격력 <b>+' + pctText(rebirthRelicSum('atk')) + '</b></span>' : '')
+    + (rebirthRelicSum('hp') ? '<span>체력 <b>+' + pctText(rebirthRelicSum('hp')) + '</b></span>' : '')
+    + (rebirthRelicSum('gold') ? '<span>골드 <b>+' + pctText(rebirthRelicSum('gold')) + '</b></span>' : '')
+    + (rebirthRelicSum('cdmg') ? '<span>치명타 피해 <b>+' + pctText(rebirthRelicSum('cdmg')) + '</b></span>' : '')
+    + (rebirthRelicSum('crit') ? '<span>치명타 확률 <b>+' + pctText(rebirthRelicSum('crit')) + '</b></span>' : '')
+    + (rebirthRelicSum('gem') ? '<span>보석 <b>+' + pctText(rebirthRelicSum('gem')) + '</b></span>' : '');
+  return h;
+}
+/* 이미 그려진 #v-camp 안에서 자주 바뀌는 값만 국소 갱신 (노드 파괴 · innerHTML 통째 교체 0) */
+function patchCamp(){
+  if (campSubTab === 'main'){
+    var bossStage = S.bossFail > 0 ? S.bossFail : nextBossStage(S.stage);
+    var bossInfo = stageEnemyInfo(bossStage);
+    setCampText('campMaxStage', '최고 Stage ' + S.maxStage);
+    setCampHtml('campFieldLine', '전장 <b>Stage ' + S.stage + '</b> · ' + REGIONS[bandOf(S.stage)]);
+    setCampHtml('campNextBoss', '다음 보스 <b>Stage ' + bossStage + '</b> ' + bossInfo.name + (isChapterBoss(bossStage) ? ' (챕터 대보스)' : ' (중간보스)'));
+    var nextMs = nextMilestoneStage(), msRw = milestoneReward(nextMs);
+    if (msRw){
+      setCampText('campMileTag', 'Stage ' + nextMs);
+      setCampText('campMileSub', '보석 +' + fmtExact(msRw.gems) + ' · 골드 +' + fmt(msRw.gold) + (msRw.tickets ? ' · 모집권 +' + fmtExact(msRw.tickets) : '') + ' · 최초 1회');
+      setCampText('campMileProg', '돌파 ' + (S.mile || 0));
+    }
+    var mprev = dungeonRewardPreview('gem');
+    var mNextLock = dungeonTierLocked(mprev.tier + 1);
+    setCampText('campGemTier', 'Tier ' + mprev.tier);
+    setCampText('campGemSub', '10분마다 · 13초 미니 전투 · 처치 시 보석 +' + fmtExact(mprev.gems) + ' (황금 유적 보석 몫 포함)');
+    setCampText('campGemNext', mNextLock ? 'Tier ' + (mprev.tier + 1) + '는 윤회 1회 후 해금' : '처치 시 ' + gemMineNextTierText(mprev.tier + 1));
+    var gprev = dungeonRewardPreview('gold');
+    var gNextLock = dungeonTierLocked(gprev.tier + 1);
+    setCampText('campGoldTier', 'Tier ' + gprev.tier);
+    setCampHtml('campGoldSub', '10분마다 · 13초 미니 전투 · 처치 시 +' + fmtGold(gprev.gold));
+    setCampText('campGoldNext', gNextLock ? 'Tier ' + (gprev.tier + 1) + '는 윤회 1회 후 해금' : '처치 시 Tier ' + (gprev.tier + 1) + ' 해금 · 보상 ' + DUNGEON_TIER_REWARD + '배');
+    setCampText('campRecCnt', S.rebirths + '회 윤회 · 보스 ' + Math.floor(S.maxStage / 10) + '회 격파');
+    setCampText('campPower', fmt(combatPower()));
+    setCampText('campDps', fmt(partyDps()));
+    setCampText('campTickets', fmtExact(S.tickets));
+    setCampText('campSouls', fmtExact(soulTotal()));
+    return;
+  }
+  /* 윤회 서브탭 — 윤회 카드 숫자 · 특성 버튼 · 성물 합산 */
+  var medals = rebirthMedalGain();
+  var can = canRebirth();
+  setCampText('campMedalGain', '+' + medals + ' 훈장');
+  setCampHtml('campRebNeed', '필요 <b>Stage ' + REBIRTH_MIN + '</b> (현재 ' + S.maxStage + ')');
+  setCampHtml('campRebMedals', '보유 훈장 <b>' + S.medals + '</b> · 누적 <b>' + S.medalTotal + ' → ' + (S.medalTotal + medals) + '</b>');
+  setCampHtml('campRebBonus', '영구 효과 피해 <b>+' + pctText(0.12 * (S.medalTotal + medals)) + '</b> · 골드 <b>+' + pctText(0.08 * (S.medalTotal + medals)) + '</b>');
+  var rcard = document.getElementById('campRebirthCard');
+  if (rcard && rcard.classList) toggleCls(rcard, 'can', can);
+  var rbtn = document.getElementById('campRebirthBtn');
+  if (rbtn){
+    var rlbl = can ? ('윤회 · 훈장 ' + medals + '개') : ('Stage ' + REBIRTH_MIN + ' 도달 시 가능');
+    if (rbtn.textContent !== rlbl) rbtn.textContent = rlbl;
+    if (rbtn.disabled !== !can) rbtn.disabled = !can;
+  }
+  if (canUseTalents()){
+    for (var ti = 0; ti < TALENTS.length; ti++){
+      if (typeof patchTalentRow === 'function') patchTalentRow(TALENTS[ti].id);
+    }
+  }
+  setCampText('talentHeadCnt', canUseTalents() ? ('보유 훈장 ' + S.medals + '개') : '윤회 3회 해금');
+  setCampHtml('campSanctumSum', sanctumSumHtml());
+}
+
 function renderCamp(){
   var el = document.getElementById('v-camp');
   if (!el) return;
-  var h = campSubTabsHtml();
-  if (campSubTab === 'unlock') h += campUnlockHtml();
-  else h += campMainHtml();
-  el.innerHTML = h;
+  var sig = campRenderSig();
+  if (el.getAttribute && el.getAttribute('data-camp-sig') === sig && el.firstChild){
+    /* 이미 그려 둔 원정 화면 재사용 — 숫자·문구만 국소 패치 (DOM 재생성 0) */
+    patchCamp();
+  } else {
+    var h = campSubTabsHtml();
+    if (campSubTab === 'unlock') h += campUnlockHtml();
+    else h += campMainHtml();
+    el.innerHTML = h;
+    if (el.setAttribute) el.setAttribute('data-camp-sig', sig);
+    patchCamp();
+  }
   refreshAffordability();
   if (typeof resetDomCache === 'function') resetDomCache();
 }
@@ -954,10 +1058,10 @@ function campMainHtml(){
 
   /* 보스 원정 */
   h += '<div class="card camp-card">';
-  h += '<div class="camp-head"><b>보스 원정</b><span class="cnt">최고 Stage ' + S.maxStage + '</span></div>';
+  h += '<div class="camp-head"><b>보스 원정</b><span class="cnt" id="campMaxStage">최고 Stage ' + S.maxStage + '</span></div>';
   h += '<div class="camp-inline">'
-    + '<span>전장 <b>Stage ' + S.stage + '</b> · ' + REGIONS[bandOf(S.stage)] + '</span>'
-    + '<span>다음 보스 <b>Stage ' + bossStage + '</b> ' + bossInfo.name + (isChapterBoss(bossStage) ? ' (챕터 대보스)' : ' (중간보스)') + '</span>'
+    + '<span id="campFieldLine">전장 <b>Stage ' + S.stage + '</b> · ' + REGIONS[bandOf(S.stage)] + '</span>'
+    + '<span id="campNextBoss">다음 보스 <b>Stage ' + bossStage + '</b> ' + bossInfo.name + (isChapterBoss(bossStage) ? ' (챕터 대보스)' : ' (중간보스)') + '</span>'
     + '</div>';
   /* 보스 교전 중에는 '교전 중…' 배지 대신 누를 수 있는 '보스 포기'(bossAbandon) 버튼으로 활성화 */
   var fighting = (st.mode === 'fighting');
@@ -973,9 +1077,9 @@ function campMainHtml(){
   var msRw = milestoneReward(nextMs);
   if (msRw){
     h += '<div class="card camp-slim mile-slim">'
-      + '<div class="cs-info"><b>최초 돌파 보상 <span class="tier-tag">Stage ' + nextMs + '</span></b>'
-      + '<span class="sub">보석 +' + fmtExact(msRw.gems) + ' · 골드 +' + fmt(msRw.gold) + (msRw.tickets ? ' · 모집권 +' + fmtExact(msRw.tickets) : '') + ' · 최초 1회</span></div>'
-      + '<span class="mile-prog">돌파 ' + (S.mile || 0) + '</span>'
+      + '<div class="cs-info"><b>최초 돌파 보상 <span class="tier-tag" id="campMileTag">Stage ' + nextMs + '</span></b>'
+      + '<span class="sub" id="campMileSub">보석 +' + fmtExact(msRw.gems) + ' · 골드 +' + fmt(msRw.gold) + (msRw.tickets ? ' · 모집권 +' + fmtExact(msRw.tickets) : '') + ' · 최초 1회</span></div>'
+      + '<span class="mile-prog" id="campMileProg">돌파 ' + (S.mile || 0) + '</span>'
       + '</div>';
   }
 
@@ -986,9 +1090,9 @@ function campMainHtml(){
   var mNextLock = dungeonTierLocked(mprev.tier + 1);
   h += '<div id="dgCardGem" class="card camp-slim dg-card gem-dg' + (mineReady ? ' has-dot' : '') + '">'
     + '<span class="dot" aria-hidden="true"></span>'
-    + '<div class="cs-info"><b>보석 광산 <span class="tier-tag">Tier ' + mprev.tier + '</span></b>'
-    + '<span class="sub">10분마다 · 13초 미니 전투 · 처치 시 보석 +' + fmtExact(mprev.gems) + ' (황금 유적 보석 몫 포함)</span>'
-    + '<span class="sub dg-next">' + (mNextLock ? 'Tier ' + (mprev.tier + 1) + '는 윤회 1회 후 해금' : '처치 시 ' + gemMineNextTierText(mprev.tier + 1)) + '</span></div>'
+    + '<div class="cs-info"><b>보석 광산 <span class="tier-tag" id="campGemTier">Tier ' + mprev.tier + '</span></b>'
+    + '<span class="sub" id="campGemSub">10분마다 · 13초 미니 전투 · 처치 시 보석 +' + fmtExact(mprev.gems) + ' (황금 유적 보석 몫 포함)</span>'
+    + '<span class="sub dg-next" id="campGemNext">' + (mNextLock ? 'Tier ' + (mprev.tier + 1) + '는 윤회 1회 후 해금' : '처치 시 ' + gemMineNextTierText(mprev.tier + 1)) + '</span></div>'
     + '<button id="dgBtnGem" class="btn cyan cs-btn" type="button" data-act="gemMine" data-cd="gemMine" ' + (mineSt.disabled ? 'disabled' : '') + '>'
     + mineSt.txt + '</button>'
     + '<div class="dg-prog" aria-hidden="true"><i id="dgProgGem" style="width:' + mineSt.prog + '%"></i></div>'
@@ -1002,9 +1106,9 @@ function campMainHtml(){
   var gNextLock = dungeonTierLocked(gprev.tier + 1);
   h += '<div id="dgCardGold" class="card camp-slim dg-card gold-dg' + (ready ? ' has-dot' : '') + '">'
     + '<span class="dot" aria-hidden="true"></span>'
-    + '<div class="cs-info"><b>황금 유적 <span class="tier-tag">Tier ' + gprev.tier + '</span></b>'
-    + '<span class="sub">10분마다 · 13초 미니 전투 · 처치 시 +' + fmtGold(gprev.gold) + '</span>'
-    + '<span class="sub dg-next">' + (gNextLock ? 'Tier ' + (gprev.tier + 1) + '는 윤회 1회 후 해금' : '처치 시 Tier ' + (gprev.tier + 1) + ' 해금 · 보상 ' + DUNGEON_TIER_REWARD + '배') + '</span></div>'
+    + '<div class="cs-info"><b>황금 유적 <span class="tier-tag" id="campGoldTier">Tier ' + gprev.tier + '</span></b>'
+    + '<span class="sub" id="campGoldSub">10분마다 · 13초 미니 전투 · 처치 시 +' + fmtGold(gprev.gold) + '</span>'
+    + '<span class="sub dg-next" id="campGoldNext">' + (gNextLock ? 'Tier ' + (gprev.tier + 1) + '는 윤회 1회 후 해금' : '처치 시 Tier ' + (gprev.tier + 1) + ' 해금 · 보상 ' + DUNGEON_TIER_REWARD + '배') + '</span></div>'
     + '<button id="dgBtnGold" class="btn gold cs-btn" type="button" data-act="dungeon" data-cd="dungeon" ' + (goldSt.disabled ? 'disabled' : '') + '>'
     + goldSt.txt + '</button>'
     + '<div class="dg-prog" aria-hidden="true"><i id="dgProgGold" style="width:' + goldSt.prog + '%"></i></div>'
@@ -1014,12 +1118,12 @@ function campMainHtml(){
 
   /* 전투 기록 요약 (윤회는 [윤회 · 특전] 서브탭 · 초기화는 ⚙️ 설정) — 카드 안에는 기록 숫자만 */
   h += '<div class="card camp-card">'
-    + '<div class="camp-head"><b>전투 기록</b><span class="cnt">' + S.rebirths + '회 윤회 · 보스 ' + Math.floor(S.maxStage / 10) + '회 격파</span></div>'
+    + '<div class="camp-head"><b>전투 기록</b><span class="cnt" id="campRecCnt">' + S.rebirths + '회 윤회 · 보스 ' + Math.floor(S.maxStage / 10) + '회 격파</span></div>'
     + '<div class="camp-inline">'
-    + '<span>전투력 <b>' + fmt(combatPower()) + '</b></span>'
-    + '<span>초당 피해 <b>' + fmt(partyDps()) + '</b></span>'
-    + '<span>모집권 <b>' + fmtExact(S.tickets) + '</b></span>'
-    + '<span>영혼 파편 <b>' + fmtExact(soulTotal()) + '</b></span>'
+    + '<span>전투력 <b id="campPower">' + fmt(combatPower()) + '</b></span>'
+    + '<span>초당 피해 <b id="campDps">' + fmt(partyDps()) + '</b></span>'
+    + '<span>모집권 <b id="campTickets">' + fmtExact(S.tickets) + '</b></span>'
+    + '<span>영혼 파편 <b id="campSouls">' + fmtExact(soulTotal()) + '</b></span>'
     + '</div>'
     + '</div>';
   /* 1번 서브탭(전투 · 던전) 끝 — 수동/빠른 저장 버튼 삭제 (자동 저장 · 클라우드 자동 동기화만 사용) */
@@ -1031,18 +1135,18 @@ function rebirthCardHtml(){
   var h = '';
   var medals = rebirthMedalGain();
   var can = canRebirth();
-  h += '<div class="card camp-card rebirth-card ' + (can ? 'can' : '') + '">'
-    + '<div class="camp-head"><b>윤회</b><span class="lv">모래시계 뒤집기</span><span class="medal-gain">+' + medals + ' 훈장</span></div>'
+  h += '<div id="campRebirthCard" class="card camp-card rebirth-card ' + (can ? 'can' : '') + '">'
+    + '<div class="camp-head"><b>윤회</b><span class="lv">모래시계 뒤집기</span><span class="medal-gain" id="campMedalGain">+' + medals + ' 훈장</span></div>'
     + '<div class="camp-inline">'
-    + '<span>필요 <b>Stage ' + REBIRTH_MIN + '</b> (현재 ' + S.maxStage + ')</span>'
-    + '<span>보유 훈장 <b>' + S.medals + '</b> · 누적 <b>' + S.medalTotal + ' → ' + (S.medalTotal + medals) + '</b></span>'
-    + '<span>영구 효과 피해 <b>+' + pctText(0.12 * (S.medalTotal + medals)) + '</b> · 골드 <b>+' + pctText(0.08 * (S.medalTotal + medals)) + '</b></span>'
+    + '<span id="campRebNeed">필요 <b>Stage ' + REBIRTH_MIN + '</b> (현재 ' + S.maxStage + ')</span>'
+    + '<span id="campRebMedals">보유 훈장 <b>' + S.medals + '</b> · 누적 <b>' + S.medalTotal + ' → ' + (S.medalTotal + medals) + '</b></span>'
+    + '<span id="campRebBonus">영구 효과 피해 <b>+' + pctText(0.12 * (S.medalTotal + medals)) + '</b> · 골드 <b>+' + pctText(0.08 * (S.medalTotal + medals)) + '</b></span>'
     + '</div>'
     + '<div class="kept-rows">'
     + '<p class="kept-row keep-row"><span class="keep">✅ 유지</span> 영웅·성급·성물·특성·보석·특전·던전Tier</p>'
     + '<p class="kept-row reset-row"><span class="reset">🔄 초기화</span> 영웅Lv·유물·궁극기·스테이지(' + fastStartStage() + '부터)·골드</p>'
     + '</div>'
-    + '<button class="btn gold camp-btn" type="button" data-act="rebirthAsk" ' + (can ? '' : 'disabled') + '>' + (can ? '윤회 · 훈장 ' + medals + '개' : 'Stage ' + REBIRTH_MIN + ' 도달 시 가능') + '</button>'
+    + '<button id="campRebirthBtn" class="btn gold camp-btn" type="button" data-act="rebirthAsk" ' + (can ? '' : 'disabled') + '>' + (can ? '윤회 · 훈장 ' + medals + '개' : 'Stage ' + REBIRTH_MIN + ' 도달 시 가능') + '</button>'
     + '</div>';
   return h;
 }
@@ -1073,10 +1177,8 @@ function campRelicHtml(){
   /* 귀속 성물 보관함 (윤회 제단 · 성물 소환) — 하단 배치 */
   h += '<div class="sec-title">귀속 성물 보관함<span class="cnt">윤회 제단 · 성물 소환</span></div>';
   h += '<div class="sanctum-grid">';
-  var ownedRelics = 0;
   for (var p = 0; p < SANCTUM_POOL.length; p++){
     var sr = SANCTUM_POOL[p], slv = sanctumLv(sr.id);
-    if (slv > 0) ownedRelics++;
     var rc = SANCTUM_RARITIES[sr.rarity];
     h += '<div class="sanctum-card ' + (slv > 0 ? 'on' : 'off') + '" style="--sc:' + rc.color + '">'
       + '<div class="sc-top"><span class="sanctum-ico">' + sanctumIcon(sr.id) + '</span>'
@@ -1086,15 +1188,7 @@ function campRelicHtml(){
       + '</div>';
   }
   h += '</div>';
-  h += '<div class="camp-inline sanctum-sum">'
-    + '<span>성물 <b>' + ownedRelics + ' / ' + SANCTUM_POOL.length + '</b></span>'
-    + (rebirthRelicSum('atk') ? '<span>공격력 <b>+' + pctText(rebirthRelicSum('atk')) + '</b></span>' : '')
-    + (rebirthRelicSum('hp') ? '<span>체력 <b>+' + pctText(rebirthRelicSum('hp')) + '</b></span>' : '')
-    + (rebirthRelicSum('gold') ? '<span>골드 <b>+' + pctText(rebirthRelicSum('gold')) + '</b></span>' : '')
-    + (rebirthRelicSum('cdmg') ? '<span>치명타 피해 <b>+' + pctText(rebirthRelicSum('cdmg')) + '</b></span>' : '')
-    + (rebirthRelicSum('crit') ? '<span>치명타 확률 <b>+' + pctText(rebirthRelicSum('crit')) + '</b></span>' : '')
-    + (rebirthRelicSum('gem') ? '<span>보석 <b>+' + pctText(rebirthRelicSum('gem')) + '</b></span>' : '')
-    + '</div>';
+  h += '<div class="camp-inline sanctum-sum" id="campSanctumSum">' + sanctumSumHtml() + '</div>';
   return h;
 }
 
@@ -1217,7 +1311,10 @@ function patchCostBtn(el, st){
     if (bEl && bEl.textContent !== st.b) bEl.textContent = st.b;
   }
   if (st.span != null && typeof el.querySelector === 'function'){
-    var sEl = el.querySelector('span.cost') || el.querySelector('span') || el.querySelector('small');
+    /* v1.0.15 PC 레벨업 글자 겹침 수정 — 파티 카드 버튼은 <small> 안에 fmtGold() 의 <span class="gcoin"> …
+       가 들어 있어, 예전 querySelector('span') 는 그 gcoin 스팬 자체를 잡아 그 안에 다시 gcoin+숫자를 박았다
+       ("24.8G" 두 겹 겹침). span.cost → small → (유물 x1 버튼의) span 순으로 정확히 비용 래퍼만 고른다. */
+    var sEl = el.querySelector('span.cost') || el.querySelector('small') || el.querySelector('span');
     if (sEl && sEl.getAttribute('data-gh') !== st.span){
       /* fmtGold() 는 커스텀 금화 아이콘(.gcoin) HTML 을 포함한다 — HTML 로 교체, 일반 문자열은 textContent */
       if (String(st.span).indexOf('<span class="gcoin"') === 0) sEl.innerHTML = st.span;

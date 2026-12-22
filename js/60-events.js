@@ -76,8 +76,9 @@ function patchHeroModal(){
   var rh = document.getElementById('hmReset-' + id);
   if (rh && typeof rh.querySelector === 'function'){
     var costEl = rh.querySelector('.cost');
-    var rtxt = '+' + fmtGold(heroRefundGold(id));
-    if (costEl && costEl.textContent !== rtxt) costEl.textContent = rtxt;
+    /* v1.0.15 — fmtGold() 가 <span class="gcoin"> HTML 을 포함하므로 textContent 대신 innerHTML 로 교체 */
+    var rhtml = '+' + fmtGold(heroRefundGold(id));
+    if (costEl && costEl.innerHTML !== rhtml) costEl.innerHTML = rhtml;
   }
   if (typeof refreshAffordability === 'function') refreshAffordability();
   _v12PatchStats.heroModal++;
@@ -1546,6 +1547,7 @@ function hardReset(){
   startStage(1);
   activeTab = 'party';
   if (typeof campSubTab !== 'undefined') campSubTab = 'main';
+  if (typeof invalidateCampRender === 'function') invalidateCampRender();   /* v1.0.15 — 원정 탭 재사용 서명 비우기 */
   renderPartyArt();
   renderTabs();
   closeModal();

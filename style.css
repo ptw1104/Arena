@@ -3486,11 +3486,16 @@ html.has-ad-banner .toast{bottom:calc(72px + var(--safe-b))}
 /* ==== v1.0.10 모바일 일반 웹(비 standalone · <900px): 하단 배너를 고정(fixed) 대신 #app 바로 아래·소개 섹션 바로 위 문서 흐름에 배치 ====
    · 게임 화면만 볼 땐 #app 아래(화면 맨 아래)에 기존과 똑같이 붙어 있고,
      아래 AdSense 소개 섹션으로 스크롤하면 배너도 같이 위로 올라가 글씨를 단 1글자도 가리지 않는다.
-   · 홈 화면 앱(html.is-standalone)은 style.css 의 fixed 인셋 띠, PC(≥900px)는 아래 기존 플로우 규칙 유지. */
+   · 홈 화면 앱(html.is-standalone)은 style.css 의 fixed 인셋 띠, PC(≥900px)는 아래 기존 플로우 규칙 유지.
+   · v1.0.10b (태완님 실기기 IMG_7969): iOS 26 Safari 탭은 하단 플로팅 주소창 몫까지 env(safe-area-inset-bottom)이
+     큼(아이폰 16 프로 맥스 실측 98px)이라 #app 높이(100dvh - 62px - safe-b)가 그만큼 짧아지고, 그 빈틈에
+     소개 글이 첫 화면 끝에 비쳤다. 배너 아래 여백을 그 safe-b 에 더해(16px + safe-b) 두면
+     소개 섹션이 언제나 첫 화면(100dvh) 바로 10px 아래에서 시작한다 → 첫 화면 비침 0px, 스크롤하면 바로 보임.
+     (safe-b=0 인 일반 모바일/구형 Safari 에서는 섹션 margin-top 26px 이 남아 지금과 같은 26px 간격) */
 @media (max-width: 899.98px){
   html:not(.is-standalone) .ad-bottom-banner{
     position:static; left:auto; bottom:auto; transform:none;
-    flex:0 0 auto; margin:6px auto 10px; width:320px; height:50px;
+    flex:0 0 auto; margin:6px auto calc(16px + var(--safe-b, 0px)); width:320px; height:50px;
   }
   /* 860~899.98px 구간에서도 첫 화면 하단 배너 자리를 똑같이 비워 둔다 (859.98px 이하 기존 규칙과 동일한 값) */
   html:not(.is-standalone).has-ad-banner #app{

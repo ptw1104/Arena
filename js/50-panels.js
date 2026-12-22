@@ -1191,7 +1191,12 @@ function patchCostBtn(el, st){
   }
   if (st.span != null && typeof el.querySelector === 'function'){
     var sEl = el.querySelector('span.cost') || el.querySelector('span') || el.querySelector('small');
-    if (sEl && sEl.textContent !== st.span) sEl.textContent = st.span;
+    if (sEl && sEl.getAttribute('data-gh') !== st.span){
+      /* fmtGold() 는 커스텀 금화 아이콘(.gcoin) HTML 을 포함한다 — HTML 로 교체, 일반 문자열은 textContent */
+      if (String(st.span).indexOf('<span class="gcoin"') === 0) sEl.innerHTML = st.span;
+      else sEl.textContent = st.span;
+      sEl.setAttribute('data-gh', st.span);
+    }
   }
 }
 

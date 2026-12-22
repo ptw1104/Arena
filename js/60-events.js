@@ -386,7 +386,7 @@ function handleAct(act, node){
 
     case 'resetHero': {
       var rh = doResetHero(id);
-      toast(rh.ok ? (HERO_BY_ID[id].name + ' Lv ' + rh.before + ' → 1 · ' + fmtGold(rh.refund) + ' 환급') : rh.msg);
+      toast(rh.ok ? (HERO_BY_ID[id].name + ' Lv ' + rh.before + ' → 1 · ' + fmtGoldText(rh.refund) + ' 환급') : rh.msg);
       if (rh.ok){ markPanelDirty(); refreshHeroModal(true); }
       break;
     }
@@ -718,7 +718,7 @@ function handleAct(act, node){
     case 'claimOffline':
       if (_pendingOffline){
         claimOffline(_pendingOffline);
-        toast('+' + fmtGold(_pendingOffline.gold) + ' 수령');
+        toast('+' + fmtGoldText(_pendingOffline.gold) + ' 수령');
         _pendingOffline = null;
       }
       closeModal();
@@ -2460,7 +2460,7 @@ function privacyModalHtml(){
   h += '<div class="privacy-item"><b>3. 세이브 백업</b><p>브라우저 방문 기록·캐시를 지우면 로컬 저장 데이터가 사라질 수 있습니다. ⚙️ 설정 → 📦 세이브 코드 백업에서 코드를 내보내 보관해 주세요.</p></div>';
   h += '<div class="privacy-item"><b>4. 외부 광고 서비스</b><p>외부 웹 버전(https://crimson-arena-rpg.pages.dev/)은 추후 Google AdSense, Kakao AdFit 등 제3자 광고 서비스가 쿠키나 기기 식별자를 사용할 수 있습니다. 광고가 적용되면 이 방침을 갱신합니다.</p></div>';
   h += '<div class="privacy-item"><b>5. 건의 · 버그 제보</b><p>제보는 Google Forms(Google LLC)를 통해 접수되며, 보내 주신 유형·진행 상황·자세한 내용만 수집합니다. 이메일 주소는 수집하지 않습니다. 자세한 내용에 이름·연락처 등 개인정보를 적지 않도록 주의해 주세요. 제보 내용은 게임 개선 목적으로만 사용합니다.</p></div>';
-  h += '<div class="privacy-item"><b>6. 문의</b><p>게임에 대한 문의·건의는 ⚙️ 설정 → 💬 건의 · 버그 제보로 보내 주세요.</p></div>';
+  h += '<div class="privacy-item"><b>6. 익명 오류 · 튕김 진단</b><p>서비스 안정성 개선을 위해 오류·비정상 종료 시 <em>개인정보 없이</em> 오류 문구·발생 위치(파일·줄)·Stage·윤회 횟수·열린 화면·최근 행동 5개·최근 발동 스킬 3개·이펙트/BGM 설정 여부·클라우드 동기화 횟수·기기 종류·화면 크기·경과 시간만 익명으로 Cloudflare Workers·KV에 최대 14일 보관합니다. 이메일·계정·세이브 코드·토큰·게임 기록의 내용은 보내지 않으며, 로컬(localhost)·데브 서버·자동화 테스트 환경에서는 전송하지 않습니다.</p></div>';  h += '<div class="privacy-item"><b>7. 문의</b><p>게임에 대한 문의·건의는 ⚙️ 설정 → 💬 건의 · 버그 제보로 보내 주세요.</p></div>';
   h += '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">확인</button></div>';
   h += '</div>';
   return h;

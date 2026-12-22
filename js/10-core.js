@@ -1246,7 +1246,7 @@ function doLevelUp(id, mode){
   if (mode === 'adaptive'){
     /* 적응형 단위(+N): 보유 골드의 1/3 균등 분배 예산으로 살 수 있는 최대 레벨만큼 일괄 레벨업 */
     var stepA = adaptiveUnitStep('hero', id);
-    if (stepA < 1) return {ok:false, msg:'골드가 부족합니다 (골드 1/3 예산으로 1레벨도 못 삼 · 필요 ' + fmtGold(lvCostTotal(id, 1)) + ')'};
+    if (stepA < 1) return {ok:false, msg:'골드가 부족합니다 (골드 1/3 예산으로 1레벨도 못 삼 · 필요 ' + fmtGoldText(lvCostTotal(id, 1)) + ')'};
     var boughtA = 0;
     for (var ai = 0; ai < stepA && heroLv(id) < LV_MAX; ai++){
       var ca = lvCost(id);
@@ -1367,7 +1367,7 @@ function buyRelic(id, mode){
   if (mode === 'adaptive'){
     /* 적응형 단위(xN): 보유 골드의 1/6 균등 분배 예산으로 살 수 있는 최대 레벨만큼 일괄 구매 (상한 유물은 상한까지) */
     var stepR = adaptiveUnitStep('relic', id);
-    if (stepR < 1) return {ok:false, msg:'골드가 부족합니다 (골드 1/6 예산으로 1레벨도 못 삼 · 필요 ' + fmtGold(relicCostTotal(id, 1)) + ')'};
+    if (stepR < 1) return {ok:false, msg:'골드가 부족합니다 (골드 1/6 예산으로 1레벨도 못 삼 · 필요 ' + fmtGoldText(relicCostTotal(id, 1)) + ')'};
     var nR = Math.min(stepR, relicRemain(id));
     var totalR = relicCostTotal(id, nR);
     if (S.gold < totalR) return {ok:false, msg:'골드가 부족합니다 (필요 ' + fmt(totalR) + ')'};
@@ -1404,7 +1404,7 @@ function upUlt(id, count){
   if (count === 'adaptive'){
     /* 적응형 단위(+N): 보유 골드의 1/3 균등 분배 예산으로 살 수 있는 최대 레벨만큼 일괄 강화 */
     var stepU = adaptiveUnitStep('ult', id);
-    if (stepU < 1) return {ok:false, msg:'골드가 부족합니다 (골드 1/3 예산으로 1레벨도 못 삼 · 필요 ' + fmtGold(ultCostTotal(id, 1)) + ')'};
+    if (stepU < 1) return {ok:false, msg:'골드가 부족합니다 (골드 1/3 예산으로 1레벨도 못 삼 · 필요 ' + fmtGoldText(ultCostTotal(id, 1)) + ')'};
     var nU = Math.min(stepU, maxLv - lv);
     var totalU = ultCostTotal(id, nU);
     if (S.gold < totalU) return {ok:false, msg:'골드가 부족합니다 (필요 ' + fmt(totalU) + ')'};

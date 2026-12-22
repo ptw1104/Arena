@@ -252,6 +252,7 @@ function caCloudApi(path, method, body){
         throw err;
       }
       caCloudStoreSession(data);   /* 응답의 sessionToken · sessionExp(슬라이딩 연장) 반영 */
+      try { window.__caSyncN = (window.__caSyncN || 0) + 1; } catch (e) {}   /* 익명 튕김 브레드크럼용 동기화 횟수 */
       return data;
     });
   }, function(){
@@ -932,6 +933,7 @@ function caCloudFlushOnHide(){
     });
     _cloudLastCode = code; _cloudDirty = false;
     _cloudAuth.lastSyncAt = Date.now(); _cloudAuth.lastSyncSig = caCloudCodeSig(code); caCloudPersistAuth();
+    try { window.__caSyncN = (window.__caSyncN || 0) + 1; } catch (e) {}
   } catch (e) {}
 }
 

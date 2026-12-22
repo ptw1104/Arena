@@ -20,6 +20,18 @@ function caPwaIsStandalone(){
   } catch (e) {}
   return false;
 }
+/* CSS(`html.is-standalone`)가 iOS 홈 화면 앱의 하단 홈 인디케이터 영역 레이아웃을 다룰 수 있게 클래스를 심는다 (2026-12-22) */
+(function(){
+  try {
+    var apply = function(){ try { document.documentElement.classList.toggle('is-standalone', caPwaIsStandalone()); } catch (e) {} };
+    apply();
+    if (window.matchMedia){
+      var mq = window.matchMedia('(display-mode: standalone)');
+      if (mq && mq.addEventListener) mq.addEventListener('change', apply);
+      if (mq && mq.addListener) mq.addListener(apply);
+    }
+  } catch (e) {}
+})();
 function caPwaIsIOS(){
   var nav = window.navigator || {};
   var ua = nav.userAgent || '';

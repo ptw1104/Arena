@@ -400,7 +400,7 @@ function onEnemyKill(){
     S.maxStage = Math.max(S.maxStage, cleared);
     var ms = claimMilestone(cleared);
     var label = kind === 'mid' ? '중간보스' : '챕터 보스';
-    toast('Stage ' + cleared + ' ' + label + ' 격파! +' + fmtGold(g) + ' · 보석 +' + gems + (ms ? ' · 최초 돌파!' : ''));
+    toast('Stage ' + cleared + ' ' + label + ' 격파! +' + fmtGoldText(g) + ' · 보석 +' + gems + (ms ? ' · 최초 돌파!' : ''));
     if (typeof sfxPlay === 'function') sfxPlay(kind === 'boss' ? 'bossClear' : 'stageClear');
     saveGame('boss');
     markPanelDirty();

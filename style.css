@@ -3241,6 +3241,44 @@ textarea, input, .save-code-box { -webkit-user-select: text; user-select: text; 
 .vol-slider::-moz-range-thumb{ width:18px; height:18px; border-radius:50%; background:#ffc24a; border:1px solid #ffe6a0; }
 .set-row.vol-row.off .vol-slider::-webkit-slider-runnable-track{ background:#2a2f3d; }
 
+/* ============================================================================
+   📱 iOS 홈 화면 앱(standalone) 하단 홈 인디케이터 영역 활용 (2026-12-22)
+   · 원인: --vv-full = window.innerHeight 는 iOS standalone 에서 물리 화면 높이보다
+     safe-area-top(≈59~62pt) 만큼 작게 보고돼, 타이틀/뽑기 박스가 화면 맨 아래에서
+     ~1인치 위에서 끝났다(그 아래는 html 단색 배경만 노출 — IMG_7943).
+   · 해결: 박스 높이를 --vv-full(px) 대신 position:fixed; inset:0(뷰포트 전체)로 두고,
+     하단 여백은 '홈 인디케이터 바 바로 위'까지만 남기는 컴팩트 값으로 줄인다.
+     --vv-full 값 자체(버튼·내용 좌표 계산 기준)는 바꾸지 않는다.
+   ============================================================================ */
+:root{ --vv-compact-b: max(16px, calc(var(--safe-b) * 0.4 + 8px)); }
+
+html.is-standalone .title-screen{
+  top:0; bottom:0; height:auto;             /* inset:0 — 뷰포트 전체를 배경·프레임으로 채운다 */
+}
+html.is-standalone .title-inner{
+  padding-bottom: var(--vv-compact-b);      /* 홈 인디케이터 바 위까지만 여백 (기존 max(18px, safe-b) 중복 여백 제거) */
+}
+
+html.is-standalone .modal-bg.gacha-open{
+  top:0; bottom:0; height:auto;             /* --vv-full 고정 높이 → inset:0 */
+}
+html.is-standalone .gacha-screen{
+  padding-bottom: 0;                        /* safe-area 여백은 푸터 한 곳에서만 준다(중복 제거) */
+}
+html.is-standalone .gacha-screen .gacha-frame{
+  bottom: 6px;                              /* 프레임은 화면 맨 끝(홈바 뒤)까지 이어지게 */
+}
+html.is-standalone .gacha-screen .g-foot{
+  padding-bottom: var(--vv-compact-b);      /* 확인 버튼은 홈 인디케이터 바 바로 위에 */
+}
+
+
+/* ============ 🪙 인라인 골드 코인 (2026-12-22 — OS 이모지 대신 상단 HUD 와 같은 커스텀 금화 아이콘) ============ */
+.gcoin{
+  display:inline-block; width:1.12em; height:1.12em; margin-right:.12em; vertical-align:-.2em; flex:0 0 auto;
+  background:url('assets/gui/ic_coin_s.webp') center/contain no-repeat; -webkit-user-drag:none; pointer-events:none;
+}
+
 
 /* ==== ads.css (범용 웹 배포: 광고 슬롯 · 하단 배너 · 모의 보상형 모달) ==== */
 /* =========================== 광고 슬롯 (48-ads.js) ===========================
@@ -3493,3 +3531,125 @@ html.has-ad-banner .toast{bottom:calc(72px + var(--safe-b))}
 .cloud-modal .m-actions{margin-top:10px}
 .cloud-modal .m-actions.m-stack{display:flex; flex-direction:column; gap:6px}
 .cloud-modal .m-actions.m-stack .btn{width:100%; min-height:44px; font-size:11.5px; white-space:normal; line-height:1.3}
+
+
+/* ==== editorial.css (메인 / 게임 창 아래 정적 소개·공략·FAQ — 일반 웹/PC에서만) ==== */
+/* ============================================================================
+   site-editorial.css — 메인 / 게임 창 아래 정적 소개·공략·FAQ 섹션 (AdSense 심사 보완)
+   · 기본은 display:none (아이폰 홈 화면 앱 standalone · html.is-standalone 에서는 숨김)
+   · 일반 웹/PC 브라우저(@media not (display-mode: standalone) + html:not(.is-standalone))에서만
+     문서 스크롤을 허용하고 게임 창(#app) 아래에 이어 붙는다.
+   · 게임 화면(#app)의 크기·배율·내부 좌표는 건드리지 않는다.
+   ============================================================================ */
+.site-editorial{ display:none; }
+
+@media not (display-mode: standalone){
+  html:not(.is-standalone){ height:auto; min-height:100%; }
+  html:not(.is-standalone) body{
+    height:auto; min-height:100%;
+    overflow-x:hidden; overflow-y:auto;
+    overscroll-behavior-y:auto;
+  }
+  html:not(.is-standalone) .site-editorial{ display:block; }
+  /* 게임 내부 스크롤(패널·모달)이 문서 스크롤로 이어지지 않게 — 페이지 넘김은 소개 섹션에서만 */
+  html:not(.is-standalone) #panel,
+  html:not(.is-standalone) .modal{ overscroll-behavior: contain; }
+  /* 넓은 화면(PC): body 가 flex 중앙정렬이라 스크롤 시 위쪽이 잘리지 않게 top 정렬 +
+     #app 은 기존과 똑같은 세로 중앙 위치(상단 여백)를 유지한다. */
+  @media (min-width: 900px){
+    html[data-wide]:not(.is-standalone) body{ justify-content:flex-start; }
+    /* #app 에 zoom(--wide-zoom)이 걸려 있어 여백도 zoom 단위로 계산해야 한다 —
+       기존 flex 중앙정렬과 똑같은 시각 위치: ( (뷰포트높이 − 배너62px) × zoom역수 − (디자인높이 − 62px) ) / 2 */
+    html[data-wide]:not(.is-standalone) #app{
+      margin-top: calc(((100vh - 62px) * var(--wide-zoom-inv, 1) - (min(92vh, 840px) - 62px)) / 2);
+      margin-top: calc(((100dvh - 62px) * var(--wide-zoom-inv, 1) - (min(92dvh, 840px) - 62px)) / 2);
+      margin-bottom: 0;
+    }
+  }
+}
+
+.site-editorial{
+  max-width:1280px; margin:26px auto 0; padding:0 clamp(12px, 2.6vw, 28px) max(54px, calc(40px + var(--safe-b)));
+  color:#e8e2d2; font-family:'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+  font-size:15px; line-height:1.78; letter-spacing:-.01em; word-break:keep-all; overflow-wrap:anywhere;
+  -webkit-user-select:text; user-select:text; text-align:left;
+}
+.site-editorial *{ box-sizing:border-box; }
+.site-editorial a{ color:#f2c14e; text-decoration:none; }
+.site-editorial a:hover{ text-decoration:underline; }
+.site-editorial em{ font-style:normal; color:#ffe08e; }
+.site-editorial code{ font-family:'JetBrains Mono', ui-monospace, monospace; font-size:.88em; color:#bfe1ff; background:rgba(120,150,200,.12); padding:1px 5px; border-radius:4px; }
+.site-editorial h2{ margin:6px 0 14px; font-size:clamp(21px, 3vw, 30px); line-height:1.32; font-weight:900; color:#fff3d6; letter-spacing:-.02em; }
+.site-editorial h3{ margin:30px 0 12px; padding-bottom:8px; border-bottom:1px solid #3a3221; font-size:clamp(17px, 2.1vw, 21px); font-weight:800; color:#ffd98a; }
+.site-editorial h4{ margin:0 0 6px; font-size:14.5px; font-weight:800; color:#ffe9b8; line-height:1.45; }
+.site-editorial p{ margin:0 0 12px; }
+
+.site-editorial .se-wrap{
+  position:relative; overflow:hidden; padding:clamp(18px, 3vw, 42px);
+  border-radius:18px; border:1px solid #4a3d25;
+  background:
+    radial-gradient(90% 40% at 50% 0%, rgba(176,26,46,.16), transparent 62%),
+    linear-gradient(180deg, #10121b 0%, #0b0d14 100%);
+  box-shadow:0 0 0 1px #05060a, inset 0 1px 0 rgba(255,235,180,.08), 0 20px 60px rgba(0,0,0,.45);
+}
+.site-editorial .se-wrap::before{
+  content:""; position:absolute; inset:0; pointer-events:none; opacity:.55;
+  background:repeating-linear-gradient(0deg, rgba(255,255,255,.018) 0 1px, transparent 1px 4px);
+}
+.site-editorial .se-wrap > *{ position:relative; z-index:1; }
+
+.site-editorial .se-head{
+  display:flex; align-items:center; justify-content:space-between; gap:12px 20px; flex-wrap:wrap;
+  padding-bottom:16px; margin-bottom:22px; border-bottom:1px solid #3a3221;
+}
+.site-editorial .se-brand{ display:inline-flex; align-items:center; gap:9px; color:#f6ecd2; font-weight:900; font-size:15px; }
+.site-editorial .se-brand:hover{ text-decoration:none; }
+.site-editorial .se-brand img{ border-radius:50%; box-shadow:0 0 12px rgba(226,59,78,.55); }
+.site-editorial .se-brand small{ display:block; font-family:'Cinzel', serif; font-size:9px; font-weight:700; letter-spacing:.14em; color:#c9a24a; line-height:1.2; margin-top:2px; }
+.site-editorial .se-nav{ display:flex; flex-wrap:wrap; gap:6px; }
+.site-editorial .se-nav a{
+  display:inline-flex; align-items:center; padding:6px 11px; border-radius:999px;
+  font-size:12.5px; font-weight:700; color:#c8c1ad; border:1px solid #2f3447; background:#12151f; white-space:nowrap;
+}
+.site-editorial .se-nav a:hover{ color:#fff3cf; border-color:#6b5522; text-decoration:none; }
+.site-editorial .se-nav a[aria-current="page"]{ color:#fff3cf; background:linear-gradient(180deg,#5a1d28,#33111a); border-color:#8a2b3a; }
+
+.site-editorial .se-eyebrow{ margin:0 0 4px; font-family:'Cinzel', serif; font-size:10.5px; font-weight:700; letter-spacing:.24em; color:#d9b25e; text-transform:uppercase; }
+.site-editorial .se-lead{ font-size:16px; color:#f0ead9; line-height:1.82; }
+
+.site-editorial .se-cards{ display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:12px; margin:20px 0 8px; }
+.site-editorial .se-card{ padding:14px 15px; border-radius:12px; border:1px solid #333a50; background:linear-gradient(180deg, #161a27 0%, #10131d 100%); }
+.site-editorial .se-card b{ display:block; margin-bottom:5px; font-size:14.5px; color:#ffe08e; }
+.site-editorial .se-card span{ display:block; font-size:13px; line-height:1.7; color:#b9bfd0; }
+
+.site-editorial .se-list{ margin:0 0 14px; padding-left:20px; }
+.site-editorial .se-list li{ margin:8px 0; color:#d6d1c2; }
+.site-editorial .se-list li b{ color:#f6e6bf; }
+.site-editorial .se-steps{ margin:0 0 14px; padding-left:22px; }
+.site-editorial .se-steps li{ margin:8px 0; color:#d6d1c2; }
+.site-editorial .se-steps li b{ color:#f6e6bf; }
+
+.site-editorial .se-faq{ display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:12px; }
+.site-editorial .se-faq > div{ padding:13px 15px; border-radius:12px; border:1px solid #2f3548; background:#11141e; }
+.site-editorial .se-faq p{ margin:0; font-size:13.5px; line-height:1.72; color:#b8bfd0; }
+
+.site-editorial .se-tag{ display:inline-block; margin-left:6px; padding:2px 8px; border-radius:999px; border:1px solid #6b5522; background:rgba(242,193,78,.10); font-size:11px; font-weight:800; color:#ffe08e; vertical-align:middle; }
+
+.site-editorial .se-links{ display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:10px; margin:22px 0 18px; }
+.site-editorial .se-link{
+  display:block; padding:14px 15px; border-radius:12px; border:1px solid #4a3d25;
+  background:linear-gradient(180deg, #1b1a20 0%, #12131b 100%); color:#f3e6c6;
+}
+.site-editorial .se-link:hover{ text-decoration:none; border-color:#a07d3a; background:linear-gradient(180deg, #24201c 0%, #15151d 100%); }
+.site-editorial .se-link b{ display:block; margin-bottom:4px; font-size:14.5px; color:#ffe08e; }
+.site-editorial .se-link span{ display:block; font-size:12.5px; line-height:1.6; color:#b3bacb; }
+
+.site-editorial .se-foot{ margin:18px 0 0; padding-top:14px; border-top:1px solid #3a3221; font-size:12px; line-height:1.7; color:#8f96a8; }
+
+@media (max-width: 480px){
+  .site-editorial{ font-size:14px; }
+  .site-editorial .se-faq{ grid-template-columns:1fr; }
+  .site-editorial .se-cards{ grid-template-columns:1fr; }
+  .site-editorial .se-links{ grid-template-columns:1fr; }
+  .site-editorial .se-nav a{ font-size:12px; padding:5px 9px; }
+}

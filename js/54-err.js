@@ -25,6 +25,7 @@
   var _started = false;
   var _sk = [];            /* 최근 발동 스킬 3개 (이름 · 궁:id) */
   var _lastEventWriteAt = 0;
+  var _bg = (typeof document !== 'undefined' && document.hidden === true) ? 1 : 0;   /* v1.0.9 — 백그라운드(화면 숨김) 상태 1 · 플레이 중 0 */
 
   /* ---- 전송 가드: 데브 서버 · 로컬 · 자동화 브라우저에서는 절대 보내지 않는다 ---- */
   function allowed(){
@@ -116,7 +117,7 @@
     var si = stateInfo(), ex = extraInfo();
     return { t: Date.now(), up: upSec(), st: si.st, rb: si.rb, md: si.md,
              act: _actions.slice(-5), sa: standaloneFlag(), vp: viewportStr(), clean: clean ? 1 : 0,
-             fx: ex.fx, bgm: ex.bgm, sync: ex.sync, sk: ex.sk };
+             fx: ex.fx, bgm: ex.bgm, sync: ex.sync, sk: ex.sk, bg: _bg };
   }
 
   function writeBc(force){
@@ -176,6 +177,7 @@
       bgm: (obj.bgm != null) ? obj.bgm : ex.bgm,
       sync: (obj.sync != null) ? Math.max(0, Math.floor(Number(obj.sync) || 0)) : ex.sync,
       sk: Array.isArray(obj.sk) ? obj.sk.slice(-3) : ex.sk,
+      bg: (obj.bg !== undefined) ? obj.bg : _bg,   /* v1.0.9 — 1=백그라운드 종료 · 0=플레이 중 튕김 · null=과거 로그 */
       at: now
     };
     try {
@@ -203,7 +205,8 @@
              actions: Array.isArray(prev.act) ? prev.act : [],
              fx: (prev.fx != null ? prev.fx : null), bgm: (prev.bgm != null ? prev.bgm : null),
              sync: (prev.sync != null ? Number(prev.sync) || 0 : 0),
-             sk: Array.isArray(prev.sk) ? prev.sk : [] });
+             sk: Array.isArray(prev.sk) ? prev.sk : [],
+             bg: (prev.bg != null ? (Number(prev.bg) ? 1 : 0) : null) });
     }
     /* 다음 부팅에서 중복 판정되지 않도록 clean:true 로 덮어쓴 뒤, 이번 세션 추적을 시작한다 */
     _clean = true;  writeBc(true);
@@ -284,6 +287,13 @@
         writeBc(true);
       });
       window.addEventListener('load', function(){ writeBc(true); });
+      /* v1.0.9 — 화면이 숨겨지면 즉시 bg:1, 돌아오면 즉시 bg:0 을 브레드크럼에 기록 (백그라운드 종료 vs 플레이 중 튕김 구분) */
+      document.addEventListener('visibilitychange', function(){
+        try {
+          _bg = (document.hidden === true) ? 1 : 0;
+          writeBc(true);
+        } catch (e) {}
+      });
       if (typeof setInterval === 'function'){
         setInterval(function(){
           try { if (!document.hidden) writeBc(false); } catch (e) {}

@@ -547,7 +547,7 @@ function fxFireStorm(){
 }
 function fxNova(color){
   if (!fxEnabled()) return;
-  /* 🍎 v1.7 iOS — 광휘 폭발: fxcHeroCast(nova) 가 이미 같은 속성 폭발을 그리므로 중복 폭발 생략 */
+  /* 🍎 v1.0.7 iOS — 광휘 폭발: fxcHeroCast(nova) 가 이미 같은 속성 폭발을 그리므로 중복 폭발 생략 */
   if (typeof FXC !== 'undefined' && FXC.lowPower) return;
   if (typeof fxcElemBurst === 'function') fxcElemBurst(fxElemOfColor(color, 'light'), null, 1.25, 0, true);
 }
@@ -573,7 +573,7 @@ function fxShieldRing(role, color){
 }
 function fxDrain(role, color){
   if (!fxEnabled()) return;
-  /* 🍎 v1.7 iOS — 흡혈 베기: fxcHeroCast(drain) 가 이미 할퀴기·심연 폭발·빔을 그리므로 중복 생략 */
+  /* 🍎 v1.0.7 iOS — 흡혈 베기: fxcHeroCast(drain) 가 이미 할퀴기·심연 폭발·빔을 그리므로 중복 생략 */
   if (typeof FXC !== 'undefined' && FXC.lowPower) return;
   if (typeof fxcDrainFx === 'function') fxcDrainFx(role, color || '#ff5b6e');
   else if (typeof fxcElemBurst === 'function') fxcElemBurst('dark', null, 1.15);
@@ -669,7 +669,7 @@ function fxLightWing(source){
 function fxBloodStorm(){
   if (!fxEnabled()) return;
   if (typeof FXC !== 'undefined' && FXC.lowPower){
-    /* 🍎 v1.7 iOS — 흡혈 베기 연속 타격: 할퀴기 1회만 (무거운 dark 폭발·참격 3종 생략) */
+    /* 🍎 v1.0.7 iOS — 흡혈 베기 연속 타격: 할퀴기 1회만 (무거운 dark 폭발·참격 3종 생략) */
     if (typeof fxcClawBurst === 'function') fxcClawBurst('#ff5b6e', {idx: 0, heavy: true, scale: 1.05, delay: 0});
     return;
   }
@@ -777,7 +777,7 @@ function flashEnemy(cls){
 
 /* ---- 아레나 렌더 ---- */
 /* 스테이지 구간(10스테이지 챕터, 6종 순환)에 따라 아레나 배경 전환
-   v1.7 — 문자열 키(_arenaBgKey) 기반: 던전(보석 광산·황금 유적) 전용 배경(DUNGEONS[kind].bg)으로
+   v1.0.7 — 문자열 키(_arenaBgKey) 기반: 던전(보석 광산·황금 유적) 전용 배경(DUNGEONS[kind].bg)으로
    입장/종료 시 전환·복원한다. */
 var _arenaBgKey = '';
 function arenaBgIdx(stage){
@@ -1082,7 +1082,7 @@ function updateHud(){
   }
   if (!finalNow) setText('#arenaInfo', info);
   renderArenaBg();
-  /* ⚡ v1.7 던전 자동 지휘 강타 배지 (기존 tap-hint 자리 재사용) */
+  /* ⚡ v1.0.7 던전 자동 지휘 강타 배지 (기존 tap-hint 자리 재사용) */
   var th = document.getElementById('tapHint');
   if (th){
     var thTxt = B.dungeon ? '⚡ 자동 지휘 강타 · 초당 4.5타' : '화면을 탭하면 지휘 강타';

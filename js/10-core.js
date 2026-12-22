@@ -1557,7 +1557,7 @@ function nextMilestoneStage(){ return (Math.floor((S.mile || 0) / 5) + 1) * 5; }
 function dungeonReady(){ return nowMs() - (S.dungeonAt || 0) >= DUNGEON_CD; }
 /* 보상은 10분 쿨타임 기준 — 기존 30분 보상의 35% (DUNGEON_REWARD_SCALE)
    · 황금 유적(골드): Tier 당 1.38배 복리 (DUNGEON_TIER_REWARD — 불변)
-   · 보석 광산(보석): v1.7 Tier 선형 배율 1 + 0.72 × (Tier - 1) (기준값 × 배율, 황금 Tier와 분리) */
+   · 보석 광산(보석): v1.0.7 Tier 선형 배율 1 + 0.72 × (Tier - 1) (기준값 × 배율, 황금 Tier와 분리) */
 function dungeonGold(){
   /* 윤회 직후처럼 현재 스테이지가 내려가 있어도 직전 최고 스테이지의 60% 를 바닥으로 보장
      (예: 윤회 직후 Stage 1 이어도 maxStage 60 이면 36스테이지 기준 골드) */
@@ -1569,7 +1569,7 @@ function dungeonGold(){
 function dungeonGems(){ return Math.ceil((30 + Math.floor(S.stage / 10) * 10) * DUNGEON_REWARD_PCT / 100); }
 function gemMineReady(){ return nowMs() - (S.gemMineAt || 0) >= GEM_MINE_CD; }
 function gemMineGems(){ return Math.ceil((60 + Math.floor(S.maxStage / 5) * 16) * DUNGEON_REWARD_PCT / 100); }
-/* v1.7 보석 광산 — 스테이지 비례 기본값(광산 + 황금 유적 보석 몫) × Tier 선형 배율.
+/* v1.0.7 보석 광산 — 스테이지 비례 기본값(광산 + 황금 유적 보석 몫) × Tier 선형 배율.
    예전처럼 황금 Tier 배율을 따로 곱하지 않는다(이중 폭주 제거 · 황금 유적 골드 곡선은 불변). */
 function gemMineRewardAtTier(tier){
   return Math.ceil((gemMineGems() + dungeonGems()) * gemMineTierMul(tier));
@@ -1582,7 +1582,7 @@ function gemMineRewardGems(){
 function dungeonTier(kind){ return (S.dgTier && S.dgTier[kind]) || 1; }
 function dungeonTierRewardMul(tier){ return Math.pow(DUNGEON_TIER_REWARD, Math.max(0, tier - 1)); }        /* 황금 유적(골드) 보상 배율 — 불변 */
 function gemMineTierMul(tier){ return 1 + GEM_MINE_TIER_GROW * Math.max(0, tier - 1); }                       /* 보석 광산(보석) 보상 배율 (선형) */
-function dungeonTierHpMul(tier){ return Math.pow(DUNGEON_TIER_HP, Math.max(0, tier - 1)); }                  /* 던전 Tier HP 배율 — 황금 유적·보석 광산 공통 (v1.8) */
+function dungeonTierHpMul(tier){ return Math.pow(DUNGEON_TIER_HP, Math.max(0, tier - 1)); }                  /* 던전 Tier HP 배율 — 황금 유적·보석 광산 공통 (v1.0.8) */
 function dungeonTierLocked(tier){ return tier >= 2 && (S.rebirths || 0) < DUNGEON_TIER_REBIRTH; }
 function dungeonRewardPreview(kind){
   var tier = dungeonTier(kind), rmul = dungeonTierRewardMul(tier);
@@ -1675,7 +1675,7 @@ function startDungeon(kind){
   }
   var tier = dungeonTier(kind);
   var rmul = kind === 'gem' ? gemMineTierMul(tier) : dungeonTierRewardMul(tier),
-      hmul = dungeonTierHpMul(tier);                       /* v1.8 — 보석 광산도 황금 유적과 동일한 Tier HP 배율 1.20 (gem 분기 제거) */
+      hmul = dungeonTierHpMul(tier);                       /* v1.0.8 — 보석 광산도 황금 유적과 동일한 Tier HP 배율 1.20 (gem 분기 제거) */
   var full = kind === 'gold'
     ? {gold: Math.ceil(dungeonGold() * rmul), gems: 0}
     : {gold: 0, gems: gemMineRewardGems()};
@@ -1683,7 +1683,7 @@ function startDungeon(kind){
   var dps = Math.max(1, partyDps());
   var hp = Math.ceil(dps * time * DUNGEON_HP_MUL * hmul);
   if (kind === 'gold') S.dungeonAt = nowMs(); else S.gemMineAt = nowMs();
-  B.autoTapT = 0; B.autoTapSeq = 0;                       /* v1.7 던전 자동 지휘 강타 누적기·사운드 카운터 초기화 */
+  B.autoTapT = 0; B.autoTapSeq = 0;                       /* v1.0.7 던전 자동 지휘 강타 누적기·사운드 카운터 초기화 */
   B.dungeon = {kind:kind, tier:tier, t:time, maxT:time, maxHp:hp, full:full, rmul:rmul, hmul:hmul};
   B.enemy = {boss:true, kind:'dungeon', gold:0, hp:hp, info:def};
   B.maxHp = hp; B.hp = hp;
@@ -1718,8 +1718,9 @@ function offlineReward(savedAt){
   var elapsed = clamp(nowMs() - savedAt, 0, offlineCapMs());
   if (elapsed < 60000) return null;
   var rate = goldPerSecAt(S.stage);
-  /* 대원정의 축복(환생 55회) — 오프라인·방치 보상 ×2 */
-  var gold = Math.floor(rate * (elapsed / 1000) * (hasUnlock('grandbless') ? 2 : 1));
+  /* v1.0.9 — 오프라인 방치 보상 효율 75% (OFFLINE_EFFICIENCY). 대원정의 축복(환생 55회) ×2 는 그대로 유지 */
+  var eff = (typeof OFFLINE_EFFICIENCY === 'number') ? OFFLINE_EFFICIENCY : 0.75;
+  var gold = Math.floor(rate * (elapsed / 1000) * eff * (hasUnlock('grandbless') ? 2 : 1));
   if (gold < 1) return null;
   return {ms: elapsed, gold: gold, rate: rate};
 }

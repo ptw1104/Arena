@@ -10,7 +10,7 @@ var B = {
   stage: 1, kills: 0,
   /* 던전 미니 전투 · 전투 버프 · 지속 피해 · 고유 스킬 기록 */
   dungeon: null, lastDungeon: null,
-  autoTapT: 0, autoTapSeq: 0,          /* v1.7 던전 자동 지휘 강타 누적기 · 사운드 스로틀 카운터 */
+  autoTapT: 0, autoTapSeq: 0,          /* v1.0.7 던전 자동 지휘 강타 누적기 · 사운드 스로틀 카운터 */
   dots: [],
   buffAtkT: 0, buffAtkPct: 0,
   buffAsT: 0, buffAsPct: 0,
@@ -363,7 +363,7 @@ function hitEnemy(dmg, o){
     /* ⚔ Canvas 2D — 방사형 타격 스파크 + 순간 피격 플래시 + 넉백 */
     if (typeof fxcEnemyHit === 'function') fxcEnemyHit(o.color, {crit: o.crit, skill: o.skill, ult: o.ult});
     fxDamage(dmg, 'enemy', o);
-    /* 효과음: 일반/치명타 타격 (궁극기는 castUlt 에서 전용 음) — v11: 무기별 타격음(o.sfx) · v1.7: noSfx(자동 강타 스로틀) */
+    /* 효과음: 일반/치명타 타격 (궁극기는 castUlt 에서 전용 음) — v11: 무기별 타격음(o.sfx) · v1.0.7: noSfx(자동 강타 스로틀) */
     if (!o.ult && !o.noSfx && typeof sfxPlay === 'function') sfxPlay(o.crit ? 'crit' : (o.sfx || 'hit'));
   }
   if (B.hp <= 0){
@@ -646,7 +646,7 @@ function stepBattle(dt){
   if (inDungeon){
     /* 던전 전투 중에는 일반 스테이지가 일시정지되고 제한시간만 흐른다 */
     B.bossTimer -= dt;
-    /* ⚡ v1.7 던전 자동 지휘 강타 — 0.1초 tick 누적기로 정확히 평균 4.5타/초(13초 58타) */
+    /* ⚡ v1.0.7 던전 자동 지휘 강타 — 0.1초 tick 누적기로 정확히 평균 4.5타/초(13초 58타) */
     if (B.dungeon && B.hp > 0){
       B.autoTapT = (B.autoTapT || 0) + dt;
       while (B.autoTapT >= DUNGEON_AUTO_TAP_CD && B.dungeon && B.hp > 0){
@@ -733,7 +733,7 @@ function autoCast(){
 }
 
 /* ---- 지휘 강타 (탭) ----
-   v1.7: 던전에서는 자동 지휘 강타({auto:true})만 나가고 수동 탭은 무시한다(수동 강타 OFF).
+   v1.0.7: 던전에서는 자동 지휘 강타({auto:true})만 나가고 수동 탭은 무시한다(수동 강타 OFF).
    자동 강타는 2타마다 1번만 소리(noSfx 스로틀) · 화면 흔들림 생략 · 경량 FX. */
 function tapStrike(opts){
   var auto = !!(opts && opts.auto);
@@ -841,7 +841,7 @@ function challengeBoss(){
   S.stage = target;
   S.hold = false;
   B.wipeT = 0;
-  /* 🍎 v1.7 iOS·모바일 — 보스전 전환 순간 기존 캔버스 파티클·효과음 꼬리를 비워 가산 합성·오디오 그래프 정리 (PC 연출은 유지) */
+  /* 🍎 v1.0.7 iOS·모바일 — 보스전 전환 순간 기존 캔버스 파티클·효과음 꼬리를 비워 가산 합성·오디오 그래프 정리 (PC 연출은 유지) */
   if ((typeof FXC !== 'undefined' && FXC.lowPower) || (typeof fxcLowPower === 'function' && fxcLowPower())){
     if (typeof fxcStop === 'function') fxcStop();
     if (typeof sfxFlush === 'function') sfxFlush();

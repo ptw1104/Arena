@@ -178,6 +178,18 @@ function handleAct(act, node){
     case 'cloudResumeCompare':
       if (typeof caCloudResumeCompare === 'function') caCloudResumeCompare();
       break;
+    case 'cloudSyncNow':          /* v1.0.9 ☁️ 지금 동기화 — 즉시 최신 비교/동기화 */
+      if (typeof caCloudSyncNowClick === 'function') caCloudSyncNowClick();
+      break;
+
+    case 'cloudRestoreAsk':       /* v1.0.9 ⏪ 직전 기록 복구 — 1회 확인 모달 */
+      if (typeof caCloudRestoreAskClick === 'function') caCloudRestoreAskClick();
+      break;
+
+    case 'cloudRestoreConfirm':
+      if (typeof caCloudRestoreConfirmClick === 'function') caCloudRestoreConfirmClick();
+      break;
+
 
     case 'attendance':
       showAttendanceModal();
@@ -574,9 +586,7 @@ function handleAct(act, node){
         showIntroOverlay(false);
         markPanelDirty();
       } else if (sw.offline){
-        _pendingOffline = sw.offline;
-        showOfflineModal(sw.offline);
-        markPanelDirty();
+        if (!presentOfflineReward(sw.offline)) markPanelDirty();
       } else {
         markPanelDirty();
       }
@@ -1317,6 +1327,21 @@ function showOfflineModal(rew){
     + '<button class="btn gold" type="button" data-act="claimOffline">수령하기</button></div>';
   openModal(h, 'offline');
 }
+/* v1.0.9 — 오프라인 방치 보상 표시 분기:
+   · 5분(300000ms) 이상 → 수령 팝업 모달(showOfflineModal)을 띄운다 (true 반환)
+   · 1분 이상 ~ 5분 미만 → 팝업 없이 조용히 자동 지급 + 짧은 토스트 1줄 (false 반환 · S.prevSavedAt 갱신으로 중복 지급 방지) */
+function presentOfflineReward(rew){
+  if (!rew) return false;
+  var minMs = (typeof OFFLINE_MODAL_MIN_MS === 'number') ? OFFLINE_MODAL_MIN_MS : 300000;
+  if (rew.ms < minMs){
+    claimOffline(rew);
+    toast('방치 보상 +' + ((typeof fmtGoldText === 'function') ? fmtGoldText(rew.gold) : fmt(rew.gold)) + ' 자동 수령');
+    return false;
+  }
+  _pendingOffline = rew;
+  showOfflineModal(rew);
+  return true;
+}
 
 /* ---- 📅 7일 순환 출석체크 모달 ----
    7일차에는 전설~신화 영웅 1명이 확정 지급된다. (화면 문구에는 확률 퍼센트를 표기하지 않는다) */
@@ -1523,7 +1548,7 @@ function onVisibility(){
     if (typeof bgmOnReturn === 'function') bgmOnReturn();
     if (!modalOpen()){
       var rew = offlineReward(S.lastSavedAt);
-      if (rew){ _pendingOffline = rew; showOfflineModal(rew); }
+      if (rew) presentOfflineReward(rew);
     }
   }
 }
@@ -1565,7 +1590,7 @@ function bindEvents(){
     var t = e && e.target;
     if (t && typeof t.closest === 'function' && (t.closest('#dpsPip') || t.closest('#stageLoopBanner'))) return;
     if (inDpsPip(t) || inArenaControl(t)) return;
-    if (B.dungeon) return;          /* v1.7 던전은 자동 지휘 강타 전용 — 수동 강타 OFF (연타해도 무반응이 정상) */
+    if (B.dungeon) return;          /* v1.0.7 던전은 자동 지휘 강타 전용 — 수동 강타 OFF (연타해도 무반응이 정상) */
     tapStrike();
   });
   var bg = document.getElementById('modalBg');
@@ -1951,7 +1976,7 @@ function setPcScalePref(v){
 }
 
 /* ---- 🍎 iOS 홈 화면 앱(standalone PWA) 뷰포트 높이 (v1.0.9 긴급 핫픽스) ----
-   v1.8 은 iOS 18.7 standalone 웹뷰가 screen.height(956px)를 반환하지만 innerHeight(894px)를 돌려주는 것을
+   v1.0.8 은 iOS 18.7 standalone 웹뷰가 screen.height(956px)를 반환하지만 innerHeight(894px)를 돌려주는 것을
    ‘버그’로 보고 --vv-full 을 screen.height 로 늘렸다. 그러나 실기기 녹화 확인 결과 실제 그리기·클리핑 경계는
    innerHeight(894px) 였고, 늘린 956px 기준으로 배치된 하단 고정 요소(타이틀 [세계관·도움말]/[설정], 뽑기 [확인],
    하단 광고 배너)가 894px 아래로 잘리고 894↔956 리페인트로 깜빡였다.
@@ -1988,9 +2013,7 @@ function checkOfflineRewardNow(){
   if (typeof introOpen === 'function' && introOpen()) return false;
   var rew = offlineReward(S.prevSavedAt);
   if (!rew) return false;
-  _pendingOffline = rew;
-  showOfflineModal(rew);
-  return true;
+  return presentOfflineReward(rew);
 }
 
 /* ---- 세계관 해금 규칙 (스포일러 방지 — 진행도 단계별 공개) ----
@@ -2204,7 +2227,10 @@ function titlePostEntry(){
       saveGame('new');
     } else {
       var rew0 = offlineReward(S.prevSavedAt);
-      if (rew0) _pendingOffline = rew0;
+      if (rew0){
+        if (rew0.ms < ((typeof OFFLINE_MODAL_MIN_MS === 'number') ? OFFLINE_MODAL_MIN_MS : 300000)) presentOfflineReward(rew0);   /* 5분 미만 — 조용히 자동 지급 */
+        else _pendingOffline = rew0;   /* 5분 이상 — 인트로가 닫힌 뒤 팝업 */
+      }
     }
     showIntroOverlay(false);
   } else if (!S.loaded){
@@ -2215,7 +2241,7 @@ function titlePostEntry(){
     if (!attendancePendingToday()) tenPullGuideToastOnce();
   } else {
     var rew = offlineReward(S.prevSavedAt);
-    if (rew){ _pendingOffline = rew; showOfflineModal(rew); }
+    if (rew && presentOfflineReward(rew)){ /* 5분 이상 — 팝업 모달 표시 */ }
     else {
       if (S.relicRefundPending > 0) toast('유물 상한 조정으로 초과 레벨을 골드 +' + fmt(S.relicRefundPending) + '로 환급했습니다');
       /* 기존 회차 — 오늘 출석을 아직 안 받았으면 출석 모달 자동 오픈 */
@@ -2411,7 +2437,7 @@ var GUIDE_STEPS = [
 function showGuideModal(){
   var h = '<div class="guide-modal">';
   h += '<h2>❓ 초보자 도움말</h2>';
-  /* v1.5 — 세이브 백업 · 홈 화면 추가 안내 (도움말 상단) */
+  /* v1.0.5 — 세이브 백업 · 홈 화면 추가 안내 (도움말 상단) */
   h += '<div class="guide-save-note">';
   h += '<b>💾 세이브 백업 · 홈 화면 추가 안내</b>';
   h += '<p>' + SAVE_BACKUP_TIP + '</p>';
@@ -2427,7 +2453,7 @@ function showGuideModal(){
   openModal(h);
 }
 
-/* ---- 📜 공지 · 패치노트 모달 (v1.7 — [📢 공지 | 🛠️ 패치노트] 2탭) ----
+/* ---- 📜 공지 · 패치노트 모달 (v1.0.7 — [📢 공지 | 🛠️ 패치노트] 2탭) ----
    공지사항(NEWS_NOTICES)과 패치노트(PATCH_NOTES)를 탭으로 나눠 보여 준다.
    열어보는 순간 PATCH_NOTE_VER 을 'cg:newsSeen' 에 기록해 NEW 표식이 사라진다. */
 var newsTab = 'notice';   /* 'notice' 공지 | 'patch' 패치노트 — 화면 상태(저장 안 함) */
@@ -2464,7 +2490,7 @@ function newsPatchPaneHtml(){
 }
 function patchNotesHtml(){
   var h = '<div class="news-modal">';
-  /* v1.8 — 상단 우측 ✕ 닫기 버튼 (하단 [확인] 버튼도 유지) */
+  /* v1.0.8 — 상단 우측 ✕ 닫기 버튼 (하단 [확인] 버튼도 유지) */
   h += '<button class="news-close" type="button" data-act="closeModal" aria-label="공지 · 패치노트 닫기" title="닫기">✕</button>';
   h += '<h2>📜 공지 · 패치노트</h2>';
   h += '<div class="m-sub">크림슨 아레나: 무한 윤회 — 운영 공지와 버전별 패치 내역을 탭으로 나눠 확인합니다.</div>';
@@ -2485,7 +2511,7 @@ function setNewsTab(tab){
   return newsTab;
 }
 
-/* ---- 📄 개인정보처리방침 모달 (v1.5 운영) ---- */
+/* ---- 📄 개인정보처리방침 모달 (v1.0.5 운영) ---- */
 function privacyModalHtml(){
   var h = '<div class="privacy-modal">';
   h += '<h2>📄 개인정보처리방침</h2>';

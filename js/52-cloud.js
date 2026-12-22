@@ -8,7 +8,8 @@
    · Google 로그인(GSI) 후 게스트 → Google 승계:
        Case A  클라우드 세이브 없음            → 현재 게스트(로컬) 데이터를 그대로 자동 업로드(승계)
        Case B  클라우드 있음 + 게스트가 초기     → 묻지 않고 클라우드 세이브 자동 불러오기
-       Case C  클라우드 있음 + 게스트도 진행도 있음 → 비교 선택 모달(클라우드 불러오기 / 현재 기기로 덮어쓰기)
+       Case C  클라우드 있음 + 게스트도 진행도 있음 → v1.0.9: 충돌 비교 창 없이 진행도가 높은 쪽을 자동 최신 유지
+               (밀려난 쪽은 localStorage 'cg:prevSaveBackup' 에 1건만 백업 · 설정 → 데이터 [⏪ 직전 기록 복구])
    · 로그인 후 saveGame() 이 실제 저장할 때마다 디바운스(25초)로 조용히 백그라운드 동기화하고,
      화면을 숨기거나 페이지를 떠날 때(visibilitychange · pagehide) keepalive 로 밀어 올린다.
    · 장기 세션: Google ID 토큰(1시간)은 로그인 확인용이고, Worker 가 발급하는 30일 슬라이딩 sessionToken 을
@@ -26,7 +27,8 @@ var CA_CLOUD_CFG = {
   CHECK_COOLDOWN_MS: 20000,                 /* 시작 · 포그라운드 복귀 시 원격 최신 확인 최소 간격 (15~30초) */
   FLUSH_MAX_BYTES: 60000,                   /* keepalive 요청 본문 상한 (브라우저 64KB 제한 여유) */
   FRESH_MAX_STAGE: 2,                       /* Case B 판정: 사실상 새 회차 (최고 Stage 2 이하 · 윤회 0 · 누적 골드 5000 미만) */
-  FRESH_MAX_GOLD: 5000
+  FRESH_MAX_GOLD: 5000,
+  PREV_BACKUP_KEY: 'cg:prevSaveBackup'       /* v1.0.9 — 자동 최신 유지로 밀려난 기록 1건 백업 (localStorage 전용) */
 };
 
 var _cloudAuth = null;            /* { v, credential, exp, sessionToken, sessionExp, email, sub, name, linkedAt, lastSyncAt } */
@@ -157,8 +159,9 @@ function caCloudLocalInfo(){
   var totalGold = st ? Math.max(0, Number(st.totalGold) || 0) : 0;
   var exists = !!sm.exists || !!(st && st.loaded);
   var fresh = (!exists) || (maxStage <= CA_CLOUD_CFG.FRESH_MAX_STAGE && rebirths === 0 && totalGold < CA_CLOUD_CFG.FRESH_MAX_GOLD);
+  var lastSavedAt = st ? Math.max(Number(st.lastSavedAt) || 0, Number(st.prevSavedAt) || 0) : 0;
   return { exists: exists, stage: stage, maxStage: maxStage, rebirths: rebirths, totalGold: totalGold,
-           slot: (typeof activeSlot === 'number' ? activeSlot : 1), fresh: fresh };
+           lastSavedAt: lastSavedAt, slot: (typeof activeSlot === 'number' ? activeSlot : 1), fresh: fresh };
 }
 
 /* 현재 세이브의 세이브 코드 — exportSaveCode 가 부르는 saveGame('export') 은 자동 동기화 대상에서 뺀다 */
@@ -222,6 +225,82 @@ function caCloudCodeSig(code){
   for (var x = 0; x < s.length; x++) h = ((h * 33) ^ s.charCodeAt(x)) >>> 0;
   return s.length + ':' + h.toString(36);
 }
+
+/* ---------- v1.0.9 — 진행도 비교(자동 최신 유지) · 직전 기록 백업 1건 ----------
+   비교 우선순위(높을수록 최신): 윤회 수 → 최고 스테이지 → 현재 스테이지 → 누적 골드 → 저장 시각.
+   충돌 비교 모달 대신 이 순서로 더 높은 쪽을 자동으로 유지하고, 밀려난 쪽은 cg:prevSaveBackup 에 1건만 보관한다. */
+function caCloudCodeStats(code){
+  var out = { stage: 0, maxStage: 0, rebirths: 0, totalGold: 0, lastSavedAt: 0 };
+  if (!code) return out;
+  var pb = null;
+  try { pb = (typeof parseSaveBundle === 'function') ? parseSaveBundle(code) : null; } catch (e) { pb = null; }
+  if (!pb || !pb.ok) return out;
+  var keys = null;
+  try {
+    if (pb.hasBundle && pb.slots){
+      keys = pb.slots[pb.activeSlot] || pb.slots[1] || pb.slots[2] || pb.slots[3] || null;
+    } else if (pb.single && pb.single.keys){
+      keys = pb.single.keys;
+    }
+  } catch (e2) { keys = null; }
+  if (!keys) return out;
+  try {
+    var st = JSON.parse(keys.stats || '{}');
+    out.stage = Math.max(1, Math.floor(Number(st.stage) || 1));
+    out.maxStage = Math.max(out.stage, Math.floor(Number(st.maxStage) || out.stage));
+    out.rebirths = Math.max(0, Math.floor(Number(st.rebirths) || 0));
+    out.totalGold = Math.max(0, Number(st.totalGold) || 0);
+  } catch (e3) {}
+  try {
+    var meta = JSON.parse(keys.meta || '{}');
+    out.lastSavedAt = Math.max(0, Number(meta.lastSavedAt) || 0);
+  } catch (e4) {}
+  return out;
+}
+function caCloudCloudInfo(cloud){
+  var c = caCloudCodeStats(cloud && cloud.saveCode);
+  if (cloud && !c.maxStage){
+    c.stage = Math.max(1, Math.floor(Number(cloud.stage) || 1));
+    c.maxStage = Math.max(c.stage, Math.floor(Number(cloud.maxStage) || c.stage));
+    c.rebirths = Math.max(0, Math.floor(Number(cloud.rebirths) || 0));
+  }
+  c.savedAt = Math.max(Number(cloud && cloud.updatedAtMs) || 0, Number(c.lastSavedAt) || 0);
+  return c;
+}
+function caCloudCmpLatest(a, b){
+  var ka = [Number(a && a.rebirths) || 0, Number(a && a.maxStage) || 0, Number(a && a.stage) || 0, Number(a && a.totalGold) || 0, Number(a && (a.savedAt != null ? a.savedAt : a.lastSavedAt)) || 0];
+  var kb = [Number(b && b.rebirths) || 0, Number(b && b.maxStage) || 0, Number(b && b.stage) || 0, Number(b && b.totalGold) || 0, Number(b && (b.savedAt != null ? b.savedAt : b.lastSavedAt)) || 0];
+  for (var i = 0; i < ka.length; i++){
+    if (ka[i] > kb[i]) return 1;
+    if (ka[i] < kb[i]) return -1;
+  }
+  return 0;
+}
+function caCloudSummary(info){
+  var i = info || {};
+  var ms = Math.max(1, Math.floor(Number(i.maxStage) || 1));
+  var rb = Math.max(0, Math.floor(Number(i.rebirths) || 0));
+  return { stage: Math.max(0, Math.floor(Number(i.stage) || 0)), maxStage: ms, rebirths: rb,
+           totalGold: Math.max(0, Number(i.totalGold) || 0),
+           text: '최고 Stage ' + ms + ' · 윤회 ' + rb + '회' + (i.stage ? (' · Stage ' + Math.floor(Number(i.stage) || 0)) : '') };
+}
+function caCloudSavePrevBackup(code, source, info){
+  if (!code) return null;
+  var entry = { v: 1, code: String(code), savedAt: Math.max(0, Math.floor(Number(info && (info.savedAt != null ? info.savedAt : info.lastSavedAt)) || 0)),
+                summary: caCloudSummary(info), source: (source === 'cloud' ? 'cloud' : 'local'), at: Date.now() };
+  try { localStorage.setItem(CA_CLOUD_CFG.PREV_BACKUP_KEY, JSON.stringify(entry)); } catch (e) {}
+  return entry;
+}
+function caCloudReadPrevBackup(){
+  try {
+    var raw = localStorage.getItem(CA_CLOUD_CFG.PREV_BACKUP_KEY);
+    if (!raw) return null;
+    var o = JSON.parse(raw);
+    if (!o || typeof o !== 'object' || typeof o.code !== 'string' || o.code.slice(0, 4).toUpperCase() !== 'CA1:') return null;
+    return o;
+  } catch (e) { return null; }
+}
+function caCloudClearPrevBackup(){ try { localStorage.removeItem(CA_CLOUD_CFG.PREV_BACKUP_KEY); } catch (e) {} }
 
 /* ---------- Worker API ---------- */
 function caCloudApi(path, method, body){
@@ -344,15 +423,15 @@ function caCloudSectionHtml(){
       h += '<button class="btn small ca-cloud-login-btn" type="button" data-act="cloudLogin">☁️ Google 계정 다시 연결</button>';
       h += '<div class="ca-cloud-row"><button class="btn small" type="button" data-act="cloudLogout">로그아웃</button>'
         + '<button class="btn small crimson" type="button" data-act="cloudDeleteAsk">🗑️ 클라우드 데이터 삭제</button></div>';
-    } else if (_cloudPendingChoice){
-      h += '<div class="ca-cloud-desc">클라우드 세이브와 이 기기 세이브 중 어느 쪽을 사용할지 아직 선택하지 않았습니다. 선택 전에는 자동 동기화를 멈춰 두었습니다.</div>';
-      h += '<button class="btn small gold ca-cloud-login-btn" type="button" data-act="cloudResumeCompare">⚖️ 불러오기 / 덮어쓰기 선택하기</button>';
-      h += '<div class="ca-cloud-row"><button class="btn small" type="button" data-act="cloudLogout">로그아웃</button></div>';
     } else {
       var syncTxt = _cloudAuth.lastSyncAt ? ('마지막 동기화 ' + caCloudFmtAgo(_cloudAuth.lastSyncAt)) : '아직 동기화 기록이 없습니다';
-      h += '<div class="ca-cloud-desc" id="caCloudSyncInfo">자동 동기화 켜짐 · ' + caCloudEsc(syncTxt) + ' · 현재 세이브의 진행 데이터를 계정에 동기화합니다.</div>';
+      h += '<div class="ca-cloud-desc" id="caCloudSyncInfo">자동 동기화 켜짐 · ' + caCloudEsc(syncTxt) + ' · 진행도가 높은 쪽을 자동으로 최신 유지합니다.</div>';
       h += '<div class="ca-cloud-row">'
-        + '<button class="btn small gold" type="button" data-act="cloudSaveNow">☁️ 지금 클라우드에 저장</button>'
+        + '<button class="btn small gold" type="button" data-act="cloudSyncNow">☁️ 지금 동기화</button>'
+        + (caCloudReadPrevBackup() ? '<button class="btn small" type="button" data-act="cloudRestoreAsk">⏪ 직전 기록 복구</button>' : '')
+        + '</div>';
+      h += '<div class="ca-cloud-row">'
+        + '<button class="btn small" type="button" data-act="cloudSaveNow">☁️ 지금 클라우드에 저장</button>'
         + '<button class="btn small" type="button" data-act="cloudLoadAsk">⬇️ 클라우드에서 불러오기</button>'
         + '</div>';
       h += '<div class="ca-cloud-row">'
@@ -364,6 +443,15 @@ function caCloudSectionHtml(){
     h += '<div class="ca-cloud-badge guest" id="caCloudBadge" role="status"><b>🎮 게스트 (이 기기만 저장)</b></div>';
     h += '<div class="ca-cloud-desc">지금은 이 기기의 브라우저에만 저장됩니다. Google로 로그인하면 게임 데이터가 Google 계정에 연동되어 다른 기기에서도 이어서 플레이할 수 있어요.</div>';
     h += '<button class="btn small ca-cloud-login-btn" type="button" data-act="cloudLogin">☁️ Google로 로그인해 클라우드 저장</button>';
+  }
+  var _bkInfo = caCloudReadPrevBackup();
+  if (_bkInfo){
+    var _bsm = _bkInfo.summary || {};
+    h += '<div class="ca-cloud-desc" id="caCloudBackupInfo">⏪ 직전 기록 백업 1건 보관 중 — ' + caCloudEsc(_bsm.text || '') + ' · ' + caCloudFmtTime(_bkInfo.savedAt)
+      + (_bkInfo.source === 'cloud' ? ' (클라우드에서 밀려남)' : ' (이 기기에서 밀려남)') + '</div>';
+    if (!linked || !valid || !_cloudPendingChoice){
+      if (!(linked && valid)) h += '<button class="btn small" type="button" data-act="cloudRestoreAsk">⏪ 직전 기록 복구</button>';
+    }
   }
   h += '<div class="ca-cloud-privacy">저장 항목은 Google 계정 고유 ID·이메일과 게임 세이브뿐입니다. 로그인하지 않으면 아무 데이터도 전송되지 않으며, 언제든 삭제할 수 있습니다.</div>';
   h += '</div>';
@@ -422,6 +510,7 @@ function caCloudUploadNow(reason){
   return caCloudApi('/api/sync/save', 'POST', { saveCode: code }).then(function(res){
     _cloudLastCode = code;
     _cloudAuth.lastSyncSig = caCloudCodeSig(code);
+    _cloudAuth.lastCloudSig = _cloudAuth.lastSyncSig;   /* v1.0.9 — 클라우드에 올라간 기록 지문 (같은 기록 재적용 루프 방지) */
     if (_cloudSeq === seq) _cloudDirty = false;
     _cloudAuth.lastSyncAt = Date.now();
     _cloudAuth.lastSyncStage = res.maxStage;
@@ -454,6 +543,7 @@ function caCloudApplyCloudSave(cloud){
       if (lcAfter) _cloudLastCode = lcAfter;
       _cloudAuth.lastSyncAt = Math.max(Date.now(), Number(cloud.updatedAtMs) || 0);
       _cloudAuth.lastSyncSig = sigAfter || caCloudCodeSig(cloud.saveCode);
+      _cloudAuth.lastCloudSig = caCloudCodeSig(cloud.saveCode);   /* v1.0.9 — 적용한 클라우드 기록 지문 */
       _cloudAuth.lastSyncStage = r.stage;
       caCloudPersistAuth();
     }
@@ -465,68 +555,6 @@ function caCloudApplyCloudSave(cloud){
   } finally {
     _cloudHold = hold;
   }
-}
-
-/* ---------- Case C 비교 선택 모달 ---------- */
-function caCloudCompareHtml(cloud, local){
-  var h = '<div class="cloud-modal">';
-  h += '<h2>☁️ Google 클라우드 저장</h2>';
-  h += '<div class="m-sub">이 Google 계정에 저장된 클라우드 세이브가 있습니다. 어떤 데이터를 이어서 사용할지 선택해 주세요. 선택하지 않은 쪽은 덮어써집니다.</div>';
-  h += '<div class="ca-cloud-compare">';
-  h += '<div class="ca-cloud-card cloud"><b>☁️ 클라우드 세이브</b>'
-    + '<div class="ca-cloud-prog">최고 Stage <strong>' + caCloudFmtNum(cloud.maxStage || 1) + '</strong> · 윤회 <strong>' + (Number(cloud.rebirths) || 0) + '</strong>회</div>'
-    + '<small>저장 시각: ' + caCloudFmtTime(Number(cloud.updatedAtMs) || Date.parse(cloud.updatedAt) || 0) + '</small></div>';
-  h += '<div class="ca-cloud-card local"><b>🎮 현재 기기 (게스트)</b>'
-    + '<div class="ca-cloud-prog">최고 Stage <strong>' + caCloudFmtNum(local.maxStage) + '</strong> · 윤회 <strong>' + local.rebirths + '</strong>회</div>'
-    + '<small>이 기기의 브라우저에 저장된 진행도</small></div>';
-  h += '</div>';
-  h += '<div class="ca-cloud-note">⚠️ <b>클라우드 불러오기</b>를 고르면 이 기기의 현재 게스트 세이브가 클라우드 데이터로 바뀝니다. <b>현재 기기 데이터로 덮어쓰기</b>를 고르면 클라우드 세이브가 이 기기 데이터로 바뀝니다.</div>';
-  h += '<div class="m-actions m-stack">';
-  h += '<button class="btn gold" type="button" data-act="cloudPickLoad">☁️ 클라우드 불러오기 (최고 Stage ' + caCloudFmtNum(cloud.maxStage || 1) + ' · 윤회 ' + (Number(cloud.rebirths) || 0) + '회)</button>';
-  h += '<button class="btn" type="button" data-act="cloudPickOverwrite">📤 현재 기기 데이터로 클라우드 덮어쓰기 (최고 Stage ' + caCloudFmtNum(local.maxStage) + ' · 윤회 ' + local.rebirths + '회)</button>';
-  h += '<button class="btn" type="button" data-act="cloudCompareCancel">취소 (선택하지 않음 · 로그인 전 상태로 돌아감)</button>';
-  h += '</div></div>';
-  return h;
-}
-function caCloudResumeCompare(){
-  if (!_cloudPendingChoice){ toast('선택을 기다리는 클라우드 세이브가 없습니다'); return; }
-  if (typeof openModal === 'function') openModal(caCloudCompareHtml(_cloudPendingChoice.cloud, _cloudPendingChoice.local), 'cloud');
-}
-function caCloudComparePick(which){
-  if (!_cloudPendingChoice || _cloudBusy) return;
-  var choice = _cloudPendingChoice;
-  if (which === 'load'){
-    _cloudBusy = true; _cloudHold = true;
-    var r;
-    try { r = caCloudApplyCloudSave(choice.cloud); } finally { _cloudHold = false; _cloudBusy = false; }
-    if (r && r.ok) toast('☁️ 클라우드 세이브를 불러왔습니다 (최고 Stage ' + caCloudFmtNum(choice.cloud.maxStage || 1) + ' · 윤회 ' + (Number(choice.cloud.rebirths) || 0) + '회)');
-    else toast('클라우드 세이브를 불러오지 못했습니다: ' + ((r && r.msg) || ''));
-    caCloudAfterAuthFlow();
-  } else if (which === 'overwrite'){
-    _cloudBusy = true; _cloudHold = true; _cloudPendingChoice = null;
-    caCloudUploadNow('overwrite').then(function(){
-      toast('☁️ 현재 기기 데이터로 클라우드를 덮어썼습니다');
-    }, function(err){
-      toast('☁️ 클라우드 덮어쓰기 실패: ' + ((err && err.message) || '잠시 후 다시 시도해 주세요'));
-    }).then(function(){
-      _cloudHold = false; _cloudBusy = false;
-      caCloudAfterAuthFlow();
-    });
-  }
-}
-function caCloudCompareCancel(){
-  _cloudPendingChoice = null;
-  if (_cloudAuth && _cloudAuth.sessionToken){
-    try {
-      var tok = _cloudAuth.sessionToken;
-      caCloudApi('/api/sync/logout', 'POST', { sessionToken: tok }).catch(function(){});
-    } catch (e) {}
-  }
-  _cloudAuth = null; caCloudPersistAuth();
-  _cloudDirty = false;
-  _cloudLastCode = '';
-  toast('선택을 취소해 로그인 전(게스트) 상태로 돌아갑니다');
-  caCloudAfterAuthFlow();
 }
 
 /* ---------- Google 로그인 콜백 처리: 게스트 → Google 승계 (Case A/B/C) ---------- */
@@ -586,10 +614,30 @@ function caCloudAcceptCredential(credential){
         return { ok: true, case: 'continuation' };
       });
     }
-    /* Case C — 클라우드 있음 + 게스트에도 유의미한 진행도: 비교 선택 모달 */
-    _cloudPendingChoice = { cloud: cloud, local: local };
-    if (typeof openModal === 'function') openModal(caCloudCompareHtml(cloud, local), 'cloud');
-    return { ok: true, case: 'C', cloud: { maxStage: cloud.maxStage, rebirths: cloud.rebirths }, local: { maxStage: local.maxStage, rebirths: local.rebirths } };
+    /* Case C — v1.0.9: 충돌 비교 창 없이 진행도가 높은 쪽을 자동 최신 유지.
+       · 이 기기(게스트)가 더 높으면 → 클라우드를 밀어내고 이 기기 기록을 업로드 (밀려난 클라우드는 백업 1건)
+       · 클라우드가 더 높으면 → 클라우드를 불러오고 이 기기 기록을 백업 1건으로 보관 */
+    var cloudInfoC = caCloudCloudInfo(cloud);
+    var localCmpC = { stage: local.stage, maxStage: local.maxStage, rebirths: local.rebirths, totalGold: local.totalGold, savedAt: local.lastSavedAt };
+    var cmpC = caCloudCmpLatest(cloudInfoC, localCmpC);
+    if (cmpC < 0){
+      caCloudSavePrevBackup(cloud.saveCode, 'cloud', cloudInfoC);
+      return caCloudUploadNow('link-latest').then(function(up){
+        toast('☁️ 이 기기의 최신 진행을 클라우드에 유지했습니다 · 밀려난 기록은 [직전 기록 복구]에 보관');
+        caCloudAfterAuthFlow();
+        return { ok: true, case: 'C', winner: 'local', backup: true, maxStage: up.maxStage, rebirths: up.rebirths };
+      });
+    }
+    caCloudSavePrevBackup(localCode, 'local', localCmpC);
+    var rC = caCloudApplyCloudSave(cloud);
+    if (!rC || !rC.ok){
+      toast('클라우드 세이브를 불러오지 못했습니다: ' + ((rC && rC.msg) || ''));
+      caCloudAfterAuthFlow();
+      return { ok: false, case: 'C', winner: 'cloud', msg: (rC && rC.msg) || '' };
+    }
+    toast('☁️ 클라우드의 최신 진행을 불러왔습니다 · 밀려난 기록은 [직전 기록 복구]에 보관');
+    caCloudAfterAuthFlow();
+    return { ok: true, case: 'C', winner: 'cloud', backup: true, maxStage: cloud.maxStage, rebirths: cloud.rebirths };
   }).catch(function(err){
     _cloudAuth = null; caCloudPersistAuth();
     _cloudPendingChoice = null;
@@ -730,11 +778,83 @@ function caCloudDeleteConfirmClick(){
   });
 }
 
+/* ---------- v1.0.9 수동 버튼: ☁️ 지금 동기화 · ⏪ 직전 기록 복구 ---------- */
+function caCloudSyncNowClick(){
+  if (!caCloudAuthValid()){ toast('Google 로그인 세션이 만료되었습니다. 다시 연결해 주세요'); caCloudRefreshSettings(); return; }
+  if (_cloudBusy || _cloudCheckPending) return;
+  caCloudCheckRemoteLatest({ force: true, manual: true }).then(function(out){
+    if (!out || !out.ok){
+      toast('☁️ 동기화 실패: ' + ((out && out.msg) || '잠시 후 다시 시도해 주세요'));
+    } else if (out.action === 'same'){
+      toast('☁️ 이미 최신 상태입니다');
+    }
+    caCloudRefreshSettings();
+  }, function(){
+    caCloudRefreshSettings();
+  });
+}
+function caCloudRestoreAskClick(){
+  var bk = caCloudReadPrevBackup();
+  if (!bk){ toast('복구할 직전 기록이 없습니다'); caCloudRefreshSettings(); return; }
+  var sm = bk.summary || {};
+  var text = sm.text || ('최고 Stage ' + caCloudFmtNum(sm.maxStage) + ' · 윤회 ' + (Number(sm.rebirths) || 0) + '회');
+  var h = '<div class="cloud-modal">'
+    + '<h2>⏪ 직전 기록 복구</h2>'
+    + '<div class="m-sub">자동 최신 유지로 밀려나 백업해 둔 기록 1건을 되돌립니다.</div>'
+    + '<div class="ca-cloud-compare">'
+    + '<div class="ca-cloud-card cloud"><b>⏪ 백업된 직전 기록</b>'
+    + '<div class="ca-cloud-prog">' + caCloudEsc(text) + '</div>'
+    + '<small>' + (bk.source === 'cloud' ? '클라우드에서 밀려난 기록' : '이 기기에서 밀려난 기록') + ' · 저장 ' + caCloudFmtTime(bk.savedAt) + '</small></div>'
+    + '</div>'
+    + '<div class="ca-cloud-note">⚠️ 지금 진행 중인 기록은 새 백업 1건으로 바뀌어 보관됩니다(다시 되돌리기 가능). 로그인 상태면 복구한 기록을 클라우드에도 바로 반영합니다.</div>'
+    + '<div class="m-actions"><button class="btn" type="button" data-act="cloudCancel">취소</button>'
+    + '<button class="btn gold" type="button" data-act="cloudRestoreConfirm">⏪ 이 기록으로 복구</button></div>'
+    + '</div>';
+  if (typeof openModal === 'function') openModal(h, 'cloud');
+}
+function caCloudRestoreConfirmClick(){
+  var bk = caCloudReadPrevBackup();
+  if (!bk){ toast('복구할 직전 기록이 없습니다'); caCloudAfterAuthFlow(); return; }
+  if (_cloudBusy) return;
+  _cloudBusy = true; _cloudHold = true;
+  var prevCode = '', prevInfo = null;
+  try {
+    prevCode = caCloudBundleCode();
+    prevInfo = caCloudLocalInfo();
+    prevInfo.savedAt = prevInfo.lastSavedAt;
+  } catch (e) {}
+  var r = (typeof importSaveBundle === 'function') ? importSaveBundle(bk.code, { preserveSavedAt: true }) : importSaveCode(bk.code, { preserveSavedAt: true });
+  if (!r || !r.ok){
+    _cloudHold = false; _cloudBusy = false;
+    toast('직전 기록을 복구하지 못했습니다: ' + ((r && r.msg) || ''));
+    caCloudAfterAuthFlow();
+    return;
+  }
+  /* 되돌리기용 스왑 — 방금까지의 기록을 새 백업 1건으로 보관 */
+  if (prevCode) caCloudSavePrevBackup(prevCode, 'local', prevInfo);
+  else caCloudClearPrevBackup();
+  var restored = caCloudLocalInfo();
+  toast('⏪ 직전 기록을 복구했습니다 (' + caCloudSummary(restored).text + ')');
+  if (caCloudAuthValid()){
+    caCloudUploadNow('restore-backup').then(function(){
+      toast('☁️ 복구한 기록을 클라우드에도 반영했습니다');
+    }, function(err){
+      toast('☁️ 클라우드 반영 실패: ' + ((err && err.message) || '잠시 후 다시 시도해 주세요'));
+    }).then(function(){
+      _cloudHold = false; _cloudBusy = false;
+      caCloudAfterAuthFlow();
+    });
+  } else {
+    _cloudHold = false; _cloudBusy = false;
+    caCloudAfterAuthFlow();
+  }
+}
+
 /* ---------- 시작 · 포그라운드 복귀 시 원격 최신 세이브 확인 (양방향 자동 동기화) ----------
    1) 앱을 열거나 백그라운드에서 돌아오면(로그인 유지 상태) 클라우드 상태를 확인한다(쿨다운 20초).
-   2) 클라우드가 이 기기의 마지막 동기화보다 새롭고 로컬이 수정되지 않은 상태면 → 즉시 불러와 이어서 플레이.
-   3) 로컬에도 미동기화 변경이 있으면 → 비교 선택 모달(Case C)로 던어쓰기 사고를 막는다.
-   4) 확인이 끝날 때까지(_cloudCheckPending) 자동 업로드를 보류해, 부팅 직후의 옛 로컬 세이브가 클라우드를 덮어쓰지 않게 한다. */
+   2) v1.0.9 — 충돌 비교 창 없이 진행도(윤회 → 최고 스테이지 → 현재 스테이지 → 누적 골드 → 저장 시각)가
+      더 높은 쪽을 자동으로 최신 유지한다. 밀려난 쪽은 cg:prevSaveBackup 에 1건만 백업(설정 → 데이터 [⏪ 직전 기록 복구]).
+   3) 확인이 끝날 때까지(_cloudCheckPending) 자동 업로드를 보류해, 부팅 직후의 옛 로컬 세이브가 클라우드를 덮어쓰지 않게 한다. */
 function caCloudCheckRemoteLatest(opts){
   opts = opts || {};
   var force = !!opts.force;
@@ -752,7 +872,7 @@ function caCloudCheckRemoteLatest(opts){
   _cloudCheckAt = Date.now();
   _cloudCheckPending = true;
   /* 번들 코드를 만들며 exportSaveCode→saveGame('export') 가 lastSavedAt 를 새로 찍으므로, 저장돼 있던 시각은 미리 잡아둔다 */
-  var localSavedAtBefore = (typeof S !== 'undefined' && S) ? (Number(S.prevSavedAt) || Number(S.lastSavedAt) || 0) : 0;
+  var localSavedAtBefore = (typeof S !== 'undefined' && S) ? Math.max(Number(S.lastSavedAt) || 0, Number(S.prevSavedAt) || 0) : 0;
   return caCloudApi('/api/sync/load', 'POST', {}).then(function(res){
     var out = { ok: true, action: 'none', exists: !!(res && res.exists) };
     if (!res || !res.exists || !res.save || typeof res.save.saveCode !== 'string') return out;
@@ -764,21 +884,21 @@ function caCloudCheckRemoteLatest(opts){
     if (cloudSig && localSig && cloudSig === localSig){
       _cloudLastCode = cloud.saveCode; _cloudDirty = false;
       _cloudAuth.lastSyncSig = localSig;
+      _cloudAuth.lastCloudSig = cloudSig;
       _cloudAuth.lastSyncAt = Math.max(Number(_cloudAuth.lastSyncAt) || 0, Number(cloud.updatedAtMs) || 0);
       caCloudPersistAuth();
       out.action = 'same';
       return out;
     }
-    var cloudAt = Number(cloud.updatedAtMs) || Date.parse(cloud.updatedAt || '') || 0;
-    var lastSync = Number(_cloudAuth.lastSyncAt) || 0;
-    var syncedSig = _cloudAuth.lastSyncSig || '';
-    var localSavedAt = localSavedAtBefore;
-    var localClean = syncedSig ? (localSig === syncedSig) : (localSavedAt > 0 && localSavedAt <= lastSync + 1500);
-    var localEdited = !!_cloudDirty || !!_cloudMissedSave || !localClean;
-    var cloudNewer = !lastSync || cloudAt > lastSync;
+    if (cloudSig && _cloudAuth.lastCloudSig && _cloudAuth.lastCloudSig === cloudSig){
+      /* v1.0.9 — 이미 이 클라우드 기록을 적용/동기화해 본 상태이고 클라우드에 새 변경이 없다 → 로컬이 최신(자동 업로드에 맡김).
+         (적용 직후 로컬 재직렬화·진행 변화로 지문이 달라져 같은 기록을 반복 적용/백업하는 루프를 막는다) */
+      out.action = 'local_newer';
+      return out;
+    }
     var localInfo = caCloudLocalInfo();
     if (localInfo.fresh && !_cloudDirty && !_cloudMissedSave){
-      /* 이 기기가 사실상 새 회차(빈 슬롯) → 무조건 클라우드 세이브로 */
+      /* 이 기기가 사실상 새 회차(빈 슬롯) → 무조건 클라우드 세이브로 (밀려날 진행도가 없으니 백업 불필요) */
       var r0 = caCloudApplyCloudSave(cloud);
       if (r0 && r0.ok){
         toast('☁️ 다른 기기 최신 세이브 자동 동기화 (최고 Stage ' + caCloudFmtNum(cloud.maxStage || 1) + ')');
@@ -789,26 +909,37 @@ function caCloudCheckRemoteLatest(opts){
       out.action = 'apply_failed'; out.msg = r0 && r0.msg;
       return out;
     }
-    if (cloudNewer && !localEdited){
-      var r = caCloudApplyCloudSave(cloud);
-      if (r && r.ok){
-        toast('☁️ 다른 기기 최신 세이브 자동 동기화');
+    /* v1.0.9 자동 최신 유지 — 진행도가 더 높은 쪽이 이긴다. 비교 창 없음. */
+    localInfo.savedAt = localSavedAtBefore;
+    var cloudInfo = caCloudCloudInfo(cloud);
+    var cmp = caCloudCmpLatest(cloudInfo, localInfo);
+    if (cmp < 0){
+      /* 이 기기 진행도가 더 높음 → 클라우드에 업로드하고 밀려난 클라우드 기록을 백업 1건으로 보관 */
+      _cloudBusy = true;
+      caCloudSavePrevBackup(cloud.saveCode, 'cloud', cloudInfo);
+      return caCloudUploadNow('latest-local').then(function(){
+        _cloudBusy = false;
+        toast('☁️ 이 기기의 최신 진행을 클라우드에 유지했습니다 · 밀려난 기록은 [직전 기록 복구]에 보관');
         caCloudRefreshSettings();
-        out.action = 'auto_loaded';
+        out.action = 'auto_uploaded'; out.winner = 'local'; out.backup = true;
         return out;
-      }
-      out.action = 'apply_failed'; out.msg = r && r.msg;
+      }, function(err){
+        _cloudBusy = false;
+        if (err && err.status === 401) caCloudAuthExpiredReset();
+        out.action = 'upload_failed'; out.msg = err && err.message;
+        return out;
+      });
+    }
+    /* 클라우드 진행도가 더 높음(또는 동일) → 불러오고, 밀려난 이 기기 기록을 백업 1건으로 보관 */
+    caCloudSavePrevBackup(localCode, 'local', localInfo);
+    var r = caCloudApplyCloudSave(cloud);
+    if (r && r.ok){
+      toast('☁️ 다른 기기 최신 세이브 자동 동기화');
+      caCloudRefreshSettings();
+      out.action = 'auto_loaded'; out.winner = 'cloud'; out.backup = true;
       return out;
     }
-    if (cloudNewer && localEdited){
-      /* 양쪽 다 달라진 충돌 — 던어쓰기 사고 방지: 기존 진행도 비교 선택 모달 */
-      _cloudPendingChoice = { cloud: cloud, local: localInfo, conflict: true };
-      if (typeof openModal === 'function') openModal(caCloudCompareHtml(cloud, localInfo), 'cloud');
-      out.action = 'conflict_modal';
-      return out;
-    }
-    /* cloudAt <= lastSync && localEdited → 이 기기가 더 최신 : 평소 자동 업로드에 맡김 */
-    out.action = (cloudNewer ? 'none' : 'local_newer');
+    out.action = 'apply_failed'; out.msg = r && r.msg;
     return out;
   }).catch(function(err){
     if (err && err.status === 401) caCloudAuthExpiredReset();
@@ -932,7 +1063,7 @@ function caCloudFlushOnHide(){
       body: JSON.stringify(caCloudAuthBody({ saveCode: code }))
     });
     _cloudLastCode = code; _cloudDirty = false;
-    _cloudAuth.lastSyncAt = Date.now(); _cloudAuth.lastSyncSig = caCloudCodeSig(code); caCloudPersistAuth();
+    _cloudAuth.lastSyncAt = Date.now(); _cloudAuth.lastSyncSig = caCloudCodeSig(code); _cloudAuth.lastCloudSig = _cloudAuth.lastSyncSig; caCloudPersistAuth();
     try { window.__caSyncN = (window.__caSyncN || 0) + 1; } catch (e) {}
   } catch (e) {}
 }
@@ -1088,6 +1219,13 @@ if (typeof window !== 'undefined'){
     setDebounceMs: function(ms){ CA_CLOUD_CFG.DEBOUNCE_MS = ms; },
     setCheckCooldownMs: function(ms){ CA_CLOUD_CFG.CHECK_COOLDOWN_MS = ms; },
     sectionHtml: caCloudSectionHtml,
+    syncNow: caCloudSyncNowClick,
+    restoreAsk: caCloudRestoreAskClick,
+    restoreConfirm: caCloudRestoreConfirmClick,
+    prevBackup: caCloudReadPrevBackup,
+    clearPrevBackup: caCloudClearPrevBackup,
+    cloudInfo: caCloudCloudInfo,
+    cmpLatest: caCloudCmpLatest,
     ping: function(force){ return caPingSend(!!force); },
     visitorId: caPingVisitorId,
     decodeJwtPayload: function(cred){ return caCloudB64UrlJson(String(cred || '').split('.')[1] || ''); }

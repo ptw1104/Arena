@@ -30,7 +30,7 @@ var _sfxHtmlUnlocked = false;
 var _sfxCalls = {};          /* 이름별 호출 횟수 (ON/OFF 와 무관하게 시도 수) */
 var _sfxPlayed = {};         /* 이름별 실제 재생 횟수 (소리를 낸 횟수) */
 var _sfxAt = {};             /* 이름별 마지막 재생 시각 — 연타 소리 제한 */
-var _sfxActive = [];         /* v1.7 — 재생 중인 AudioBufferSourceNode 목록 (sfxFlush 용) */
+var _sfxActive = [];         /* v1.0.7 — 재생 중인 AudioBufferSourceNode 목록 (sfxFlush 용) */
 var _sfxTotal = 0;
 var _sfxPlayedTotal = 0;
 var SFX_VOL = 0.525;           /* 100% 볼륨일 때 마스터 게인 — 기본 사용자 음량 60%(sfxVolNow) × 이 값 = 0.315
@@ -252,7 +252,7 @@ function _sfxStartBuf(ctx, def, name){
   } catch (e) { return false; }
 }
 
-/* v1.7 — 재생 중인 효과음 노드·HTML 풀·대기 큐를 모두 정지·해제한다.
+/* v1.0.7 — 재생 중인 효과음 노드·HTML 풀·대기 큐를 모두 정지·해제한다.
    iOS 보스전 전환(challengeBoss) 순간 기존 오디오 꼬리를 깔끔히 비우는 용도 (BGM 노드는 유지). */
 function sfxFlush(){
   var A = _sfxActive;

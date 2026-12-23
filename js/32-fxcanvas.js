@@ -870,7 +870,7 @@ function fxcDrawItem(ctx, it){
 
     case 'hammerSlam': {
       /* 🔨 v9 대지 충격파 — vfx_hammer 균열·충격파 링을 적 발밑에 묵직하게 터뜨린다 */
-      var hsR = Math.max(34, Math.min(FXC.w || 360, FXC.h || 240) * 0.26) * (it.scale || 1) * (it.heavy ? 1.1 : 1);
+      var hsR = Math.max(34, Math.min(FXC.w || 360, FXC.h || 240) * 0.21) * (it.scale || 1) * (it.heavy ? 1.1 : 1);
       var hsA = fxcFade(p, 0.10, 1.25);
       var hsS = hsR * (1.55 + 0.95 * e);
       if (!fxcSprite(ctx, 'hammer', it.x, it.y + 4, hsS, hsS, (it.seed || 0) * 0.12, hsA * 0.98, 1, 0.86)){

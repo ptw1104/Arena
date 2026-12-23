@@ -1620,8 +1620,10 @@ function doRebirth(){
 
 /* ---- 스테이지 최초 돌파 마일스톤 보상 ----
    중간보스(5·15·25…)와 챕터 대보스(10·20·30…)를 밀 때마다 10연차 맛을 볼 수 있게 넉넉히 지급한다.
-   · 5스테이지 중간보스 : 모집권 3장 + 보석 + 골드
-   · 10스테이지 챕터 대보스 : 모집권 10장(고급 10연차) + 보석 + 골드
+   · 순환 번호 c = floor((stage - 1) / 60)  (제1순환 Stage 1~60 → 0 · 제2순환 61~120 → 1 · 제3순환 121~180 → 2 …)
+   · 중간보스(!isChapter) : 모집권 3 + c 장 + 보석 + 골드 (상한 없음)
+   · 메인보스(isChapter) : 모집권 10 + 2c 장(고급 10연차) + 보석 + 골드 (상한 없음)
+   · 60층 경계(60·120·180…) : 모집권 10 + 5 × (stage / 60) 장 (15·20·25…) — 위 값 대신 적용
    · 25스테이지 배수(25·50·75…)는 추가 모집권 +3장 · 보석 1.5배 */
 function milestoneReward(stage){
   stage = Math.floor(stage);
@@ -1630,8 +1632,10 @@ function milestoneReward(stage){
   var isChapter = stage % 10 === 0;
   var gems = isChapter ? (30 + chapter * 8) : (12 + chapter * 4);
   var gold = Math.ceil(enemyStats(stage).gold * (isChapter ? 100 : 60) * goldMul());
-  var tickets = isChapter ? 10 : 3;
-  /* v1.0.15g — 제2·제3 순환 첫 돌파 보상 상향: Stage 60(제2 순환) 모집권 15장 · Stage 120(제3 순환) 20장 (이후 60층마다 +5장) */
+  /* v1.0.15n — 순환별 모집권 상향: 중간 3 + c · 메인 10 + 2c (c = 순환 인덱스, 상한 없음) */
+  var cycleIdx = Math.floor((stage - 1) / 60);
+  var tickets = isChapter ? (10 + 2 * cycleIdx) : (3 + cycleIdx);
+  /* v1.0.15g — 60층 경계 보상: Stage 60(제2 순환) 15장 · Stage 120(제3 순환) 20장 (이후 60층마다 +5장 · 10 + 5 × stage/60) */
   if (isChapter && stage >= 60 && stage % 60 === 0) tickets = 10 + 5 * Math.floor(stage / 60);
   if (stage % 25 === 0){ tickets += 3; gems = Math.ceil(gems * 1.5); }
   return {stage:stage, kind:isChapter ? 'chapter' : 'mid', gems:gems, gold:gold, tickets:tickets, modal:isChapter};

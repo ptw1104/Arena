@@ -1541,8 +1541,8 @@ function loop(ts){
   _lastTs = ts;
   if (!isFinite(dt) || dt < 0) dt = 0;
   dt = Math.min(0.3, dt);
-  /* 타이틀 화면 · 새 챕터 스토리 팝업 · 윤회 진입 카드가 열려 있으면 전투를 멈추고 닫은 뒤 재개한다 */
-  if ((typeof titleOpen === 'function' && titleOpen()) || (typeof chapterOpen === 'function' && chapterOpen()) || (typeof cycleOpen === 'function' && cycleOpen())){
+  /* 타이틀 화면 · 프롤로그 인트로 · 새 챕터 스토리 팝업 · 윤회 진입 카드가 열려 있으면 전투를 멈추고 닫은 뒤 재개한다 */
+  if ((typeof titleOpen === 'function' && titleOpen()) || (typeof introOpen === 'function' && introOpen()) || _modalKind === 'intro' || (typeof chapterOpen === 'function' && chapterOpen()) || (typeof cycleOpen === 'function' && cycleOpen())){
     _acc = 0;
     _hudAcc += dt;
     if (_hudAcc >= 0.09){ _hudAcc = 0; updateHud(); }

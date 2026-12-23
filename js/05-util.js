@@ -4,10 +4,10 @@ function rnd(){ return Math.random(); }
 function randBetween(a, b){ return a + (b - a) * Math.random(); }
 function pick(arr){ return arr[Math.floor(Math.random() * arr.length)]; }
 
-/* 숫자 단위: 기본 영문(A·B·C … Z·AA) / 설정에서 한글(만·억·조·경) 선택 · cg:numunit */
+/* 숫자 단위: 기본 한글(만·억·조·경·해·자…극) / 설정에서 영문(A·B·C) 선택 · cg:numunit */
 var NUM_UNIT_KEY = 'cg:numunit';
-var _numUnit = 'en';
-function loadNumUnitPref(){ try { _numUnit = (localStorage.getItem(NUM_UNIT_KEY) === 'ko') ? 'ko' : 'en'; } catch (e) { _numUnit = 'en'; } return _numUnit; }
+var _numUnit = 'ko';
+function loadNumUnitPref(){ try { _numUnit = (localStorage.getItem(NUM_UNIT_KEY) === 'en') ? 'en' : 'ko'; } catch (e) { _numUnit = 'ko'; } return _numUnit; }
 function numUnitPref(){ return _numUnit === 'ko' ? 'ko' : 'en'; }
 function setNumUnitPref(v){ _numUnit = (v === 'ko') ? 'ko' : 'en'; try { if (typeof writeRawStorage === 'function') writeRawStorage(NUM_UNIT_KEY, _numUnit); } catch (e) {} return _numUnit; }
 function alphaUnitLabel(idx){

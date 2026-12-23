@@ -261,6 +261,41 @@
     return true;
   }
 
+  /* v1.0.15j — 미수령 우편함 자동 오픈 (하루 1회 · 게임 진입 시 출석체크보다 먼저)
+     · 오늘 날짜 키 cg:mailAutoDate === todayStr() 이면 이미 자동 오픈한 날 — 건너뛴다.
+     · 미수령 우편이 없으면 날짜를 기록하지 않고 건너뛴다 (다음에 우편이 와도 그날 열립니다). */
+  var MAIL_AUTO_DATE_KEY = 'cg:mailAutoDate';
+  var _mailAutoChained = false;   /* 자동 오픈된 우편함 모달을 닫으면 출석체크로 이어서 연결 */
+  function _mailAutoToday(){ try { return (typeof todayStr === 'function') ? todayStr() : ''; } catch (e) { return ''; } }
+  function caMailAutoOpenIfPending(){
+    try {
+      if (typeof S === 'undefined' || !S) return false;
+      if (typeof modalOpen === 'function' && modalOpen()) return false;
+      if (typeof titleOpen === 'function' && titleOpen()) return false;
+      if (typeof introOpen === 'function' && introOpen()) return false;
+      if (typeof chapterOpen === 'function' && chapterOpen()) return false;
+      if (typeof cycleOpen === 'function' && cycleOpen()) return false;
+      var today = _mailAutoToday();
+      if (!today) return false;
+      var prev = null;
+      try { prev = localStorage.getItem(MAIL_AUTO_DATE_KEY); } catch (e) {}
+      if (prev === today) return false;
+      if (_pendingList().length <= 0) return false;
+      try {
+        if (typeof writeRawStorage === 'function') writeRawStorage(MAIL_AUTO_DATE_KEY, today);
+        else localStorage.setItem(MAIL_AUTO_DATE_KEY, today);
+      } catch (e) {}
+      _mailAutoChained = true;
+      caMailOpenClick();
+      return true;
+    } catch (e) { return false; }
+  }
+  function caMailAutoChainPending(){
+    if (!_mailAutoChained) return false;
+    _mailAutoChained = false;
+    return true;
+  }
+
   /* updateHud() 래핑 — HUD 갱신 때마다 🎁 우편함 빨간 점(.has-dot) 동기화 */
   try {
     if (typeof updateHud === 'function' && !updateHud.__caMailWrapped){
@@ -278,6 +313,8 @@
       window.caMailOpenClick = caMailOpenClick;
       window.caMailClaimClick = caMailClaimClick;
       window.caMailClaimAllClick = caMailClaimAllClick;
+      window.caMailAutoOpenIfPending = caMailAutoOpenIfPending;
+      window.caMailAutoChainPending = caMailAutoChainPending;
       window.caMail = {
         items: caMailItems, refresh: function(){ return _fetchMail(true); },
         pendingCount: caMailPendingCount, hasPending: caMailHasPending,

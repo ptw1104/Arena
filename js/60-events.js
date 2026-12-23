@@ -842,6 +842,8 @@ function handleAct(act, node){
       markPanelDirty();
       /* 첫 실행 안내 · 오프라인 보상 모달을 닫으면 이어서 오늘 출석 모달 */
       if (_lastClosedKind === 'intro' || _lastClosedKind === 'offline') maybeOpenAttendanceModal();
+      /* v1.0.15j — 자동 오픈된 우편함 모달을 닫으면 이어서 오늘 출석 모달 */
+      else if (_lastClosedKind === 'mail' && typeof window !== 'undefined' && typeof window.caMailAutoChainPending === 'function' && window.caMailAutoChainPending()) maybeOpenAttendanceModal();
       break;
 
     default:
@@ -1550,15 +1552,17 @@ function showAttendanceModal(result){
   h += '</div>';
   openModal(h, 'attendance');
 }
-/* 입장 후 오늘 출석을 아직 안 받았으면 출석 모달 자동 오픈 — 다른 모달·오버레이가 떠 있으면 양보 */
+/* 입장 후 오늘 출석을 아직 안 받았으면 출석 모달 자동 오픈 — 다른 모달·오버레이가 떠 있으면 양보.
+   v1.0.15j — 미수령 우편이 있고 오늘 아직 우편함 자동 오픈을 안 했으면 출석보다 먼저 우편함 모달(하루 1회). */
 function maybeOpenAttendanceModal(){
   if (!S) return false;
-  if (typeof attendancePendingToday === 'function' && !attendancePendingToday()) return false;
   if (modalOpen()) return false;
   if (typeof introOpen === 'function' && introOpen()) return false;
   if (typeof chapterOpen === 'function' && chapterOpen()) return false;
   if (typeof cycleOpen === 'function' && cycleOpen()) return false;
   if (typeof titleOpen === 'function' && titleOpen()) return false;
+  if (typeof window !== 'undefined' && typeof window.caMailAutoOpenIfPending === 'function' && window.caMailAutoOpenIfPending()) return true;
+  if (typeof attendancePendingToday === 'function' && !attendancePendingToday()) return false;
   showAttendanceModal();
   return true;
 }
@@ -1779,6 +1783,8 @@ function bindEvents(){
       closeModal();
       /* 오프라인 보상 모달을 바깥 터치로 닫은 경우에도 이어서 오늘 출석 모달 */
       if (_lastClosedKind === 'offline' && typeof maybeOpenAttendanceModal === 'function') maybeOpenAttendanceModal();
+      /* v1.0.15j — 자동 오픈된 우편함 모달을 바깥 터치로 닫은 경우에도 이어서 오늘 출석 모달 */
+      else if (_lastClosedKind === 'mail' && typeof window !== 'undefined' && typeof window.caMailAutoChainPending === 'function' && window.caMailAutoChainPending() && typeof maybeOpenAttendanceModal === 'function') maybeOpenAttendanceModal();
     }
   });
   document.addEventListener('visibilitychange', onVisibility);

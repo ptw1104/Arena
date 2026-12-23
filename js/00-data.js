@@ -534,11 +534,11 @@ var SAVE_PREFIX = 'cg:';
 /* ===== v1.0.5 운영 — 공지 · 업데이트 노트 / 건의 · 버그 제보 / 개인정보처리방침 =====
    · PATCH_NOTE_VER 이 바뀌면 ⚙️ 설정 버튼과 📜 공지 · 업데이트 노트 버튼에 NEW 룬 젬(◆)이 다시 켜진다.
    · 한 번 열어보면 localStorage 'cg:newsSeen' 에 이 버전이 기록되어 NEW 표시가 사라진다(슬롯 공용). */
-var PATCH_NOTE_VER = 'v1.0.15o';
+var PATCH_NOTE_VER = 'v1.0.15p';
 var PATCH_NOTE_SEEN_KEY = 'cg:newsSeen';
 var EVENT_NOTE_SEEN_KEY = 'cg:eventSeen';   /* v1.0.11 — 🎉 이벤트 탭 NEW 점 읽음 기록 (패치노트와 같은 패턴 · 슬롯 공용) */
 var BUG_REPORT_FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSc7d5fZm0f9OLauH125fcuOD3-6GCq1CsxzMWdq-7FyGn3HVw/viewform';
-var PRIVACY_UPDATED = '2026-12-21';
+var PRIVACY_UPDATED = '2026-12-24';
 var SAVE_BACKUP_TIP = '브라우저 방문 기록/캐시를 지우면 로컬 저장 데이터가 사라질 수 있으니 주기적으로 세이브 코드를 백업해 주세요.';
 var HOME_SCREEN_TIP = '📱 아이폰 사파리: 공유 → 홈 화면에 추가 / 안드로이드 크롬: 메뉴 → 홈 화면에 추가로 앱처럼 실행 가능';
 
@@ -598,6 +598,13 @@ var EVENT_NOTE_VER = EVENT_NOTES[0].id;
    단일 소스: 인게임 [공지 | 이벤트 | 패치노트] 모달과 웹 updates.html 모두 이 배열을 읽는다.
    detail 은 updates.html 의 '📝 자세히 보기' 문단 전용(인게임 탭에서는 표시하지 않음). */
 var PATCH_NOTES = [
+  {ver:'v1.0.15p', date:'2026-12-24', title:'극 중첩 축약(극×2 · 극×3 · 극×10) 적용 · 익명 플레이 요약 통계 수집 시작', items:[
+     '🔢 큰 숫자 단위 중첩 축약 — 극이 2번 이상 겹치면 472자극×3 · 1만조극×2 · 극×10 처럼 「극×N」으로 표시합니다 (극 1회는 기존처럼 극 그대로)',
+     '📊 익명 플레이 요약 통계 — 화면을 나가거나 백그라운드로 갈 때 개인정보 없이 최고 Stage · 윤회 · 누적 플레이 시간 · 총 뽑기 수 · 유입 환경 · 기본 행동 여부(레벨업 · 우편 · 뽑기 · 던전 · 윤회)만 익명으로 기록합니다 (하루 1회 · 30분 이상 플레이한 날은 1회 더)',
+     '🔒 개인정보 0 — 이메일 · 계정 · 세이브 내용 · 토큰은 보내지 않으며, 로컬(localhost) · 자동화 테스트 환경에서는 전송하지 않습니다',
+     '📄 개인정보처리방침에 익명 플레이 요약 통계 항목을 추가했습니다'
+  ],
+   detail:'① 숫자 단위 표기: 1e48 단위 「극」이 여러 번 중첩되면 지금까지는 472자극극극처럼 「극」이 반복됐는데, 이제 극이 2회 이상 겹칠 때 극×2 · 극×3 · 극×10 처럼 횟수로 축약해 표시합니다(극 1회는 그대로 「극」). 예: 472자극극극 → 472자극×3, 1만조극극 → 1만조극×2. ② 익명 플레이 요약 통계: 게임 개선을 위한 최소한의 지표로, 기기마다 무작위로 만든 익명 ID(cg:uid)에 firstDay · lastDay · playMin(누적 플레이 분) · bestStage · rebirth · pulls(총 뽑기 수) · env(ios-safari / ios-insta / ios-kakao / ios-pwa / android / pc) · did(레벨업 · 우편 · 뽑기 · 던전 · 윤회 여부) · ver 만 Cloudflare Workers·KV에 저장합니다(키 u:{uid} · 30일 만료). 화면을 나가거나 백그라운드로 갈 때(pagehide / visibilitychange) navigator.sendBeacon 으로 1회 전송하며, localStorage 날짜 기록으로 하루 최대 1회, 30분 이상 플레이한 날은 당일 1회를 더해 하루 최대 2회까지만 보냅니다. 서버에서는 playMin · bestStage · rebirth · pulls 를 더 큰 값으로만 갱신합니다. 이메일 · IP · 토큰 · 세이브 내용은 보내지 않으며, 로컬(localhost·127.0.0.1)과 자동화 테스트 환경에서는 전송하지 않습니다.'},
   {ver:'v1.0.15o', date:'2026-12-23', title:'지휘강타 전용 이펙트(붉은·금빛 삼각 쐐기) 적용 · 망치 평타·스킬 크기 균형 보정', items:[
      '⚔ 지휘강타 전용 이펙트(vfx_tap.webp) 적용 — 붉은·금빛 삼각 쐐기와 삼각 충격파 링이 적 위에 내리꽂힙니다',
      '🖐 수동 지휘강타 — 화면을 가리지 않는 적당한 크기(가로 185 · 세로 104px, 크리티컬 시 1.12배) + 적 발밑 황금·붉은 충격 링 · 소량 스파크(크리티컬 시에만 짧은 섬광)',

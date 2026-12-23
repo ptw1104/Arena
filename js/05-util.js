@@ -30,20 +30,31 @@ function fmtAlpha(n){
   if (parseFloat(s) >= 1000 && idx < 102){ idx++; v = n / Math.pow(1000, idx); s = _trimNum(v >= 100 ? v.toFixed(0) : (v >= 10 ? v.toFixed(1) : v.toFixed(2))); }
   return s + alphaUnitLabel(idx);
 }
-function fmtKorean(n){
+/* v1.0.15p — 극 중첩 축약: 극이 2회 이상 연속되면 '극×2' · '극×3' · '극×10' 형태로 표기
+   (472자극극극 → 472자극×3 · 1만조극극 → 1만조극×2 · 극 1회 1673조극 → 그대로 유지) */
+function _fmtKoreanRaw(n){
   if (n < 10000) return String(Math.floor(n));
   var units = [[1e48, '극'], [1e44, '재'], [1e40, '정'], [1e36, '간'], [1e32, '구'], [1e28, '양'],
                [1e24, '자'], [1e20, '해'], [1e16, '경'], [1e12, '조'], [1e8, '억'], [1e4, '만']];
   for (var i = 0; i < units.length; i++){
     if (n >= units[i][0]){
       var v = n / units[i][0];
-      if (v >= 10000) return fmtKorean(v) + units[i][1];
+      if (v >= 10000) return _fmtKoreanRaw(v) + units[i][1];
       var s = _trimNum(v >= 100 ? v.toFixed(0) : (v >= 10 ? v.toFixed(1) : v.toFixed(2)));
-      if (parseFloat(s) >= 10000) return fmtKorean(parseFloat(s)) + units[i][1];
+      if (parseFloat(s) >= 10000) return _fmtKoreanRaw(parseFloat(s)) + units[i][1];
       return s + units[i][1];
     }
   }
   return String(Math.floor(n));
+}
+function _fmtKoreanCondense(out){
+  out = String(out);
+  var m = /극{2,}$/.exec(out);
+  if (m) out = out.slice(0, out.length - m[0].length) + '극×' + m[0].length;
+  return out;
+}
+function fmtKorean(n){
+  return _fmtKoreanCondense(_fmtKoreanRaw(n));
 }
 function fmt(n){
   if (!isFinite(n)) return '∞';

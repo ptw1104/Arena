@@ -45,19 +45,21 @@ var FXC_ELEM_BY_COLOR = {
    (d4 는 v9 에서 원거리 arrow 였으나 v11 에서 적 바로 앞 창 찌르기(spear) 근접으로 되돌렸고, d8 도 v1.0.15k 에서 orb → spear 로 변경) */
 var FXC_MELEE_IDS = { d2:1, d4:1, d5:1, d8:1 };
 
-/* ---- 고퀄 VFX 텍스처 스프라이트 12종 (gui/vfx_*.webp → 외부 assets/gui/*.webp) ----
+/* ---- 고퀄 VFX 텍스처 스프라이트 13종 (gui/vfx_*.webp → 외부 assets/gui/*.webp) ----
    · v1.0.12 — 웹 배포는 CSS mix-blend-mode:screen 제거(source-over 캔버스)에 맞춰 build_web.py 가 vfx_alpha/ 의
      RGBA(alpha=휘도) 텍스처로 덮어쓴다. 검정 배경은 alpha 0 이라 'lighter' 합성에서 발광부만 남고 검정 박스가 보이지 않는다.
    · 이미지 프리로드 후 회전·확대·알파 페이드 스프라이트로 직접 그리고,
      이미지가 없는 환경(테스트·초기 디코드 전)은 빛망울(fxcGlowDot) 폴백으로 그린다.
    · v9 추가 4종: arrow(궁수·창병 화살/빛창) · hammer(망치·대검 대지 충격파) ·
-     holy_ray(천상의 빛기둥) · claw(심연·혈검 3줄기 할퀴기). */
+     holy_ray(천상의 빛기둥) · claw(심연·혈검 3줄기 할퀴기).
+   · v1.0.15o 추가 1종: tap(지휘강타 전용 붉은·금빛 삼각 쐐기 + 삼각 충격파 링, 512×288). */
 var FXC_TEX_SRC = {
   slash:'assets/gui/vfx_slash.webp', fire:'assets/gui/vfx_fire.webp', ice:'assets/gui/vfx_ice.webp',
   thunder:'assets/gui/vfx_thunder.webp', heal:'assets/gui/vfx_heal_rune.webp', dark:'assets/gui/vfx_dark.webp',
   meteor:'assets/gui/vfx_meteor.webp', shield:'assets/gui/vfx_shield.webp',
   arrow:'assets/gui/vfx_arrow.webp', hammer:'assets/gui/vfx_hammer.webp',
-  holy_ray:'assets/gui/vfx_holy_ray.webp', claw:'assets/gui/vfx_claw.webp'
+  holy_ray:'assets/gui/vfx_holy_ray.webp', claw:'assets/gui/vfx_claw.webp',
+  tap:'assets/gui/vfx_tap.webp'
 };
 var FXC_TEX = {};
 var FXC_TEX_STARTED = false;
@@ -870,7 +872,7 @@ function fxcDrawItem(ctx, it){
 
     case 'hammerSlam': {
       /* 🔨 v9 대지 충격파 — vfx_hammer 균열·충격파 링을 적 발밑에 묵직하게 터뜨린다 */
-      var hsR = Math.max(34, Math.min(FXC.w || 360, FXC.h || 240) * 0.21) * (it.scale || 1) * (it.heavy ? 1.1 : 1);
+      var hsR = Math.max(34, Math.min(FXC.w || 360, FXC.h || 240) * 0.26) * (it.scale || 1) * (it.heavy ? 1.1 : 1);
       var hsA = fxcFade(p, 0.10, 1.25);
       var hsS = hsR * (1.55 + 0.95 * e);
       if (!fxcSprite(ctx, 'hammer', it.x, it.y + 4, hsS, hsS, (it.seed || 0) * 0.12, hsA * 0.98, 1, 0.86)){
@@ -1799,7 +1801,7 @@ function fxcHeroCast(u, sk, h, col){
   } else if (melee){
     /* 🔨 망치·대검·지면 강타 / 🐾 할퀴기 / 기본 검·도끼 참격 교차(±40°) + 대상 타격 폭발 */
     if (vfx === 'hammer'){
-      fxcHammerAt(dst.x, dst.y + 2, { color:'#ffb04a', scale: big ? 1.3 : 1.08, heavy: true, delay: 0.04 });
+      fxcHammerAt(dst.x, dst.y + 2, { color:'#ffb04a', scale: big ? 1.05 : 0.95, heavy: true, delay: 0.04 });
     } else if (vfx === 'claw'){
       fxcClawAt(dst.x, dst.y - 4, { color: elem === 'dark' ? '#ff5b6e' : elem, scale: big ? 1.25 : 1.05, heavy: true, delay: 0.04 });
     } else {
@@ -1876,30 +1878,27 @@ function fxcEnemyAttack(role){
   return true;
 }
 
-/* 지휘 강타(탭) — 적 위치 위에서만 번개 강타 + 교차 참격이 터진다.
+/* 지휘 강타(탭) — 적 위치 위에 전용 삼각 쐐기(vfx_tap, 붉은·금빛)가 꽂힌다. (v1.0.15o)
    ⚡ v10 수정: 기존에는 탱커 발밑에 castRing(원형 빛)이 그려져 "지휘강타하면 탱커에서 빛이 남" 제보 →
-   아군(탱커) 좌표 이펙트를 전부 제거하고 모든 텍스처·참격·충격 링을 적(enemy) 중심 좌표에만 그린다. */
+   아군(탱커) 좌표 이펙트를 전부 제거하고 모든 텍스처·충격 링·스파크를 적(enemy) 중심 좌표에만 그린다.
+   🗡 v1.0.15o — 기존 vfx_thunder(번개)·vfx_slash(교차 참격) 중복 연출은 전부 제거하고 지휘강타 전용 텍스처로 교체.
+     화면을 가리지 않게 수동 탭은 185×104px(512×288 비율), 던전 자동 4.5타/초는 142×80px로 더 얌전하게. */
 function fxcTapStrike(crit, auto){
   if (!fxcInit() || !fxcEnabledAll()) return false;
   var dst = fxcPosForRole('enemy');
   if (auto){
-    /* v1.0.7 자동 4.5타/초 — 번개 1장 + 교차 참격 1 + 스파크만 (3종 · 초당 13.5개 추가, heavy 아님) */
-    fxcAdd({ kind:'tex', tex:'thunder', x: dst.x, y: dst.y - 10, w: 140, h: 140, dur: 0.30, alpha: 0.9, spin: (Math.random() < 0.5 ? 1.15 : -1.15) });
-    fxcAdd({ kind:'slash', sx: dst.x - 36, sy: dst.y - 4, tx: dst.x, ty: dst.y - 4, elem:'light', color: (crit ? '#ffe9a8' : '#9ff3ff'), heavy: !!crit, big: true, rot: (Math.random() < 0.5 ? -0.72 : 0.72), dur: 0.26 });
-    fxcAdd({ kind:'hitSpark', x: dst.x, y: dst.y - 2, elem:'light', color:'#ffe08e', n: crit ? 8 : 5, r: 34, dur: 0.30, seed: Math.random() * 6 });
+    /* 던전 자동 4.5타/초 — 전용 쐐기 1장을 더 얌전하고 가볍게 + 소량 스파크만 (heavy 아님) */
+    fxcAdd({ kind:'tex', tex:'tap', x: dst.x, y: dst.y - 14, w: 142, h: 80, dur: 0.24, alpha: 0.78 });
+    fxcAdd({ kind:'hitSpark', x: dst.x, y: dst.y - 2, elem:'fire', color:'#ffd08a', n: crit ? 6 : 4, r: 28, dur: 0.24, seed: Math.random() * 6 });
     return true;
   }
-  var big = crit ? 1.16 : 1;
-  /* 적 위로 내리꽂는 번개(vfx_thunder) — 넓은 섬광 + 작은 후속 번개 */
-  fxcAdd({ kind:'tex', tex:'thunder', x: dst.x, y: dst.y - 10, w: 168 * big, h: 168 * big, dur: 0.36, alpha: 0.98, spin: 1.15 });
-  fxcAdd({ kind:'tex', tex:'thunder', x: dst.x + 4, y: dst.y - 6, w: 104 * big, h: 104 * big, dur: 0.3, alpha: 0.85, spin: -1.6, delay: 0.05 });
-  /* 적 중심에서 교차하는 대각선 참격 2겹 (시작 좌표도 적 주변 — 아군 방향으로 뻗지 않는다) */
-  fxcAdd({ kind:'slash', sx: dst.x - 40, sy: dst.y - 4, tx: dst.x, ty: dst.y - 4, elem:'light', color:'#9ff3ff', heavy: !!crit, big: true, rot: -0.72, dur: 0.32 });
-  fxcAdd({ kind:'slash', sx: dst.x - 40, sy: dst.y - 4, tx: dst.x, ty: dst.y - 4, elem:'light', color:'#ffe9a8', heavy: !!crit, big: true, rot: 0.72, delay: 0.05, dur: 0.3 });
-  /* 적 발밑 충격 링 + 섬광·파편 */
-  fxcAdd({ kind:'ring', x: dst.x, y: dst.y + 8, elem:'light', color:'#ffe08e', r0: 12, r1: 64 * big, dur: 0.42, ground: true, lw: 3 });
-  fxcAdd({ kind:'hitFlash', x: dst.x, y: dst.y - 4, elem:'light', color:'#ffe9a8', r: (crit ? 58 : 48) * big, dur: 0.22, white: !!crit });
-  fxcAdd({ kind:'hitSpark', x: dst.x, y: dst.y - 2, elem:'light', color:'#ffe08e', n: crit ? 14 : 10, r: 42 * big, dur: 0.36, seed: Math.random() * 6 });
+  var big = crit ? 1.12 : 1;
+  /* 적 위에 내리꽂는 지휘강타 전용 삼각 쐐기 + 삼각 충격파 링 (vfx_tap 512×288 비율 유지) */
+  fxcAdd({ kind:'tex', tex:'tap', x: dst.x, y: dst.y - 16, w: 185 * big, h: 104 * big, dur: 0.34, alpha: 0.96 });
+  /* 적 발밑 가벼운 황금·붉은 충격 링 + 소량 스파크 (크리 시에만 짧은 섬광) */
+  fxcAdd({ kind:'ring', x: dst.x, y: dst.y + 8, elem:'fire', color:'#ffb347', r0: 10, r1: 52 * big, dur: 0.36, ground: true, lw: 2.6 });
+  fxcAdd({ kind:'hitSpark', x: dst.x, y: dst.y - 2, elem:'fire', color:'#ffe08e', n: crit ? 10 : 7, r: 34 * big, dur: 0.30, seed: Math.random() * 6 });
+  if (crit) fxcAdd({ kind:'hitFlash', x: dst.x, y: dst.y - 4, elem:'fire', color:'#ffe9a8', r: 40, dur: 0.22, white: true });
   return true;
 }
 

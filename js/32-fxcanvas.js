@@ -41,9 +41,9 @@ var FXC_ELEM_BY_COLOR = {
   '#b48cff':'dark', '#b47cff':'dark', '#c9a8ff':'dark',
   '#7fb8ff':'earth', '#8fc6ff':'earth'
 };
-/* v11 — 근접 참격/창 계열: 암살 벨(d2) · 창병 리아(d4, spear) · 암혈검사 카인(d5)
-   (d4 는 v9 에서 원거리 arrow 였으나 v11 에서 적 바로 앞 창 찌르기(spear) 근접으로 되돌렸다) */
-var FXC_MELEE_IDS = { d2:1, d4:1, d5:1 };
+/* v11 — 근접 참격/창 계열: 암살 벨(d2) · 창병 리아(d4, spear) · 암혈검사 카인(d5) · 비전창 유리(d8, spear)
+   (d4 는 v9 에서 원거리 arrow 였으나 v11 에서 적 바로 앞 창 찌르기(spear) 근접으로 되돌렸고, d8 도 v1.0.15k 에서 orb → spear 로 변경) */
+var FXC_MELEE_IDS = { d2:1, d4:1, d5:1, d8:1 };
 
 /* ---- 고퀄 VFX 텍스처 스프라이트 12종 (gui/vfx_*.webp → 외부 assets/gui/*.webp) ----
    · v1.0.12 — 웹 배포는 CSS mix-blend-mode:screen 제거(source-over 캔버스)에 맞춰 build_web.py 가 vfx_alpha/ 의
@@ -1609,7 +1609,7 @@ function fxcHeroStrike(u, opts){
     fxcClawAt(dst.x, dst.y - 4, { color: elem === 'dark' ? '#ff5b6e' : elem, scale: opts.crit ? 1.12 : 1, heavy: !!opts.crit, delay: 0.03 });
     return true;
   }
-  /* 🔮 마법사·사제(d3·d8·h1~h8) 평타 — 속성 마력 구체/오브가 날아가 착탄 시 속성 폭발(fxcArrive → fxcElemEffect) */
+  /* 🔮 마법사·사제(d3·h1~h8) 평타 — 속성 마력 구체/오브가 날아가 착탄 시 속성 폭발(fxcArrive → fxcElemEffect) */
   if (vfx === 'orb'){
     var ostyle = (elem === 'fire') ? 'fire' : (elem === 'ice' ? 'ice' : (elem === 'dark' ? 'dark' : 'orb'));
     fxcAdd({
@@ -1721,7 +1721,7 @@ function fxcHeroCast(u, sk, h, col){
     fxcElemEffect('ice', dst.x, dst.y, big ? 1.2 : 1.05, 0.22);
   } else if (type === 'nova'){
     /* v11 — 활/창(arrow·spear)은 화살·창 투사체, 마법사(orb)는 속성 마력 구체,
-       근접 탱커(t8 holy)는 투사체 없이 적 위치에서 바로 폭발한다. */
+       근접 탱커(t8 탈린 — v1.0.15k 평타는 hammer)는 투사체 없이 적 위치에서 바로 폭발한다. */
     if (vfx === 'arrow' || vfx === 'spear'){
       fxcAdd({ kind:'proj', style:'arrow', elem: elem, color: elem === 'dark' ? '#b48cff' : elem, sx: src.x, sy: src.y - 16, tx: dst.x, ty: dst.y - 4, bend: -10, dur: 0.22, size: big ? 11 : 9, trail: 12, hitFlash: false, arriveRing: true });
     } else if (!melee){
@@ -1729,8 +1729,8 @@ function fxcHeroCast(u, sk, h, col){
     }
     fxcElemEffect(elem, dst.x, dst.y, big ? 1.4 : 1.15, 0.2);
     if (!FXC.lowPower) fxcAdd({ kind:'ring', x: dst.x, y: dst.y, elem: elem, color: elem, r0: 10, r1: big ? 84 : 62, dur: 0.5, ground: false, lw: 3, delay: 0.2 });   /* 🍎 iOS: 큰 공중 링 생략 */
-    /* ✨ 광휘의 탈린(광휘 폭발) — 수직 천상의 빛기둥(vfx_holy_ray) */
-    if (vfx === 'holy') fxcHolyRayAt(dst.x, dst.y + 2, { color:'#ffe08e', scale: big ? (FXC.lowPower ? 1.05 : 1.3) : (FXC.lowPower ? 0.9 : 1.1), delay: 0.08, dur: 0.6 });
+    /* ✨ 광휘의 탈린(광휘 폭발) — 평타는 hammer 라도 스킬은 수직 천상의 빛기둥(vfx_holy_ray) 유지 */
+    if (vfx === 'holy' || h.id === 't8') fxcHolyRayAt(dst.x, dst.y + 2, { color:'#ffe08e', scale: big ? (FXC.lowPower ? 1.05 : 1.3) : (FXC.lowPower ? 0.9 : 1.1), delay: 0.08, dur: 0.6 });
   } else if (type === 'multi'){
     var hits = (sk && sk.hits) || 2;
     for (var k = 0; k < hits; k++){

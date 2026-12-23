@@ -173,12 +173,19 @@ function caCloudCurrentCode(){
    · payload = { v:1, slot:1, at, keys } (bundle 없음)
    · 예전 3슬롯 번들 CA1 코드가 클라우드에 남아 있어도 수신 측(importSaveBundle)이 최고 진행 슬롯을 추출해 호환한다.
    · 함수 이름은 기존 테스트/API 호환을 위해 caCloudBundleCode / CA_CLOUD.bundleCode 로 유지. */
+/* 현재 슬롯의 저장 키 6개 — v1.0.16 저장 봉투(CA1:서명:Base64)는 평문 JSON 으로 풀어서 돌려준다 */
 function caCloudSlotRawKeys(n){
   var p = slotPrefix(n), out = {}, cnt = 0;
   for (var i = 0; i < SAVE_KEYS.length; i++){
     var k = SAVE_KEYS[i], raw = null;
     try { raw = localStorage.getItem(p + k); } catch (e) {}
-    if (raw !== null){ out[k] = raw; cnt++; }
+    if (raw === null) continue;
+    if (typeof saveDecodeText === 'function'){
+      var dec = saveDecodeText(raw);
+      if (!dec.ok) continue;
+      raw = dec.text;
+    }
+    out[k] = raw; cnt++;
   }
   return cnt ? out : null;
 }
@@ -1115,12 +1122,14 @@ if (typeof window !== 'undefined' && window.addEventListener){
 }
 try { caCloudArmBootCheck(); } catch (e) {}
 
-/* ---------- 📊 익명 접속 통계 ping (로그인 여부 무관 · 앱 실행 시 + 5분마다) ----------
+/* ---------- 📊 익명 접속 통계 ping (로그인 여부 무관 · 앱 실행 시 + 1시간마다) ----------
    · localStorage 'cg:visitor' 에 익명 visitorId(UUID) 를 만들어 POST /ping (Worker 통계 전용 · 개인정보 없음)
    · 2026-12-22 — KV 일일 쓰기 한도 절약 + iOS 배터리·메모리 부담 완화: 2.5분 → 5분 간격, 최소 간격 90초 → 150초
+   · v1.0.16 — Cloudflare KV 쓰기 절감: 5분 → 1시간(3600000ms) 간격, 최소 간격 150초 → 30분(1800000ms).
+     서버도 st:on 재기록을 60분에 1회로 제한하므로(worker.js STATS_ONLINE_WRITE_GAP_MS) 첫 로드 1회 + 1시간마다만 보낸다.
    · 로컬(localhost·127.0.0.1·file://) 또는 자동화 브라우저(navigator.webdriver)에서는 전송하지 않는다 (통계 오염 방지)
-   · 화면이 숨겨진 동안은 보내지 않고, 다시 보이면 150초 간격 제한 안에서 한 번 더 보낸다. */
-var CA_PING_CFG = { VISITOR_KEY: 'cg:visitor', INTERVAL_MS: 300000, MIN_GAP_MS: 150000 };
+   · 화면이 숨겨진 동안은 보내지 않고, 다시 보이면 MIN_GAP_MS 간격 제한 안에서 한 번 더 보낸다. */
+var CA_PING_CFG = { VISITOR_KEY: 'cg:visitor', INTERVAL_MS: 3600000, MIN_GAP_MS: 1800000 };
 var _pingTimer = null;
 var _pingLastAt = 0;
 function caPingVisitorId(){

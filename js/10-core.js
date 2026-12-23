@@ -12,6 +12,101 @@ var SAVE_CODE_PREFIX = 'CA1:';
 /* 설정 모달 세이브 관리 UI 상태 (저장하지 않음) */
 var _saveUi = { exportCode: '', exportMsg: '', exportCopied: false, importOpen: false, importText: '', importMsg: '', importErr: false };
 
+/* ===== 🔐 v1.0.16 — 로컬 세이브 가벼운 변조 방지 (서명 + UTF-8 Base64 인코딩) =====
+   · localStorage 의 각 세이브 키(cg:stats · cg:heroes · cg:relics · cg:ults · cg:flags · cg:meta)에
+     평문 JSON 대신 "CA1:<서명 16자 hex>:<UTF-8 Base64>" 형식으로 저장한다.
+   · 서명 = 앱 소금(SAVE_ENC_SALT) + Base64 본문을 FNV-1a · djb2 두 해시로 섞은 16자 hex.
+     F12 로 숫자를 직접 고치려면 인코딩·서명까지 다시 만들어야 해서 단순 조작을 막는다(서버 부담 0).
+   · 기존 평문 JSON 세이브는 그대로 읽고(legacy), 다음 저장 때 자동으로 인코딩 형식으로 마이그레이션한다.
+   · CA1: 로 시작하는데 서명·디코딩이 맞지 않으면 변조·손상으로 보고 경고를 띄우며(원본은 cg:tamperBackup 에 보관)
+     그 항목은 불러오지 않는다. (원천 차단은 추후 서버 검증으로 전환) */
+var SAVE_ENC_PREFIX = 'CA1:';
+var SAVE_ENC_SALT = 'crimson-arena-save-v1-7f3a9c';
+var SAVE_TAMPER_BAK_KEY = 'cg:tamperBackup';
+var _saveTamper = { count: 0, keys: [], notified: false };
+
+function _saveEncSig(body){
+  var s = SAVE_ENC_SALT + '|' + body;
+  var h1 = 0x811c9dc5, h2 = 5381;
+  for (var i = 0; i < s.length; i++){
+    var c = s.charCodeAt(i);
+    h1 ^= c;
+    h1 = (h1 + ((h1 << 1) + (h1 << 4) + (h1 << 7) + (h1 << 8) + (h1 << 24))) >>> 0;   /* FNV-1a 32-bit */
+    h2 = ((((h2 << 5) + h2) >>> 0) ^ c) >>> 0;                                       /* djb2 32-bit */
+  }
+  h1 = (h1 ^ (h2 >>> 16)) >>> 0;
+  h2 = (h2 ^ (h1 << 5)) >>> 0;
+  return ('00000000' + h1.toString(16)).slice(-8) + ('00000000' + h2.toString(16)).slice(-8);
+}
+
+/* 평문 JSON → 저장 문자열 (CA1:<서명>:<Base64>) */
+function saveEncodeText(text){
+  var body = _b64Encode(_utf8Bytes(String(text)));
+  return SAVE_ENC_PREFIX + _saveEncSig(body) + ':' + body;
+}
+
+/* 저장 문자열 해석 — { ok, text, legacy, encoded, reason }
+   평문 JSON 은 legacy:true 로 그대로 통과, CA1: 봉투는 서명·Base64·UTF-8 을 모두 확인한다. */
+function saveDecodeText(raw){
+  if (raw === null || raw === undefined) return { ok: false, missing: true };
+  var s = String(raw);
+  if (s.slice(0, SAVE_ENC_PREFIX.length).toUpperCase() !== SAVE_ENC_PREFIX)
+    return { ok: true, text: s, legacy: true, encoded: false };
+  var rest = s.slice(SAVE_ENC_PREFIX.length);
+  var sep = rest.indexOf(':');
+  if (sep !== 16) return { ok: false, reason: 'format' };
+  var sig = rest.slice(0, 16), body = rest.slice(16 + 1);
+  if (!/^[0-9a-f]{16}$/.test(sig)) return { ok: false, reason: 'format' };
+  if (_saveEncSig(body) !== sig) return { ok: false, reason: 'checksum' };
+  var bytes = _b64Decode(body);
+  if (!bytes) return { ok: false, reason: 'base64' };
+  var text = _utf8Decode(bytes);
+  if (text === null) return { ok: false, reason: 'utf8' };
+  return { ok: true, text: text, legacy: false, encoded: true };
+}
+
+function noteSaveTamper(key, reason){
+  _saveTamper.count++;
+  if (_saveTamper.keys.indexOf(key) < 0) _saveTamper.keys.push(key);
+  try { if (typeof console !== 'undefined' && console.warn) console.warn('[save] 변조·손상된 세이브 감지 — ' + key + ' (' + reason + ')'); } catch (e) {}
+}
+
+/* 변조·손상 원본을 덮어쓰기 전에 1벌 보관 (복구·진단용) */
+function saveTamperBackup(fullKey, raw){
+  try {
+    var o = null;
+    try { o = JSON.parse(localStorage.getItem(SAVE_TAMPER_BAK_KEY) || 'null'); } catch (e) { o = null; }
+    if (!o || typeof o !== 'object' || !o.keys) o = { v: 1, at: 0, keys: {} };
+    o.v = 1; o.at = nowMs(); o.keys[fullKey] = String(raw);
+    localStorage.setItem(SAVE_TAMPER_BAK_KEY, JSON.stringify(o));
+  } catch (e) {}
+}
+
+/* 변조 경고 — 가능하면 토스트(타이틀 위 z-index) + 콘솔 경고 */
+function notifySaveTamper(){
+  if (_saveTamper.notified || _saveTamper.count <= 0) return false;
+  _saveTamper.notified = true;
+  var msg = '⚠️ 세이브 데이터가 변조되었거나 손상되어 정상 항목만 불러왔습니다';
+  try { if (typeof toast === 'function') toast(msg, true); } catch (e) {}
+  return true;
+}
+
+/* 저장 문자열 → 객체 (변조·손상이면 null + 기록) */
+function parseStoredSave(fullKey, raw, opts){
+  var dec = saveDecodeText(raw);
+  if (!dec.ok){
+    if (!(opts && opts.quiet)){ noteSaveTamper(fullKey, dec.reason); saveTamperBackup(fullKey, raw); }
+    return null;
+  }
+  var obj = null;
+  try { obj = JSON.parse(dec.text); } catch (e) { obj = null; }
+  if (!obj || typeof obj !== 'object' || (typeof Array.isArray === 'function' && Array.isArray(obj))){
+    if (dec.encoded && !(opts && opts.quiet)){ noteSaveTamper(fullKey, 'json'); saveTamperBackup(fullKey, raw); }
+    return null;
+  }
+  return obj;
+}
+
 function slotId(n){
   n = parseInt(n, 10);
   return (n === 2 || n === 3) ? n : 1;
@@ -46,9 +141,9 @@ function legacySlotInfo(n){
   var ks = _legacySlotRaw(n);
   if (!ks || !ks.stats) return null;
   var st = null, meta = null;
-  try { st = JSON.parse(ks.stats); } catch (e) { st = null; }
-  if (!st || typeof st !== 'object') return null;
-  try { if (ks.meta) meta = JSON.parse(ks.meta); } catch (e) { meta = null; }
+  st = parseStoredSave(slotPrefix(n) + 'stats', ks.stats, { quiet: true });
+  if (!st) return null;
+  if (ks.meta) meta = parseStoredSave(slotPrefix(n) + 'meta', ks.meta, { quiet: true });
   var maxStage = Math.max(1, Math.floor(safeNum(st.maxStage, safeNum(st.stage, 1))));
   var rebirths = Math.max(0, Math.floor(safeNum(st.rebirths, 0)));
   var gems = Math.max(0, Math.floor(safeNum(st.gems, 0)));
@@ -254,9 +349,9 @@ function writeRawStorage(fullKey, text){
 
 function writeKey(key, obj){
   var text = JSON.stringify(obj);
-  var ck = activeSlot + ':' + key;                 /* 슬롯별 캐시 */
+  var ck = activeSlot + ':' + key;                 /* 슬롯별 캐시 (평문 JSON 기준 — 저장은 서명·Base64 봉투) */
   if (_saveCache[ck] === text) return false;
-  if (writeRawStorage(slotPrefix(activeSlot) + key, text)) _saveCache[ck] = text;
+  if (writeRawStorage(slotPrefix(activeSlot) + key, saveEncodeText(text))) _saveCache[ck] = text;
   return true;
 }
 
@@ -316,9 +411,10 @@ function cancelScheduledSave(){
 
 function readKey(key){
   try {
-    var raw = localStorage.getItem(slotPrefix(activeSlot) + key);
-    if (!raw) return null;
-    return JSON.parse(raw);
+    var full = slotPrefix(activeSlot) + key;
+    var raw = localStorage.getItem(full);
+    if (raw === null || raw === undefined) return null;
+    return parseStoredSave(full, raw);
   } catch (e) { return null; }
 }
 
@@ -501,6 +597,7 @@ function loadGame(){
   st.loaded = !!(stats || hs);
   applyAudioPref(st);                /* 슬롯 flags 보다 글로벌 BGM·효과음 설정이 우선 */
   S = st;
+  if (_saveTamper.count > 0) notifySaveTamper();   /* v1.0.16 — 변조·손상 감지 시 경고 토스트 */
   return st;
 }
 
@@ -1871,8 +1968,8 @@ function slotSummary(n){
   try { raw = localStorage.getItem(slotKey(slot, 'stats')); } catch (e) {}
   if (!raw) return {exists:false, slot:slot, stage:0, maxStage:0, rebirths:0};
   var st = null;
-  try { st = JSON.parse(raw); } catch (e) { st = null; }
-  if (!st || typeof st !== 'object') return {exists:false, slot:slot, stage:0, maxStage:0, rebirths:0};
+  st = parseStoredSave(slotKey(slot, 'stats'), raw, { quiet: true });
+  if (!st) return {exists:false, slot:slot, stage:0, maxStage:0, rebirths:0};
   var stage = Math.max(1, Math.floor(safeNum(st.stage, 1)));
   var maxStage = Math.max(1, Math.floor(safeNum(st.maxStage, stage)));
   var rebirths = Math.max(0, Math.floor(safeNum(st.rebirths, 0)));
@@ -1890,7 +1987,7 @@ function mainSlotIntroSeen(){
   try {
     var raw = localStorage.getItem(slotKey(1, 'flags'));
     if (!raw) return false;
-    var fl = JSON.parse(raw);
+    var fl = parseStoredSave(slotKey(1, 'flags'), raw, { quiet: true });
     return !!(fl && (fl.introSeen === 1 || fl.introSeen === true));
   } catch (e) { return false; }
 }
@@ -2023,7 +2120,9 @@ function _utf8Decode(bytes){
   return s;
 }
 
-/* 현재 슬롯의 원본 저장 문자열 6키 */
+/* 현재 슬롯의 원본 저장 문자열 6키 — v1.0.16 저장 봉투(CA1:서명:Base64)는 평문 JSON 으로 풀어서 내보낸다.
+   (세이브 코드(CA1:...) · 클라우드 동기화는 예전처럼 평문 JSON 6키를 품은 같은 형식 — 구버전과 호환)
+   변조·손상된 항목은 내보내지 않는다. */
 function currentSlotRaw(){
   var out = {};
   var p = slotPrefix(activeSlot);
@@ -2031,7 +2130,9 @@ function currentSlotRaw(){
     var k = SAVE_KEYS[i];
     var raw = null;
     try { raw = localStorage.getItem(p + k); } catch (e) {}
-    if (raw !== null) out[k] = raw;
+    if (raw === null) continue;
+    var dec = saveDecodeText(raw);
+    if (dec.ok) out[k] = dec.text;
   }
   return out;
 }

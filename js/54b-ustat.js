@@ -185,7 +185,7 @@
 
   function verStr(){
     try { if (typeof PATCH_NOTE_VER === 'string' && PATCH_NOTE_VER) return PATCH_NOTE_VER; } catch (e) {}
-    return 'v1.0.15p';
+    return 'v1.0.16';
   }
 
   /* ---- 전송 페이로드 (약 200B · 개인정보 없음) ---- */

@@ -1882,7 +1882,8 @@ function fxcEnemyAttack(role){
    ⚡ v10 수정: 기존에는 탱커 발밑에 castRing(원형 빛)이 그려져 "지휘강타하면 탱커에서 빛이 남" 제보 →
    아군(탱커) 좌표 이펙트를 전부 제거하고 모든 텍스처·충격 링·스파크를 적(enemy) 중심 좌표에만 그린다.
    🗡 v1.0.15o — 기존 vfx_thunder(번개)·vfx_slash(교차 참격) 중복 연출은 전부 제거하고 지휘강타 전용 텍스처로 교체.
-     화면을 가리지 않게 수동 탭은 185×104px(512×288 비율), 던전 자동 4.5타/초는 142×80px로 더 얌전하게. */
+     화면을 가리지 않게 수동 탭은 185×104px(512×288 비율), 던전 자동 4.5타/초는 142×80px로 더 얌전하게.
+   🔥 v1.0.16 — 수동 탭을 +30% 확대(185×104 → 240×135px). 던전 자동 4.5타/초 142×80px 는 그대로. */
 function fxcTapStrike(crit, auto){
   if (!fxcInit() || !fxcEnabledAll()) return false;
   var dst = fxcPosForRole('enemy');
@@ -1894,7 +1895,7 @@ function fxcTapStrike(crit, auto){
   }
   var big = crit ? 1.12 : 1;
   /* 적 위에 내리꽂는 지휘강타 전용 삼각 쐐기 + 삼각 충격파 링 (vfx_tap 512×288 비율 유지) */
-  fxcAdd({ kind:'tex', tex:'tap', x: dst.x, y: dst.y - 16, w: 185 * big, h: 104 * big, dur: 0.34, alpha: 0.96 });
+  fxcAdd({ kind:'tex', tex:'tap', x: dst.x, y: dst.y - 16, w: 240 * big, h: 135 * big, dur: 0.34, alpha: 0.96 });
   /* 적 발밑 가벼운 황금·붉은 충격 링 + 소량 스파크 (크리 시에만 짧은 섬광) */
   fxcAdd({ kind:'ring', x: dst.x, y: dst.y + 8, elem:'fire', color:'#ffb347', r0: 10, r1: 52 * big, dur: 0.36, ground: true, lw: 2.6 });
   fxcAdd({ kind:'hitSpark', x: dst.x, y: dst.y - 2, elem:'fire', color:'#ffe08e', n: crit ? 10 : 7, r: 34 * big, dur: 0.30, seed: Math.random() * 6 });

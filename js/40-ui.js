@@ -223,9 +223,9 @@ function syncRecruitButtonDots(){
    · 🟡 옐로우닷(.has-gdot) = 그 반응형 N 이 현재 레벨의 15%(최소 5 · 최대 10 = upgDotStep(lv)) 이상일 때만 ON.
      단, 남은 레벨(remain)이 15% 스텝보다 적으면 남은 레벨을 전부 살 수 있을 때(step >= remain && remain >= 1) ON. */
 function upgDotStep(lv){ return Math.min(10, Math.max(5, Math.floor((lv || 1) * 0.15))); }
-function upgDotReadyByStep(kind, id, lv, remain){
+function upgDotReadyByStep(kind, id, lv, remain, stepIn){
   if (!(remain >= 1)) return false;
-  var step = adaptiveBtnStep(kind, id);
+  var step = (stepIn == null) ? adaptiveBtnStep(kind, id) : stepIn;   /* v1.0.15m — 이미 계산한 step 이 있으면 재사용 */
   var need = upgDotStep(lv);
   if (remain < need) return step >= remain && remain >= 1;
   return step >= need;
@@ -259,23 +259,74 @@ function upgCanBuy10Ready(kind){
   } catch (e) {}
   return false;
 }
-/* v1.0.15k — 강화(스킬·유물) 카드 [+N] · 파티 영웅 카드 [+N] 버튼 옆 🟡 옐로우닷 동기화 (골드 소비 = 옐로우닷, 버튼 숫자 N 과 같은 기준) */
+/* v1.0.15k — 강화(스킬·유물) 카드 [+N] · 파티 영웅 카드 [+N] 버튼 옆 🟡 옐로우닷 동기화 (골드 소비 = 옐로우닷, 버튼 숫자 N 과 같은 기준)
+   v1.0.15m — 🔥 핫픽스: 🟡 옐로우닷만 토글하던 것을 버튼 숫자(+N/xN)·비용·data-step·data-cost·잠금(disabled)까지
+   같이 갱신한다. updateHud() 가 매 틱(약 0.09초) 부르므로 250ms(초당 4회) 스로틀로 가볍게 돌린다.
+   · 버튼 안의 <span class="dot upg-dot"> 은 patchCostBtn 이 건드리지 않는다 — 비용 래퍼(<b>/<small>/<span>)만 바뀐다.
+   · 파티 MAX 버튼(psBM-)의 +kA 표기 · 영웅 상세창(hmBA-)도 같은 주기로 따라간다. */
+var _syncCardT = 0;
 function syncUpgradeCardDots(){
   try {
-    var i;
+    if (typeof S === 'undefined' || !S || !S.heroes) return;
+    var now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    if (_syncCardT && now >= _syncCardT && (now - _syncCardT) < 250) return;
+    _syncCardT = now;
+    var i, id, btn, mb, maxed, lv, mx, remain, step, cost, dot;
+    /* 스킬(궁극기) — ultBA- */
     for (i = 0; i < ULTS.length; i++){
-      var ub = document.getElementById('ultBA-' + ULTS[i].id);
-      if (ub){ toggleCls(ub, 'has-gdot', ultUpDotReady(ULTS[i].id)); toggleCls(ub, 'has-dot', false); }
+      id = ULTS[i].id;
+      btn = document.getElementById('ultBA-' + id);
+      if (!btn) continue;
+      maxed = ultMaxed(id);
+      lv = Math.max(1, S.ults[id] || 1);
+      mx = ultMaxLv(id);
+      remain = isFinite(mx) ? Math.max(0, mx - lv) : 9999;
+      step = maxed ? 0 : adaptiveBtnStep('ult', id);
+      cost = maxed ? 0 : ultCostTotal(id, step);
+      dot = maxed ? false : upgDotReadyByStep('ult', id, lv, remain, step);
+      patchCostBtn(btn, { cost: cost, step: step, locked: (maxed || step < 1), b: '+' + step, span: maxed ? 'MAX' : (step > 0 ? fmtGold(cost) : '골드 부족') });
+      toggleCls(btn, 'has-gdot', dot);
+      toggleCls(btn, 'has-dot', false);
     }
+    /* 유물 — rlBA- */
     for (i = 0; i < RELICS.length; i++){
-      var rb = document.getElementById('rlBA-' + RELICS[i].id);
-      if (rb){ toggleCls(rb, 'has-gdot', relicUpDotReady(RELICS[i].id)); toggleCls(rb, 'has-dot', false); }
+      id = RELICS[i].id;
+      btn = document.getElementById('rlBA-' + id);
+      if (!btn) continue;
+      maxed = relicMaxed(id);
+      lv = relicLv(id);
+      remain = relicRemain(id);
+      step = maxed ? 0 : adaptiveBtnStep('relic', id);
+      cost = maxed ? 0 : relicCostTotal(id, Math.min(step, remain));
+      dot = maxed ? false : upgDotReadyByStep('relic', id, lv, remain, step);
+      patchCostBtn(btn, { cost: cost, step: step, locked: (maxed || step < 1), b: 'x' + step, span: maxed ? 'MAX' : (step > 0 ? fmtGold(cost) : '골드 부족') });
+      toggleCls(btn, 'has-gdot', dot);
+      toggleCls(btn, 'has-dot', false);
     }
+    /* 파티 출전 3인 — psBA- (+ psBM- MAX 표기) */
     for (i = 0; i < ROLE_ORDER.length; i++){
-      var pid = S.heroes.party[ROLE_ORDER[i]];
-      var pb = pid ? document.getElementById('psBA-' + pid) : null;
-      if (pb){ toggleCls(pb, 'has-gdot', heroUpDotReady(pid)); toggleCls(pb, 'has-dot', false); }
+      id = S.heroes.party[ROLE_ORDER[i]];
+      if (!id) continue;
+      btn = document.getElementById('psBA-' + id);
+      maxed = heroLv(id) >= LV_MAX;
+      if (btn){
+        lv = heroLv(id);
+        remain = Math.max(0, LV_MAX - lv);
+        step = maxed ? 0 : adaptiveBtnStep('hero', id);
+        cost = maxed ? 0 : lvCostTotal(id, step);
+        dot = maxed ? false : upgDotReadyByStep('hero', id, lv, remain, step);
+        patchCostBtn(btn, { cost: cost, step: step, locked: (maxed || step < 1), text: '+' + step, span: maxed ? 'MAX' : (step > 0 ? fmtGold(cost) : '골드 부족') });
+        toggleCls(btn, 'has-gdot', dot);
+        toggleCls(btn, 'has-dot', false);
+      }
+      mb = document.getElementById('psBM-' + id);
+      if (mb){
+        var kA = maxed ? 0 : lvAffordableCount(id);
+        patchCostBtn(mb, { cost: 0, locked: maxed, span: maxed ? 'MAX' : (kA > 0 ? ('+' + kA) : '0') });
+      }
     }
+    /* 영웅 상세창(Lv+N) — 열려 있을 때만 */
+    if (typeof patchHeroModal === 'function' && typeof modalOpen === 'function' && modalOpen()) patchHeroModal();
   } catch (e) {}
 }
 function skillSubDotReady(){ return upgCanBuy10Ready('skill'); }     /* 강화(스킬) — 반응형 N 이 레벨의 15% 스텝(최소 5·최대 10) 이상일 때 🟡 가능 */

@@ -534,7 +534,7 @@ var SAVE_PREFIX = 'cg:';
 /* ===== v1.0.5 운영 — 공지 · 업데이트 노트 / 건의 · 버그 제보 / 개인정보처리방침 =====
    · PATCH_NOTE_VER 이 바뀌면 ⚙️ 설정 버튼과 📜 공지 · 업데이트 노트 버튼에 NEW 룬 젬(◆)이 다시 켜진다.
    · 한 번 열어보면 localStorage 'cg:newsSeen' 에 이 버전이 기록되어 NEW 표시가 사라진다(슬롯 공용). */
-var PATCH_NOTE_VER = 'v1.0.15l';
+var PATCH_NOTE_VER = 'v1.0.15m';
 var PATCH_NOTE_SEEN_KEY = 'cg:newsSeen';
 var EVENT_NOTE_SEEN_KEY = 'cg:eventSeen';   /* v1.0.11 — 🎉 이벤트 탭 NEW 점 읽음 기록 (패치노트와 같은 패턴 · 슬롯 공용) */
 var BUG_REPORT_FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSc7d5fZm0f9OLauH125fcuOD3-6GCq1CsxzMWdq-7FyGn3HVw/viewform';
@@ -598,6 +598,12 @@ var EVENT_NOTE_VER = EVENT_NOTES[0].id;
    단일 소스: 인게임 [공지 | 이벤트 | 패치노트] 모달과 웹 updates.html 모두 이 배열을 읽는다.
    detail 은 updates.html 의 '📝 자세히 보기' 문단 전용(인게임 탭에서는 표시하지 않음). */
 var PATCH_NOTES = [
+  {ver:'v1.0.15m', date:'2026-12-23', title:'적응형 [+N] 버튼 실시간 갱신 핫픽스 — 가만히 있어도 골드가 오르면 버튼 숫자·비용·🟡 옐로우닷이 자동으로 따라갑니다', items:[
+     '⚡ 파티·스킬·유물 [+N] 버튼이 골드 변화에 실시간 반응 — 클릭 없이 골드만 올라도 버튼의 +N 숫자·비용·data-step·활성 상태·🟡 옐로우닷이 0.25초마다 자동으로 갱신됩니다',
+     '🟡 버튼 옆 🟡 옐로우닷(span.dot.upg-dot) 유지 — 숫자·비용만 바꾸고 옐로우닷은 지우지 않습니다',
+     '📈 파티 MAX 버튼의 +kA 표기 · 영웅 상세창의 Lv+N 도 같은 주기로 갱신됩니다'
+  ],
+   detail:'v1.0.15l에서 [+N] 숫자를 1/N 균등 예산 반응형으로 되돌렸지만, 매 틱 도는 syncUpgradeCardDots() 가 🟡 옐로우닷(.has-gdot)만 토글하고 버튼 숫자·비용·data-step·잠금 상태를 다시 쓰지 않아, 가만히 있을 때 골드가 올라도 [+N] 버튼 숫자가 멈춰 있었습니다. 이제 syncUpgradeCardDots() 가 스킬(ultBA-) · 유물(rlBA-) · 파티 출전(psBA-) 버튼마다 adaptiveBtnStep(kind, id) → costTotal → patchCostBtn(cost·step·locked·숫자·비용) 을 수행하고, 🟡 옐로우닷(.has-gdot)도 같은 step 값으로 한 번에 판정합니다. 버튼 안의 <span class="dot upg-dot"> 은 patchCostBtn 이 건드리지 않아 그대로 살아 있습니다. 파티 MAX 버튼(psBM-)의 +kA 표기와 영웅 상세창이 열려 있을 때의 hmBA- (Lv+N) 도 같은 주기로 갱신되며, updateHud() 가 매 틱(약 0.09초) 부르므로 250ms 스로틀(초당 4회)로 가볍게 돕니다. 클릭 시에는 갱신된 data-step 만큼 정확히 레벨이 오릅니다.'},
   {ver:'v1.0.15l', date:'2026-12-23', title:'STAGE ▾ 화살표 확대 · 영웅 상세창 [레벨 초기화] 제거 · 적응형 [+N] 반응형 복구 + 🟡 옐로우닷 15% 분리 · 평타 이펙트·투사체 높이 보정', items:[
      '▾ 상단 STAGE 배지 화살표 확대 — 9px → 15px로 키우고 숫자 옆 여백·투명도를 보정해 PC·모바일 모두 드롭다운 버튼임이 한눈에 보입니다',
      '🗑 영웅 상세창 [레벨 초기화] 버튼 제거 — 슬롯 레벨 승계 이후에는 벤치 영웅 상세창에서 눌러도 해당 역할 슬롯 전체가 Lv 1로 초기화되는 함정이어서 버튼을 없앴습니다',

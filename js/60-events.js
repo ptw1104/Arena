@@ -1672,11 +1672,11 @@ function showDeleteSlotModal(n){
   openModal(h);
 }
 
-/* ---- 기록 초기화 (슬롯 1 본캐 전용) ---- */
+/* ---- 기록 초기화 (1슬롯 통합 — 메인 세이브) ---- */
 function showResetModal(){
   var h = '<h2>기록 초기화</h2>'
-    + '<div class="m-sub">슬롯 1(본캐)의 모든 용병 · 유물 · 훈장 기록이 사라집니다. 되돌릴 수 없습니다.</div>'
-    + '<div class="m-note">처음부터 다시 키우려면 아래 버튼을 눌러 주세요. 슬롯 2·3은 안전합니다.</div>'
+    + '<div class="m-sub">이 기기의 모든 용병 · 유물 · 훈장 기록이 사라지며 되돌릴 수 없습니다.</div>'
+    + '<div class="m-note">Google 클라우드 연동 중이면 [🗑️ 클라우드 데이터 삭제]도 함께 진행해야 완전히 새로 시작됩니다. (BGM·효과음 설정은 유지됩니다)</div>'
     + '<div class="m-actions"><button class="btn" type="button" data-act="closeModal">취소</button>'
     + '<button class="btn crimson" type="button" data-act="resetGo">초기화</button></div>';
   openModal(h);

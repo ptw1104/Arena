@@ -1377,6 +1377,10 @@ function saveSectionHtml(){
        + '<button class="btn small gold" type="button" data-act="importSaveGo">불러오기</button></div>';
     h += '</div>';
   }
+  /* v1.0.15i — 🗑️ 기록 초기화 복구 (1슬롯 통합 이후 사라졌던 초기화 진입점 · 📦 세이브 코드 백업 섹션 아래) */
+  h += '<div class="save-backup-row">'
+    + '<button class="btn small crimson" type="button" data-act="resetAsk">🗑️ 기록 초기화</button>'
+    + '</div>';
   h += '</div>';
   return h;
 }

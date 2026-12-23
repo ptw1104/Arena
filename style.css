@@ -3740,8 +3740,9 @@ html.low-power .boss-btn.retry{ animation: none; opacity: 1; }
 /* ============================================================================
    🔧 v1.0.15k — STAGE 배지 파밍/드롭다운 표시 · 강화·파티 🟡 옐로우닷 통일
    ============================================================================ */
-/* ① 상단 STAGE 배지 ▾ 캐럿 — 파밍 아이콘(🛡️/📍)은 #stageLbl 텍스트 */
-.stage-chip .sc-caret{ font-size:9px; line-height:1; color:var(--gf-gold); flex:0 0 auto; align-self:center; margin-left:-2px; opacity:.92; }
+/* ① 상단 STAGE 배지 ▾ 캐럿 — 파밍 아이콘(🛡️/📍)은 #stageLbl 텍스트
+   v1.0.15l — 9px → 15px 확대로 숫자(52/179) 옆에 바짝 붙어 PC·모바일 모두 드롭다운임이 한눈에 보이게 보정 */
+.stage-chip .sc-caret{ font-size:15px; line-height:1; color:var(--gf-gold); flex:0 0 auto; align-self:center; margin-left:1px; opacity:1; }
 /* ② 강화(스킬·유물)·파티 영웅 카드 [+N] 버튼 옆 🟡 옐로우닷 (버튼 숫자 N 과 같은 15% 스텝 기준) */
 .ps-acts .btn{ position:relative; }
 .btn.has-gdot .dot.upg-dot{ display:block;

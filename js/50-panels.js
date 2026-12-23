@@ -512,8 +512,7 @@ function heroModalHtml(hero){
   else if (si.tLock) starTxt = '초월 잠금 (윤회 7회)';
   else starTxt = (o.star >= 5 ? '초월 ★' : '승급 ★') + o.star + '→★' + (o.star + 1) + '<span class="cost">' + (si.need === 0 ? '' : ('중복 ' + o.dup + '/' + si.need + (o.dup < si.need ? (' · 파편 ' + fmtExact(shardNeedM) + '/' + fmtExact(soulHaveM)) : ' · 중복만으로 승급'))) + '</span>';
   h += '<button class="btn gold hm-star-btn" type="button" data-act="starUp" data-id="' + id + '"' + (canStar ? '' : ' disabled') + '>' + starTxt + '</button>';
-  if (heroLv(id) > 1)
-    h += '<button id="hmReset-' + id + '" class="btn" type="button" data-act="resetHero" data-id="' + id + '">레벨 초기화 <span class="cost">+' + fmtGold(heroRefundGold(id)) + '</span></button>';
+  /* v1.0.15l — 영웅 상세창 [레벨 초기화] 버튼 제거: 슬롯 레벨 승계 전환 후에는 해당 역할 슬롯 전체가 Lv 1로 초기화되는 함정이 됨 */
   h += '</div>';
   /* ★ 승급 재료 안내 — 중복 카드 우선, 부족분은 같은 등급 영혼 파편 10개가 중복 1장 대체 */
   h += '<div class="hm-star-note" aria-label="승급 재료">'

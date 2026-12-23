@@ -685,7 +685,7 @@ function fxcDrawItem(ctx, it){
         /* 🍎 v1.0.7 iOS — 참격 텍스처 1장만(교차 하이라이트·글로우 생략) + 약간 축소 */
         var Rp = Math.max(24, Math.min(FXC.w || 360, FXC.h || 240) * (big ? 0.22 : 0.18)) * (it.scale || 1);
         var spAp = fxcFade(p, 0.12, 1.2);
-        var spSp = Rp * (big ? 2.7 : 2.3) * (0.62 + 0.5 * e);
+        var spSp = Rp * (big ? 1.9 : 1.65) * (0.62 + 0.5 * e);
         if (!fxcSprite(ctx, 'slash', it.tx - Math.cos(dir + rot) * Rp * 0.16, it.ty - Math.sin(dir + rot) * Rp * 0.16, spSp, spSp, dir + rot, spAp * 0.95, 1, rot < 0 ? -1 : 1))
           fxcGlowDot(ctx, it.tx, it.ty, Rp * 0.5, pal, spAp * 0.7);
         break;
@@ -693,7 +693,7 @@ function fxcDrawItem(ctx, it){
       var R = Math.max(24, Math.min(FXC.w || 360, FXC.h || 240) * (big ? 0.26 : 0.21)) * (it.scale || 1);
       /* 고퀄 참격 텍스처(vfx_slash) — 타겟 중심으로 큼직한 대각선 참격(rot ±40°) · 확대·페이드 */
       var spA = fxcFade(p, 0.12, 1.2);
-      var spS = R * (big ? 3.15 : 2.75) * (0.62 + 0.55 * e);
+      var spS = R * (big ? 2.15 : 1.85) * (0.62 + 0.55 * e);
       if (fxcSprite(ctx, 'slash', it.tx - Math.cos(dir + rot) * R * 0.16, it.ty - Math.sin(dir + rot) * R * 0.16,
                     spS, spS, dir + rot, spA * (big ? 1 : 0.96), 1, rot < 0 ? -1 : 1)){
         /* 날카로운 칼날 궤적 — 같은 참격을 살짝 교차시켜 가는 하이라이트를 겹친다 */
@@ -812,9 +812,9 @@ function fxcDrawItem(ctx, it){
         }
       }
       /* 속성별 몸체 텍스처 — 구체 대신 속성 텍스처가 회전하며 날아간다 */
-      if (style === 'ice') fxcSprite(ctx, 'ice', cur.x, cur.y, sz * 4.2, sz * 4.2, it.t * 2.4, a * 0.9);
+      if (style === 'ice') fxcSprite(ctx, 'ice', cur.x, cur.y, sz * 5.8, sz * 5.8, it.t * 2.4, a * 0.9);
       else if (style === 'dark') fxcSprite(ctx, 'dark', cur.x, cur.y, sz * 4.2, sz * 4.2, it.t * 1.8, a * 0.85);
-      else if (style === 'fire') fxcSprite(ctx, 'fire', cur.x, cur.y, sz * 4.8, sz * 4.8, it.t * 2.0, a * 0.9);
+      else if (style === 'fire') fxcSprite(ctx, 'fire', cur.x, cur.y, sz * 6.2, sz * 6.2, it.t * 2.0, a * 0.9);
       /* 빛 줄기(beam) — 시전자 → 현재 위치 사이에 빛망울 연속 배치 */
       if (style === 'beam'){
         for (k = 0; k <= 7; k++){
@@ -854,7 +854,7 @@ function fxcDrawItem(ctx, it){
 
     case 'hammerSlam': {
       /* 🔨 v9 대지 충격파 — vfx_hammer 균열·충격파 링을 적 발밑에 묵직하게 터뜨린다 */
-      var hsR = Math.max(34, Math.min(FXC.w || 360, FXC.h || 240) * 0.26) * (it.scale || 1) * (it.heavy ? 1.1 : 1);
+      var hsR = Math.max(34, Math.min(FXC.w || 360, FXC.h || 240) * 0.30) * (it.scale || 1) * (it.heavy ? 1.1 : 1);
       var hsA = fxcFade(p, 0.10, 1.25);
       var hsS = hsR * (1.55 + 0.95 * e);
       if (!fxcSprite(ctx, 'hammer', it.x, it.y + 4, hsS, hsS, (it.seed || 0) * 0.12, hsA * 0.98, 1, 0.86)){
@@ -1361,7 +1361,7 @@ function fxcElemEffect(elem, x, y, scale, delay, strong){
   if (elem === 'fire'){
     /* 다층 화염 기둥 + 회전·확대 화염 텍스처 본체 + 상승 불씨 파티클 */
     fxcAdd({ kind:'firePillar', x: x, y: y + 12, elem:'fire', scale: scale, delay: delay, dur: strong ? 0.92 : 0.78, h: 98, w: 26 });
-    fxcAdd({ kind:'tex', tex:'fire', x: x, y: y - 4, w: 136 * scale, h: 136 * scale, dur: 0.48, delay: delay, alpha: 0.96, spin: 0.6 });
+    fxcAdd({ kind:'tex', tex:'fire', x: x, y: y - 4, w: 172 * scale, h: 172 * scale, dur: 0.48, delay: delay, alpha: 0.96, spin: 0.6 });
     fxcAdd({ kind:'ring', x: x, y: y + 12, elem:'fire', color:'fire', r0: 12 * scale, r1: 58 * scale, dur: 0.52, ground: true, lw: 3, delay: delay });
     for (i = 0; i < Math.round(lpK * 12 * scale); i++){
       fxcAdd({
@@ -1375,7 +1375,7 @@ function fxcElemEffect(elem, x, y, scale, delay, strong){
   } else if (elem === 'ice'){
     /* 회전 서리 결정 육각 링 + 빙결 파편 비산 + 성에 텍스처 본체 */
     fxcAdd({ kind:'iceRing', x: x, y: y + 14, elem:'ice', scale: scale, r: 38, dur: 0.84, delay: delay });
-    fxcAdd({ kind:'tex', tex:'ice', x: x, y: y - 4, w: 122 * scale, h: 122 * scale, dur: 0.5, delay: delay, alpha: 0.95, spin: 0.9 });
+    fxcAdd({ kind:'tex', tex:'ice', x: x, y: y - 4, w: 160 * scale, h: 160 * scale, dur: 0.5, delay: delay, alpha: 0.95, spin: 0.9 });
     for (i = 0; i < Math.round(lpK * 13 * scale); i++){
       var ia2 = Math.PI * 2 * i / 13 + Math.random() * 0.3;
       var isp = 42 + Math.random() * 44;
@@ -1578,7 +1578,7 @@ function fxcHeroStrike(u, opts){
   if (vfx === 'arrow'){
     fxcAdd({
       kind:'proj', style:'arrow', elem: elem, color: elem === 'dark' ? '#b48cff' : elem,
-      sx: src.x, sy: src.y - 16, tx: dst.x, ty: dst.y - 4,
+      sx: src.x, sy: src.y - 34, tx: dst.x, ty: dst.y - 18,
       bend: -6, dur: 0.22, size: opts.crit ? 8 : 6, trail: 12,
       heavy: !!opts.crit, hitFlash: false, arriveRing: true
     });
@@ -1588,10 +1588,12 @@ function fxcHeroStrike(u, opts){
   if (vfx === 'spear'){
     fxcAdd({
       kind:'proj', style:'arrow', elem: elem, color: elem === 'dark' ? '#b48cff' : elem,
-      sx: Math.max(6, dst.x - 48), sy: dst.y - 6, tx: dst.x + 2, ty: dst.y - 4,
-      bend: -3, dur: 0.13, size: opts.crit ? 9 : 7, trail: 6,
+      sx: Math.max(6, dst.x - 105), sy: dst.y - 20, tx: dst.x + 2, ty: dst.y - 18,
+      bend: -3, dur: 0.25, size: opts.crit ? 13 : 11, trail: 6,
       heavy: !!opts.crit, hitFlash: false, arriveRing: true, spear: true
     });
+    /* v1.0.15l — 착탄(0.25초) 무렵 짧은 스파크를 함께 터뜨려 창 찌르기 시인성 보정 */
+    fxcAdd({ kind:'hitSpark', x: dst.x, y: dst.y - 16, elem: elem, color: elem === 'dark' ? '#b48cff' : elem, n: opts.crit ? 9 : 6, r: 28, dur: 0.28, delay: 0.22, seed: Math.random() * 6 });
     return true;
   }
   /* 🔨 망치·대검·지면 강타 평타 — 적 발밑에 vfx_hammer 대지 충격파 */
@@ -1614,7 +1616,7 @@ function fxcHeroStrike(u, opts){
     var ostyle = (elem === 'fire') ? 'fire' : (elem === 'ice' ? 'ice' : (elem === 'dark' ? 'dark' : 'orb'));
     fxcAdd({
       kind:'proj', style: ostyle, elem: elem, color: elem === 'dark' ? '#b48cff' : elem,
-      sx: src.x, sy: src.y - 16, tx: dst.x, ty: dst.y - 4,
+      sx: src.x, sy: src.y - 34, tx: dst.x, ty: dst.y - 18,
       bend: -10, dur: 0.24, size: opts.crit ? 9 : 7, trail: 10,
       heavy: !!opts.crit, hitFlash: false, arriveRing: true, orb: true, big: !!opts.crit, crit: !!opts.crit
     });
@@ -1642,7 +1644,7 @@ function fxcHeroStrike(u, opts){
     else if (h.tag === 'guard') style = 'round';
     fxcAdd({
       kind:'proj', style: (style === 'round' ? 'orb' : style), elem: elem, color: elem,
-      sx: src.x, sy: src.y - 16, tx: dst.x, ty: dst.y - 4,
+      sx: src.x, sy: src.y - 34, tx: dst.x, ty: dst.y - 18,
       bend: -10, dur: 0.24, size: opts.crit ? 8 : 6, trail: 10,
       heavy: !!opts.crit, hitFlash: false, arriveRing: true, orb: true, big: !!opts.crit, crit: !!opts.crit
     });

@@ -97,15 +97,16 @@ function deploySubDotReady(){
   return false;
 }
 function rosterSubDotReady(){ return false; }   /* 보유 영웅 서브탭 — 상시 ◆ 없음 */
-/* v1.0.15k — 파티 골드 레벨업 🟡 옐로우닷: 출전 3인 중 자기 레벨 15% 스텝([+N])을 지금 골드로 올릴 수 있는 영웅이 있는지
+/* v1.0.15k — 파티 골드 레벨업 🟡 옐로우닷 · v1.0.15l — 판정 분리
+   · [+N] 버튼 숫자는 1/N 균등 예산으로 살 수 있는 반응형 개수(adaptiveBtnStep)로 복구하고,
+   · 🟡 옐로우닷만 "반응형 N >= 현재 레벨의 15%(최소 5·최대 10 = upgDotStep(lv))"일 때 ON.
    (초월 자동 승급 빨간 점 deploySubDotReady 는 그대로 둔다 — 두 점은 나란히 동시 표시) */
 function heroUpDotReady(id){
   try {
     if (!S || !S.heroes || !HERO_BY_ID[id] || !S.heroes.owned[id]) return false;
-    if (heroLv(id) >= LV_MAX) return false;
-    var step = adaptiveBtnStep('hero', id);
-    if (step < 1) return false;
-    return lvCostTotal(id, step) <= (S.gold || 0);
+    var lv = heroLv(id), remain = Math.max(0, LV_MAX - lv);
+    if (remain <= 0) return false;
+    return upgDotReadyByStep('hero', id, lv, remain);
   } catch (e) { return false; }
 }
 function partyHeroUpDotReady(){
@@ -217,27 +218,32 @@ function syncRecruitButtonDots(){
     toggleCls(document.getElementById('bonusPullBtn'), 'has-dot', !!adDot);
   } catch (e) {}
 }
-/* v1.0.15g — [강화] 15% 연동 → v1.0.15k — 표시 스텝과 기준 통일
-   각 스킬·유물 [+N] 버튼 숫자 자체가 "자기 레벨의 15%" (최소 +5 · 최대 +10) = adaptiveBtnStep().
-   Lv 1~39 → +5 · 40~46 → +6 · 47~53 → +7 · 54~59 → +8 · 60~66 → +9 · 67+ → +10
-   이제 버튼에 보이는 +N 을 지금 골드로 살 수 있을 때만 🟡 옐로우닷이 켜진다 — 버튼·점·적용량이 같은 N 을 공유한다. */
+/* v1.0.15g — [강화] 15% 연동 → v1.0.15k — 표시 스텝과 기준 통일 → v1.0.15l — 버튼은 반응형 복구 · 🟡 옐로우닷만 15% 기준 분리
+   · [+N] 버튼 숫자 = 1/N 균등 예산으로 지금 골드에서 살 수 있는 최대 개수(adaptiveBtnStep, 반응형).
+   · 🟡 옐로우닷(.has-gdot) = 그 반응형 N 이 현재 레벨의 15%(최소 5 · 최대 10 = upgDotStep(lv)) 이상일 때만 ON.
+     단, 남은 레벨(remain)이 15% 스텝보다 적으면 남은 레벨을 전부 살 수 있을 때(step >= remain && remain >= 1) ON. */
 function upgDotStep(lv){ return Math.min(10, Math.max(5, Math.floor((lv || 1) * 0.15))); }
+function upgDotReadyByStep(kind, id, lv, remain){
+  if (!(remain >= 1)) return false;
+  var step = adaptiveBtnStep(kind, id);
+  var need = upgDotStep(lv);
+  if (remain < need) return step >= remain && remain >= 1;
+  return step >= need;
+}
 function ultUpDotReady(id){
   try {
     if (!S || !S.heroes || !ULT_BY_ID[id]) return false;
     if (ultMaxed(id)) return false;
-    var step = adaptiveBtnStep('ult', id);
-    if (step < 1) return false;
-    return ultCostTotal(id, step) <= (S.gold || 0);
+    var lv = Math.max(1, S.ults[id] || 1);
+    var mx = ultMaxLv(id), remain = isFinite(mx) ? Math.max(0, mx - lv) : 9999;
+    return upgDotReadyByStep('ult', id, lv, remain);
   } catch (e) { return false; }
 }
 function relicUpDotReady(id){
   try {
     if (!S || !S.heroes || !RELIC_BY_ID[id]) return false;
     if (relicMaxed(id)) return false;
-    var step = adaptiveBtnStep('relic', id);
-    if (step < 1) return false;
-    return relicCostTotal(id, step) <= (S.gold || 0);
+    return upgDotReadyByStep('relic', id, relicLv(id), relicRemain(id));
   } catch (e) { return false; }
 }
 function upgCanBuy10Ready(kind){
@@ -272,8 +278,8 @@ function syncUpgradeCardDots(){
     }
   } catch (e) {}
 }
-function skillSubDotReady(){ return upgCanBuy10Ready('skill'); }     /* 강화(스킬) — 지금 골드로 궁극기 +N(15% 스텝) 가능 */
-function relicSubDotReady(){ return upgCanBuy10Ready('relic'); }     /* 강화(유물) — 지금 골드로 유물 xN(15% 스텝) 가능 */
+function skillSubDotReady(){ return upgCanBuy10Ready('skill'); }     /* 강화(스킬) — 반응형 N 이 레벨의 15% 스텝(최소 5·최대 10) 이상일 때 🟡 가능 */
+function relicSubDotReady(){ return upgCanBuy10Ready('relic'); }     /* 강화(유물) — 반응형 N 이 레벨의 15% 스텝(최소 5·최대 10) 이상일 때 🟡 가능 */
 function upgradeDotReady(){ return upgCanBuy10Ready(null); }          /* 강화 탭 — 스킬 또는 유물 +N 가능 */
 /* 특성에 쓸 수 있는 훈장(SP) > 0 — 윤회 3회 해금 + 실제로 하나 이상 살 수 있을 때만 표시 */
 function talentDotReady(){

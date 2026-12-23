@@ -1311,8 +1311,8 @@ function doLevelUp(id, mode, stepHint){
     return {ok:true, n:bought, lv:heroLv(id)};
   }
   if (mode === 'adaptive'){
-    /* v1.0.15k — [+N] 는 자기 레벨의 15%(최소 +5 · 최대 +10) 스텝. 버튼에 찍힌 data-step 을 우선 사용해
-       표기한 +N 과 실제 적용 레벨 수가 100% 같도록 한다(없거나 잘못됐을 때만 재계산). */
+    /* v1.0.15k — 버튼에 찍힌 data-step 을 우선 사용해 표기한 +N 과 실제 적용 레벨 수가 100% 같도록 한다
+       v1.0.15l — [+N] 는 1/N 균등 예산으로 살 수 있는 반응형 개수(adaptiveBtnStep) · data-step 정합성은 유지(없거나 잘못됐을 때만 재계산). */
     var hintA = parseInt(stepHint, 10);
     var stepA = (hintA > 0) ? Math.min(hintA, Math.max(1, LV_MAX - lv)) : adaptiveBtnStep('hero', id);
     if (stepA < 1) return {ok:false, msg:'골드가 부족합니다 (균등 강화 예산 부족 · 필요 ' + fmtGoldText(lvCostTotal(id, 1)) + ')'};
@@ -1334,10 +1334,10 @@ function doLevelUp(id, mode, stepHint){
   return {ok:true, n:heroLv(id) - before, lv:heroLv(id)};
 }
 
-/* ---- 적응형 [+N] 스텝 — v1.0.15k 부터 버튼 숫자 자체가 "자기 레벨의 15%" 스텝이다
-   (최소 +5 · 최대 +10 = upgDotStep(lv), 남은 레벨 상한까지).
-   버튼에 보이는 N 과 🟡 옐로우닷 판정(ultUpDotReady · relicUpDotReady · heroUpDotReady)이
-   같은 N 을 쓰므로 표기·적용량·점 기준이 100% 일치한다. */
+/* ---- 적응형 [+N] 스텝 — v1.0.15l 부터 다시 "1/N 균등 예산(adaptiveUnitStep)으로 지금 골드에서 살 수 있는 최대 개수"로 복구
+   (상한: 남은 레벨 = LV_MAX · 유물/궁극기 maxLv clamp, 최소 0).
+   · 버튼 숫자 N 은 골드 양에 따라 실시간으로 변하는 반응형 값이며, 클릭 시 버튼에 찍힌 data-step(stepHint)을 그대로 적용한다.
+   · 🟡 옐로우닷(ultUpDotReady · relicUpDotReady · heroUpDotReady)만 별도로 "반응형 N >= upgDotStep(lv) (자기 레벨의 15%, 최소 5·최대 10)" 기준으로 판정한다. */
 function adaptiveShareDivider(kind){ return kind === 'relic' ? 6 : 3; }
 function adaptiveBudget(kind){ return Math.floor((S ? S.gold : 0) / adaptiveShareDivider(kind)); }
 function adaptiveUnitStep(kind, id){
@@ -1348,21 +1348,22 @@ function adaptiveUnitStep(kind, id){
 }
 function adaptiveUnitReady(kind, id){ return adaptiveUnitStep(kind, id) >= 1; }
 function adaptiveBtnStep(kind, id){
-  var lv, remain;
+  var remain;
   if (kind === 'relic'){
     if (!RELIC_BY_ID[id]) return 0;
-    lv = relicLv(id); remain = relicRemain(id);
+    remain = relicRemain(id);
   } else if (kind === 'ult'){
     if (!ULT_BY_ID[id]) return 0;
-    lv = Math.max(1, S.ults[id] || 1);
-    var mx = ultMaxLv(id); remain = isFinite(mx) ? Math.max(0, mx - lv) : 9999;
+    var lvU = Math.max(1, S.ults[id] || 1);
+    var mxU = ultMaxLv(id); remain = isFinite(mxU) ? Math.max(0, mxU - lvU) : 9999;
   } else {
     if (!HERO_BY_ID[id]) return 0;
-    lv = heroLv(id); remain = Math.max(0, LV_MAX - lv);
+    remain = Math.max(0, LV_MAX - heroLv(id));
   }
   if (remain <= 0) return 0;
-  var step = (typeof upgDotStep === 'function') ? upgDotStep(lv) : Math.min(10, Math.max(5, Math.floor((lv || 1) * 0.15)));
-  return Math.min(step, remain);
+  var s = adaptiveUnitStep(kind, id);
+  if (!isFinite(s) || s < 0) s = 0;
+  return Math.max(0, Math.min(Math.floor(s), remain));
 }
 /* 지정한 골드 예산으로 살 수 있는 최대 레벨 수 (LV_MAX 상한) */
 function lvAffordableWithGold(id, gold){
@@ -1451,7 +1452,7 @@ function buyRelic(id, mode, stepHint){
   if (!isFinite(relicCostAtLevel(r, relicLv(id)))) return {ok:false, msg:'이미 최대 레벨(MAX)입니다', maxed:true};
   var bought = 0;
   if (mode === 'adaptive'){
-    /* v1.0.15k — [xN] 15% 스텝. 버튼에 찍힌 data-step 우선 사용으로 표기·적용량 100% 동기화 */
+    /* v1.0.15k~l — [xN] 반응형(1/N 균등 예산) · 버튼에 찍힌 data-step 우선 사용으로 표기·적용량 100% 동기화 */
     var hintR = parseInt(stepHint, 10);
     var stepR = (hintR > 0) ? Math.min(hintR, Math.max(1, relicRemain(id))) : adaptiveBtnStep('relic', id);
     if (stepR < 1) return {ok:false, msg:'골드가 부족합니다 (균등 강화 예산 부족 · 필요 ' + fmtGoldText(relicCostTotal(id, 1)) + ')'};
@@ -1489,7 +1490,7 @@ function upUlt(id, count, stepHint){
   if (lv >= maxLv) return {ok:false, msg:'이미 최대 레벨(MAX)입니다', maxed:true};
   var bought = 0;
   if (count === 'adaptive'){
-    /* v1.0.15k — [+N] 15% 스텝. 버튼에 찍힌 data-step 우선 사용으로 표기·적용량 100% 동기화 */
+    /* v1.0.15k~l — [+N] 반응형(1/N 균등 예산) · 버튼에 찍힌 data-step 우선 사용으로 표기·적용량 100% 동기화 */
     var hintU = parseInt(stepHint, 10);
     var remainU = isFinite(maxLv) ? Math.max(0, maxLv - lv) : 9999;
     var stepU = (hintU > 0) ? Math.min(hintU, Math.max(1, remainU)) : adaptiveBtnStep('ult', id);

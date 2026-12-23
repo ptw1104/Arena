@@ -732,18 +732,14 @@ function enemyStats(stage){
   /* 챕터 대보스(r===10) 공격력 배율은 ENEMY.bossAtk 로 따로 조절 (기존에는 KIND.boss.atk 만 쓰이고 ENEMY.bossAtk 는 무시됨) */
   var kindAtk = (info.kind === 'boss' && ENEMY.bossAtk) ? ENEMY.bossAtk : km.atk;
   /* Stage 30 이후 후반 성장 가속(HP·공격력) — 후반부 스테이지가 너무 빨리 밀리지 않도록.
-     v11 — Stage 60(제2 순환) 이후 3차 곡선(ultraFrom · ultraHpG · ultraAtkG): 초후반 성장률을 완만하게 조절한다. */
+     v1.0.15h — Stage 1~60 은 기존 곡선 그대로(late* + earlyMul), Stage 61+ 는 구간 쪼개기 없이 단 하나의 상수 기울기
+     (ultraFrom 60 · ultraHpG ≈ ×1.44/층 · ultraAtkFrom 60 · ultraAtkG ≈ ×1.41/층)만 곱한다. deepAtk 구간은 제거됐다. */
   var late = Math.max(0, s - (ENEMY.lateFrom || 30));
-  /* v11 — Stage 90+(제2 순환 후반) 초후반 완만 곡선: lateHpG·lateAtkG 에 곱해지는 3차 성장 계수.
-     1~90 은 기존 곡선 그대로, 90 부터 성장률이 완만해져 풀초월 파티가 105~120+ 에서 힘 싸움을 즐긴다. */
   var ultra = Math.max(0, s - (ENEMY.ultraFrom || 100000));
-  /* 제2 순환(Stage 60+) 적 공격력 3차 완만 곡선 — ultraAtkFrom 부터 ultraAtkG^(s-ultraAtkFrom).
-     HP 는 기존 ultraFrom(90)·ultraHpG 그대로, 공격력만 Stage 60 부터 완화해 아군 체력 성장과 맞물린다. */
+  /* 공격력도 같은 60 한 곳에서 시작하는 단일 기울기 — ultraAtkFrom 미지정 시 ultraFrom 을 따른다 */
   var ultraA = Math.max(0, s - (ENEMY.ultraAtkFrom != null ? ENEMY.ultraAtkFrom : (ENEMY.ultraFrom || 100000)));
-  /* v16: Stage 105+ deepAtkG 0.89 (층당 ×1.325) → 110+ 원콤 방지 */
-  var deepA = Math.max(0, s - (ENEMY.deepAtkFrom || 100000));
   var lateHp = Math.pow(ENEMY.lateHpG || 1, late) * Math.pow(ENEMY.ultraHpG || 1, ultra);
-  var lateAtk = Math.pow(ENEMY.lateAtkG || 1, late) * Math.pow(ENEMY.ultraAtkG || 1, ultraA) * Math.pow(ENEMY.deepAtkG || 1, deepA);
+  var lateAtk = Math.pow(ENEMY.lateAtkG || 1, late) * Math.pow(ENEMY.ultraAtkG || 1, ultraA);
   /* 일반 잡몹만 HP ×0.70 (NORMAL_HP_MUL) — 정예·중간보스·대보스 HP 는 배율 1 그대로 */
   var hpMul = (info.kind === 'normal') ? NORMAL_HP_MUL : 1;
   /* 초반 완화 — Stage 1~earlyHold 는 earlyMul 고정, earlyHold~earlyEnd 는 선형으로 1배 복귀.

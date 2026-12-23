@@ -211,6 +211,7 @@ function _sfxOnBufReady(ctx, buf){
   var pend = _sfxPending; _sfxPending = [];
   for (var i = 0; i < pend.length; i++){
     var p = pend[i];
+    if (sfxCombatMuted() && SFX_COMBAT[p.name]) continue;   /* v1.0.15h — 뽑기 화면 동안 전투음은 대기열에서도 버림 */
     if (_sfxNow() - p.t <= 500) _sfxStartBuf(ctx, SFX_DEFS[p.name] || SFX_DEFS.click, p.name);
   }
 }
@@ -228,6 +229,7 @@ function _sfxOnBufFail(){
   var pend = _sfxPending; _sfxPending = [];
   for (var i = 0; i < pend.length; i++){
     var p = pend[i];
+    if (sfxCombatMuted() && SFX_COMBAT[p.name]) continue;   /* v1.0.15h — 뽑기 화면 동안 전투음은 대기열에서도 버림 */
     if (_sfxNow() - p.t <= 500) _sfxHtmlPlay(SFX_DEFS[p.name] || SFX_DEFS.click, p.name);
   }
 }
@@ -268,7 +270,7 @@ function _sfxStartBuf(ctx, def, name){
     };
     src.start(0, def.start || 0, def.dur || 0.2);
     if (_sfxActive.length > 24) _sfxActive.shift();      /* 누수 방지 상한 */
-    _sfxActive.push({ src: src, g: g });
+    _sfxActive.push({ src: src, g: g, name: name });     /* v1.0.15h — 이름 보관(뽑기 화면 진입 시 전투음만 골라 정지) */
     _sfxPlayed[name] = (_sfxPlayed[name] || 0) + 1;
     _sfxPlayedTotal++;
     return true;
@@ -399,6 +401,7 @@ function _sfxHtmlPlay(def, name){
   var gainVal = sfxGainOf(def, name);
   try {
     a.__sfxBusy = true;
+    a.__sfxName = name;   /* v1.0.15h — HTML 폴백 풀에서도 전투음만 골라 정지 */
     try { a.volume = Math.max(0, Math.min(1, sfxMasterGain() * 1.9 * gainVal)); } catch (e) {}
     try { a.currentTime = startT; } catch (e) {}
     var seekAndPlay = function(){
@@ -699,12 +702,46 @@ var SFX_THROTTLE = { click: 0.05, select: 0.05, hit: 0.06, crit: 0.07, skill: 0.
   hitSword: 0.06, hitArrow: 0.06, hitHammer: 0.07, hitMagic: 0.07, ultShield: 0.15,
   tabClick: 0.08, defeat: 1.5, cardFlip: 0.08 };   /* v1.0.15e — tabClick 0.08초 · defeat 1.5초(전멸 시 딱 1회) · mythic 스로틀 제거 · v1.0.15f cardFlip 0.08초 */
 
+/* v1.0.15h — 뽑기(모집) 결과 화면이 열려 있는 동안 전투 SFX 100% 음소거.
+   sfxPlay() 에서 "전투 계열"만 막고, 뽑기 셔플(gacha)·카드 뒤집기(cardFlip)·하프(gachaGood)·트럼펫(legend)·
+   신화 오케스트라(gachaBig)·UI 클릭(click·select·deny·tabClick·upgrade·levelup 등)은 그대로 낸다.
+   화면이 닫히면(_modalKind !== 'pull') 즉시 복구된다. */
+var SFX_COMBAT = { hit:1, crit:1, skill:1, ult:1, ultHeal:1, ultShield:1, hitSword:1, hitArrow:1, hitHammer:1, hitMagic:1,
+  enrage:1, allyDown:1, defeat:1, stageClear:1, bossClear:1 };
+function sfxCombatMuted(){
+  return (typeof _modalKind !== 'undefined') && _modalKind === 'pull';
+}
+/* 이미 울리고 있던 전투음(예: 전멸 종소리·타격 잔향)도 뽑기 화면이 열리는 순간 바로 끊는다 — 뽑기 팡파레 채널은 건드리지 않는다 */
+function sfxStopCombat(){
+  var A = _sfxActive;
+  for (var i = A.length - 1; i >= 0; i--){
+    var o = A[i];
+    if (!o || !o.name || !SFX_COMBAT[o.name]) continue;
+    try { if (o.src) o.src.onended = null; } catch (e) {}
+    try { if (o.src && typeof o.src.stop === 'function') o.src.stop(0); } catch (e) {}
+    try { if (o.src) o.src.disconnect(); } catch (e) {}
+    try { if (o.g && o.g.disconnect) o.g.disconnect(); } catch (e) {}
+    A.splice(i, 1);
+  }
+  for (var k = 0; k < _sfxHtmlPool.length; k++){
+    var a = _sfxHtmlPool[k];
+    if (!a || !a.__sfxBusy || !SFX_COMBAT[a.__sfxName]) continue;
+    try { a.pause(); } catch (e) {}
+    try { a.currentTime = 0; } catch (e) {}
+    if (a.__sfxTimer){ try { clearTimeout(a.__sfxTimer); } catch (e) {} a.__sfxTimer = null; }
+    a.__sfxBusy = false; a.__sfxName = '';
+  }
+  return true;
+}
+
 function sfxPlay(name){
   name = name || 'click';
   _sfxCalls[name] = (_sfxCalls[name] || 0) + 1;
   _sfxTotal++;
   /* v1.0.15e — 정의가 없는 이름(제거된 mythic 등)은 오류 없이 무음으로 무시 */
   if (!SFX_DEFS[name]) return false;
+  /* v1.0.15h — 뽑기 결과 화면 동안에는 전투 계열 SFX 만 차단 (뽑기·UI 소리는 정상) */
+  if (SFX_COMBAT[name] && sfxCombatMuted()) return false;
   if (!sfxOn()) return false;
   var t = _sfxNow();
   var gapMs = sfxGapMs(name);

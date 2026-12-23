@@ -405,6 +405,9 @@ function openModal(html, kind){
   var card = (typeof document !== 'undefined' && document.querySelector) ? document.querySelector('#modalBg .modal') : null;
   if (card && card.classList) toggleCls(card, 'pull-modal', _modalKind === 'pull');
   if (bg.classList) toggleCls(bg, 'gacha-open', _modalKind === 'pull');
+  /* v1.0.15h — 뽑기(모집) 결과 화면이 열려 있는 동안: 이미 울리던 전투 SFX 중지 + BGM 30% 덕킹 (닫으면 closeModal 에서 원복) */
+  if (_modalKind === 'pull' && typeof sfxStopCombat === 'function') sfxStopCombat();
+  if (typeof bgmApplyGain === 'function') bgmApplyGain();
   /* 🃏 뽑기 모달은 상단 재화 HUD 를 덮지 않고 그 아래부터 뜬다 */
   positionGachaOverlay();
   /* 모달은 항상 맨 위에서 열린다 — 이전 스크롤 위치(특히 iOS)가 남지 않도록 명시 */
@@ -437,6 +440,8 @@ function closeModal(){
   if (bg) bg.hidden = true;
   _lastClosedKind = _modalKind;
   _modalKind = '';
+  /* v1.0.15h — 뽑기 결과 화면 닫힘: 전투 SFX 차단 해제 + BGM 원복 */
+  if (typeof bgmApplyGain === 'function') bgmApplyGain();
 }
 function modalOpen(){
   var bg = document.getElementById('modalBg');

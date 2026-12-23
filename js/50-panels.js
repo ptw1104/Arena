@@ -252,7 +252,7 @@ function partySpecBarHtml(tc, gc){
   h += '<div class="spec-modal-btns">'
     + '<button class="btn small syn-modal-btn" type="button" data-act="partySynergyModal" aria-label="파티 시너지 조합표 모달 열기"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-skill"/></svg>파티 시너지</button>'
     + '<button class="btn small sk-modal-btn" type="button" data-act="heroSkillsModal" aria-label="영웅 고유 스킬 목록 모달 열기"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-book"/></svg>고유 스킬</button>'
-    + '<button class="btn small stat-modal-btn" type="button" data-act="totalStatsModal" aria-label="총 스탯 상세 모달 열기"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-upgrade"/></svg>📊 총 스탯</button>'
+    + '<button class="btn small stat-modal-btn" type="button" data-act="totalStatsModal" aria-label="총 스탯 상세 모달 열기">📊 총 스탯</button>'
     + '</div>';
   h += '</div></div>';
   return h;

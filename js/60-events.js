@@ -1826,9 +1826,11 @@ var _bgmRetryArmed = false;   /* 1회성 언락 리스너 등록 여부 */
 var _bgmRetryFn = null;
 function bgmEl(){ return document.getElementById('bgmAudio'); }
 function bgmOn(){ return !S || S.bgm !== false; }
+/* v1.0.15h — 뽑기(모집) 결과 화면이 열려 있는 동안 BGM 을 30% 로 덕킹 (새 BGM 파일 없이 기존 곡 볼륨만 내림) */
+function bgmDuckMul(){ return (typeof _modalKind !== 'undefined' && _modalKind === 'pull') ? 0.30 : 1; }
 function bgmGainVal(){
   var v = (typeof bgmVolNow === 'function') ? bgmVolNow() : 0.6;
-  return Math.max(0, Math.min(1.5, BGM_VOL * v));
+  return Math.max(0, Math.min(1.5, BGM_VOL * v * bgmDuckMul()));
 }
 /* 슬라이더 변경 즉시 반영 — GainNode.gain 실시간 + (폴백) <audio>.volume */
 function bgmApplyGain(){
@@ -1837,7 +1839,7 @@ function bgmApplyGain(){
   if (!_bgmGain && g > 0 && typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext)){ try { _bgmCtxGet(); } catch (e) {} }
   if (_bgmGain && _bgmGain.gain){ try { _bgmGain.gain.value = g; } catch (e) {} }
   var a = bgmEl();
-  if (a){ try { a.volume = Math.max(0, Math.min(1, (typeof bgmVolNow === 'function') ? bgmVolNow() : 0.6)); } catch (e) {} }
+  if (a){ try { a.volume = Math.max(0, Math.min(1, ((typeof bgmVolNow === 'function') ? bgmVolNow() : 0.6) * bgmDuckMul())); } catch (e) {} }
   return g;
 }
 function bgmSyncBtn(){
@@ -1940,7 +1942,7 @@ function bgmPlayHtml(){
   var a = bgmEl();
   if (!a || typeof a.play !== 'function') return false;
   try {
-    a.volume = Math.max(0, Math.min(1, (typeof bgmVolNow === 'function') ? bgmVolNow() : 0.6));
+    a.volume = Math.max(0, Math.min(1, ((typeof bgmVolNow === 'function') ? bgmVolNow() : 0.6) * bgmDuckMul()));
     var pr = a.play();
     if (pr && typeof pr.then === 'function'){
       pr.then(function(){ _bgmBlocked = false; _bgmNeedRetry = false; bgmDisarmRetry(); },

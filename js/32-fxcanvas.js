@@ -685,7 +685,7 @@ function fxcDrawItem(ctx, it){
         /* 🍎 v1.0.7 iOS — 참격 텍스처 1장만(교차 하이라이트·글로우 생략) + 약간 축소 */
         var Rp = Math.max(24, Math.min(FXC.w || 360, FXC.h || 240) * (big ? 0.22 : 0.18)) * (it.scale || 1);
         var spAp = fxcFade(p, 0.12, 1.2);
-        var spSp = Rp * (big ? 1.9 : 1.65) * (0.62 + 0.5 * e);
+        var spSp = Rp * (big ? 1.62 : 1.40) * (0.62 + 0.5 * e);
         if (!fxcSprite(ctx, 'slash', it.tx - Math.cos(dir + rot) * Rp * 0.16, it.ty - Math.sin(dir + rot) * Rp * 0.16, spSp, spSp, dir + rot, spAp * 0.95, 1, rot < 0 ? -1 : 1))
           fxcGlowDot(ctx, it.tx, it.ty, Rp * 0.5, pal, spAp * 0.7);
         break;
@@ -693,7 +693,7 @@ function fxcDrawItem(ctx, it){
       var R = Math.max(24, Math.min(FXC.w || 360, FXC.h || 240) * (big ? 0.26 : 0.21)) * (it.scale || 1);
       /* 고퀄 참격 텍스처(vfx_slash) — 타겟 중심으로 큼직한 대각선 참격(rot ±40°) · 확대·페이드 */
       var spA = fxcFade(p, 0.12, 1.2);
-      var spS = R * (big ? 2.15 : 1.85) * (0.62 + 0.55 * e);
+      var spS = R * (big ? 1.83 : 1.57) * (0.62 + 0.55 * e);
       if (fxcSprite(ctx, 'slash', it.tx - Math.cos(dir + rot) * R * 0.16, it.ty - Math.sin(dir + rot) * R * 0.16,
                     spS, spS, dir + rot, spA * (big ? 1 : 0.96), 1, rot < 0 ? -1 : 1)){
         /* 날카로운 칼날 궤적 — 같은 참격을 살짝 교차시켜 가는 하이라이트를 겹친다 */
@@ -778,6 +778,22 @@ function fxcDrawItem(ctx, it){
       if (style === 'arrow'){
         var aW = sz * (it.heavy ? 7.8 : 6.8);
         var aRot = pang + Math.PI / 4;
+        /* 🔱 v1.0.15m — 창(spear) 긁는 느낌 강화: 궤적 뒤로 길게 늘인 vfx_slash 빛줄기(잔상)를 한 겹 깔고
+           창끝에 빗겨 교차하는 짧은 호 참격을 얹어, 찌르기보다 ‘쓸고 지나가는’ 타격감을 준다. */
+        if (it.spear){
+          var spW2 = sz * 2.9 * 2.9, spH2 = sz * 2.9 * 0.44;
+          var spN = FXC.lowPower ? 3 : (trN + 2);
+          for (k = spN; k >= 1; k--){
+            var us = e - k * (FXC.lowPower ? 0.05 : 0.034);
+            if (us < 0) continue;
+            var qs = fxcProjPoint(it, us);
+            var ts = 1 - k / (spN + 1.5);
+            if (!fxcSprite(ctx, 'slash', qs.x, qs.y, spW2 * (0.45 + 0.55 * ts), spH2 * (0.5 + 0.5 * ts), pang, a * ts * 0.64))
+              fxcGlowDot(ctx, qs.x, qs.y, Math.max(1.2, sz * ts * 1.8), pal, a * ts * 0.55);
+          }
+          if (!fxcSprite(ctx, 'slash', cur.x, cur.y, sz * 2.9 * 1.35, sz * 2.9 * 1.35, pang + 1.15, a * 0.72))
+            fxcGlowDot(ctx, cur.x, cur.y, sz * 1.6, pal, a * 0.6);
+        }
         for (k = trN; k >= 1; k--){
           var ua = e - k * 0.030;
           if (ua < 0) continue;
@@ -854,7 +870,7 @@ function fxcDrawItem(ctx, it){
 
     case 'hammerSlam': {
       /* 🔨 v9 대지 충격파 — vfx_hammer 균열·충격파 링을 적 발밑에 묵직하게 터뜨린다 */
-      var hsR = Math.max(34, Math.min(FXC.w || 360, FXC.h || 240) * 0.30) * (it.scale || 1) * (it.heavy ? 1.1 : 1);
+      var hsR = Math.max(34, Math.min(FXC.w || 360, FXC.h || 240) * 0.26) * (it.scale || 1) * (it.heavy ? 1.1 : 1);
       var hsA = fxcFade(p, 0.10, 1.25);
       var hsS = hsR * (1.55 + 0.95 * e);
       if (!fxcSprite(ctx, 'hammer', it.x, it.y + 4, hsS, hsS, (it.seed || 0) * 0.12, hsA * 0.98, 1, 0.86)){
@@ -1592,8 +1608,9 @@ function fxcHeroStrike(u, opts){
       bend: -3, dur: 0.25, size: opts.crit ? 13 : 11, trail: 6,
       heavy: !!opts.crit, hitFlash: false, arriveRing: true, spear: true
     });
-    /* v1.0.15l — 착탄(0.25초) 무렵 짧은 스파크를 함께 터뜨려 창 찌르기 시인성 보정 */
-    fxcAdd({ kind:'hitSpark', x: dst.x, y: dst.y - 16, elem: elem, color: elem === 'dark' ? '#b48cff' : elem, n: opts.crit ? 9 : 6, r: 28, dur: 0.28, delay: 0.22, seed: Math.random() * 6 });
+    /* v1.0.15l — 착탄(0.25초) 무렵 짧은 스파크를 함께 터뜨려 창 찌르기 시인성 보정
+       v1.0.15m — 긁힘 스파크를 조금 더 선명하게(n 6/9→8/11 · r 28→32) */
+    fxcAdd({ kind:'hitSpark', x: dst.x, y: dst.y - 16, elem: elem, color: elem === 'dark' ? '#b48cff' : elem, n: opts.crit ? 11 : 8, r: 32, dur: 0.30, delay: 0.22, seed: Math.random() * 6 });
     return true;
   }
   /* 🔨 망치·대검·지면 강타 평타 — 적 발밑에 vfx_hammer 대지 충격파 */

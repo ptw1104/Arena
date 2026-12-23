@@ -905,7 +905,8 @@ function fxcDrawItem(ctx, it){
 
     case 'clawRake': {
       /* 🐾 v9 할퀴기 참격 — vfx_claw 3줄기 진홍/자줏빛 손톱이 적을 베고 지나간다 */
-      var crR = Math.max(34, Math.min(FXC.w || 360, FXC.h || 240) * 0.25) * (it.scale || 1) * (it.heavy ? 1.12 : 1);
+      /* v1.0.15k — 240px 아레나 대비 너무 컸던 할퀴기 크기 축소(0.25 → 0.16, 최소 34 → 24) */
+      var crR = Math.max(24, Math.min(FXC.w || 360, FXC.h || 240) * 0.16) * (it.scale || 1) * (it.heavy ? 1.12 : 1);
       var crA = fxcFade(p, 0.08, 1.15);
       if (FXC.lowPower){
         /* 🍎 v1.0.7 iOS — 흡혈 베기: 할퀴기 텍스처 1장만(이중 겹침·코어 글로우 생략) · 0.8배 */
@@ -1573,7 +1574,7 @@ function fxcHeroStrike(u, opts){
   var src = fxcPosForRole(role);
   var dst = fxcPosForRole('enemy');
   fxcAdd({ kind:'castRing', x: src.x, y: src.y, elem: elem, color: elem, r0: 12, r1: opts.crit ? 38 : 32, dur: 0.38, lw: 2.4 });
-  /* 🏹 활 영웅(d1 에드 · d6 린 · d7 카일 · h8 아린) — 영웅→적 vfx_arrow 화살만 날아가 꽂힌다 */
+  /* 🏹 활 영웅(d1 에드 · d6 린 · d7 카일) — 영웅→적 vfx_arrow 화살만 날아가 꽂힌다 */
   if (vfx === 'arrow'){
     fxcAdd({
       kind:'proj', style:'arrow', elem: elem, color: elem === 'dark' ? '#b48cff' : elem,
@@ -1603,12 +1604,12 @@ function fxcHeroStrike(u, opts){
     fxcHolyRayAt(dst.x, dst.y + 2, { color:'#ffe08e', scale: opts.crit ? 1.12 : 0.96, delay: 0.04, dur: 0.5 });
     return true;
   }
-  /* 🐾 심연·암살·혈검 평타 — vfx_claw 3줄기 할퀴기 */
+  /* 🐾 claw 폴백 — 현재 사용 영웅 0명 (추후 짐승·발톱 신캐 대비). d2·d5·t4 는 기본 검 교차 참격(vfx_slash) */
   if (vfx === 'claw'){
     fxcClawAt(dst.x, dst.y - 4, { color: elem === 'dark' ? '#ff5b6e' : elem, scale: opts.crit ? 1.12 : 1, heavy: !!opts.crit, delay: 0.03 });
     return true;
   }
-  /* 🔮 마법사·사제(d3·d8·h1~h7) 평타 — 속성 마력 구체/오브가 날아가 착탄 시 속성 폭발(fxcArrive → fxcElemEffect) */
+  /* 🔮 마법사·사제(d3·d8·h1~h8) 평타 — 속성 마력 구체/오브가 날아가 착탄 시 속성 폭발(fxcArrive → fxcElemEffect) */
   if (vfx === 'orb'){
     var ostyle = (elem === 'fire') ? 'fire' : (elem === 'ice' ? 'ice' : (elem === 'dark' ? 'dark' : 'orb'));
     fxcAdd({
@@ -1744,13 +1745,14 @@ function fxcHeroCast(u, sk, h, col){
     fxcAdd({ kind:'proj', style:'arrow', elem: elem, color: elem, sx: src.x, sy: src.y - 16, tx: dst.x, ty: dst.y - 4, bend: -4, dur: 0.2, size: 7, trail: 14, hitFlash: false });
     fxcElemEffect(elem, dst.x, dst.y, big ? 1.3 : 1.05, 0.22);
   } else if (type === 'stun'){
-    /* 🐾 심연술사 녹스(v11: claw 근접) — 원거리 구체 없이 대상 위치에서 심연 폭발 + 3줄기 할퀴기 */
-    if (vfx !== 'claw') fxcAdd({ kind:'proj', style:'dark', elem:'dark', color:'#b48cff', orb:true, sx: src.x, sy: src.y - 16, tx: dst.x, ty: dst.y - 4, bend: -10, dur: 0.24, size: 10, trail: 12, hitFlash: false });
+    /* 🔮 심연술사 녹스(d9 · v1.0.15k orb) — 원거리 암흑 마력 구체(proj)가 날아가 착탄 시 심연 폭발·기절
+       (구 claw 라우팅은 다른 영웅 폴백으로만 유지 — FXC_MELEE_IDS 에 d9 없음) */
+    if (vfx !== 'claw') fxcAdd({ kind:'proj', style:'dark', elem:'dark', color:'#b48cff', orb:true, sx: src.x, sy: src.y - 16, tx: dst.x, ty: dst.y - 4, bend: -10, dur: 0.24, size: 10, trail: 12, hitFlash: false });   /* d9(orb) 포함 — 원거리 암흑 구체 */
     fxcElemEffect('dark', dst.x, dst.y, big ? 1.35 : 1.1, 0.22);
     if (vfx === 'claw') fxcClawAt(dst.x, dst.y - 4, { color:'#b48cff', scale: big ? 1.25 : 1.05, heavy: true, delay: 0.02 });
   } else if (type === 'drain'){
-    /* 🐾 암혈검사 카인 — 혈검 3줄기 할퀴기(vfx_claw) + 심연 폭발 + 흡수 빔
-       🍎 v1.0.7 iOS: 할퀴기 1회로 간소화(중복 두 번째 할퀴기 생략) */
+    /* 🗡 암혈검사 카인(d5 · v1.0.15k slash) — 검 참격 + 심연 폭발 + 흡수 빔
+       (구 claw 라우팅은 폴백으로 유지 · 🍎 v1.0.7 iOS: 할퀴기 1회로 간소화) */
     if (vfx === 'claw'){
       fxcClawAt(dst.x, dst.y - 4, { color:'#ff5b6e', scale: FXC.lowPower ? (big ? 1.15 : 1.0) : (big ? 1.35 : 1.15), heavy: true, delay: 0.03 });
       if (!FXC.lowPower) fxcClawAt(dst.x, dst.y - 4, { color:'#ff5b6e', scale: big ? 1.15 : 0.98, heavy: false, delay: 0.1, idx: 1 });

@@ -64,8 +64,8 @@ function patchHeroModal(){
   if (!hero || !o) return false;
   var lvEl = document.getElementById('hmLv-' + id);
   if (!lvEl) return false;
-  var maxed = o.lv >= LV_MAX;
-  setNodeHtml(lvEl, 'Lv <b>' + o.lv + '</b>');
+  var maxed = heroLv(id) >= LV_MAX;
+  setNodeHtml(lvEl, 'Lv <b>' + heroLv(id) + '</b>');
   setNodeHtml(document.getElementById('hmAtk-' + id), '공격력 <b>' + fmt(heroAtkBase(id) * atkMul()) + '</b>');
   setNodeHtml(document.getElementById('hmHp-' + id), '체력 <b>' + fmt(heroHpBase(id) * hpMul()) + '</b>');
   var c1 = maxed ? 0 : lvCost(id), c10 = maxed ? 0 : lvCostTotal(id, 10);
@@ -406,7 +406,7 @@ function handleAct(act, node){
 
     case 'levelUp': {
       var prevLv = heroLv(id);
-      var lv = doLevelUp(id, mode);
+      var lv = doLevelUp(id, mode, node.getAttribute('data-step'));
       toast(lv.ok ? ('Lv ' + lv.lv + ' 달성 (+' + lv.n + ')') : lv.msg);
       if (lv.ok){
         if (typeof sfxPlay === 'function') sfxPlay('levelup');
@@ -514,7 +514,7 @@ function handleAct(act, node){
 
     case 'ultUp': {
       var uCnt = mode === 'max' ? 'max' : (mode === '10' ? 10 : (mode === '50' ? 50 : (mode === 'adaptive' ? 'adaptive' : 1)));
-      var uu = upUlt(id, uCnt);
+      var uu = upUlt(id, uCnt, node.getAttribute('data-step'));
       toast(uu.ok ? (ULT_BY_ID[id].name + ' Lv ' + uu.lv + (uu.n > 1 ? ' (+' + uu.n + ')' : '')) : uu.msg);
       if (uu.ok){
         if (typeof sfxPlay === 'function') sfxPlay('upgrade');
@@ -526,7 +526,7 @@ function handleAct(act, node){
     }
 
     case 'relic': {
-      var rb = buyRelic(id, mode);
+      var rb = buyRelic(id, mode, node.getAttribute('data-step'));
       toast(rb.ok ? (RELIC_BY_ID[id].name + ' Lv ' + rb.lv + ' (+' + rb.n + ')') : rb.msg);
       if (rb.ok){
         if (typeof sfxPlay === 'function') sfxPlay('upgrade');
@@ -1153,7 +1153,7 @@ function pullCardHtml(r, idx){
     + (g >= 3 ? '<div class="oc-sigil"></div><i class="cnr tl"></i><i class="cnr tr"></i><i class="cnr bl"></i><i class="cnr br"></i>' : '')
     + '<span class="oc-grade">' + GRADE_NAME[g] + '</span>'
     + '<span class="oc-role" style="background:' + roleBg + '"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#' + roleIc + '"/></svg></span>'
-    + '<div class="oc-art">' + (hero.art ? '<img src="' + hero.art + '" alt="" draggable="false" loading="lazy" decoding="async">' : '') + '</div>'
+    + '<div class="oc-art">' + (hero.art ? '<img src="' + hero.art + '" alt="" draggable="false" decoding="async">' : '') + '</div>'   /* v1.0.15k — 지연 로딩(lazy) 제거: 카드 뒤집기·천장 연출 순간 빈칸 방지 */
     + '<div class="oc-foot"><span class="oc-name">' + hero.name + '</span><span class="oc-st' + (st.cls ? ' ' + st.cls : '') + '">' + st.txt + '</span></div>'
     + (r.pity ? '<span class="oc-pity">🎯 천장</span>' : '')
     + '</div>'
@@ -1691,6 +1691,7 @@ function hardReset(){
     var keys = ['stats', 'heroes', 'relics', 'ults', 'flags', 'meta'];
     var p = slotPrefix(activeSlot);           /* 현재 슬롯의 키만 지운다 (다른 슬롯 보존) */
     for (var i = 0; i < keys.length; i++) localStorage.removeItem(p + keys[i]);
+    localStorage.removeItem('cg:mailAutoDate');   /* v1.0.15k — 초기화 직후 재진입 시 미수령 우편함이 출석보다 먼저 다시 자동 오픈되도록 */
   } catch (e) {}
   _saveCache = {};
   _pendingOffline = null;          /* v1.0.12 — 초기화 시 이전 세이브의 대기 보상을 새 상태에 지급하지 않도록 비운다 */

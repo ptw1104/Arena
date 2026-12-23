@@ -23,7 +23,7 @@ var B = {
   skillLog: [], skillCasts: 0,
   /* 📊 PIP 역할별 기여 평균/실시간 — 비저장 전투 메모리.
      탱커 = 받은 피해(탱킹 · DTPS) · 딜러 = 가한 피해(DPS) · 힐러 = 회복량(HPS), sec = 경과 전투 초.
-     live = 최근 3초 창(실시간 수치)용 타임스탬프 기록 [{t, v}] — 누적 총량은 화면에 표시하지 않는다. */
+     live = 최근 8초 창(실시간 수치)용 타임스탬프 기록 [{t, v}] — 누적 총량은 화면에 표시하지 않는다. */
   meter: { tank: {taken: 0, dmg: 0}, dealer: {dmg: 0}, healer: {heal: 0}, sec: 0,
            live: { tank: [], dealer: [], healer: [] } },
   artistSig: ''
@@ -83,7 +83,7 @@ function meterAvgRate(role){
           : ((m.healer && m.healer.heal) || 0);
   return tot / sec;
 }
-/* 실시간 수치(서브) — 최근 3초 창 초당량 (전투 시작 3초 미만이면 경과 초로 나눠 평균과 같다) */
+/* 실시간 수치(서브) — 최근 8초 창 초당량 (전투 시작 8초 미만이면 경과 초로 나눠 평균과 같다) */
 function meterLiveRate(role){
   var m = B.meter;
   if (!m) return 0;
@@ -560,7 +560,9 @@ function farmChallengeTarget(){
 function farmGoMode(mode){
   if (B.dungeon) return {ok:false, msg:'던전 전투 중입니다'};
   S.farmMode = (mode === 'fixed') ? 'fixed' : 'auto';
-  var ret = S.bossFail > 0 ? retreatStage(S.bossFail) : retreatStage(S.stage || 1);
+  /* v1.0.15k — S.bossFail===0 이고 이미 파밍 중(S.hold)이면 현재 층을 그대로 기준으로 써서
+     [이전 층 고정 파밍] ↔ [안전 파밍] 토글 때마다 retreatStage(S.stage) 로 1층씩 내려가던 버그 수정 */
+  var ret = S.bossFail > 0 ? retreatStage(S.bossFail) : (S.hold ? (S.stage || 1) : retreatStage(S.stage || 1));
   var t = (S.farmMode === 'fixed') ? ret : safeFarmStage(ret);
   S.hold = true;
   S.stage = t;
@@ -774,7 +776,7 @@ function stepBattle(dt){
   }
   if (B.hp <= 0) return;
   /* 📊 역할별 기여도 경과 전투 초 — 스테이지/던전 시작마다 resetMeter() 로 0 리셋
-     실시간 3초 창보다 오래된 기록은 여기서 정리한다 */
+     실시간 8초 창(DPS_PIP_WINDOW)보다 오래된 기록은 여기서 정리한다 */
   if (B.meter){ B.meter.sec += dt; meterLivePrune(); }
 
   tickDots(dt, inDungeon);

@@ -202,6 +202,7 @@ function defaultState(){
     farmMode: 'auto',   /* v1.0.15g — 자동 안전 파밍 하이브리드: 'auto'(기본 안전 파밍) · 'fixed'(이전 층 고정) */
     rebirths: 0, totalGold: 0,
     dungeonAt: 0, freePullAt: 0, gemMineAt: 0,   /* v1.0.15f — 새 게임(1층) 시작하자마자 황금 유적·보석 광산 즉시 1판 체험 가능(시작 쿨타임 0) */
+    slotLv: {tank:1, dealer:1, healer:1},   /* v1.0.15k — 슬롯 레벨 승계: 역할(탱커·딜러·힐러) 3슬롯이 레벨을 공유한다 */
     heroes: {
       owned: {}, party: {tank:'t1', dealer:'d1', healer:'h1'}
     },
@@ -236,7 +237,8 @@ function stateGroups(){
             stage: S.stage, maxStage: S.maxStage,
             hold: S.hold, bossFail: S.bossFail, farmMode: S.farmMode === 'fixed' ? 'fixed' : 'auto', rebirths: S.rebirths, totalGold: S.totalGold,
             dungeonAt: S.dungeonAt, freePullAt: S.freePullAt, gemMineAt: S.gemMineAt,
-            talents: S.talents, dgTier: S.dgTier, dgSelTier: S.dgSelTier, sanctum: S.sanctum},
+            talents: S.talents, dgTier: S.dgTier, dgSelTier: S.dgSelTier, sanctum: S.sanctum,
+            slotLv: S.slotLv || {tank:1, dealer:1, healer:1}},
     heroes: {owned: S.heroes.owned, party: S.heroes.party},
     relics: S.relics,
     ults: S.ults,
@@ -444,6 +446,24 @@ function loadGame(){
       if (fallback) st.heroes.party[role] = fallback;
     }
   });
+  /* v1.0.15k — 슬롯 레벨 승계 마이그레이션
+     · 새 저장(stats.slotLv 있음): 역할별 슬롯 레벨을 그대로 사용 (1~LV_MAX).
+     · 기존 저장(stats.slotLv 없음): 각 역할 보유 영웅들의 최고 레벨(최소 1, 최대 LV_MAX)을 슬롯 레벨로 안전 이전. */
+  var _slotLvSrc = (stats && stats.slotLv && typeof stats.slotLv === 'object') ? stats.slotLv : null;
+  st.slotLv = {tank:1, dealer:1, healer:1};
+  ROLE_ORDER.forEach(function(role){
+    if (_slotLvSrc){
+      st.slotLv[role] = clamp(Math.floor(safeNum(_slotLvSrc[role], 1)), 1, LV_MAX);
+      return;
+    }
+    var bestLv = 1;
+    for (var hid in st.heroes.owned){
+      if (!Object.prototype.hasOwnProperty.call(st.heroes.owned, hid)) continue;
+      var oh = HERO_BY_ID[hid];
+      if (oh && oh.role === role) bestLv = Math.max(bestLv, clamp(Math.floor(safeNum(st.heroes.owned[hid].lv, 1)), 1, LV_MAX));
+    }
+    st.slotLv[role] = bestLv;
+  });
   var rl = readKey('relics');
   var relicRefund = 0;
   if (rl) RELICS.forEach(function(r){
@@ -485,8 +505,21 @@ function loadGame(){
 }
 
 /* ---- 용병 스탯 ---- */
+/* v1.0.15k — 슬롯 레벨 승계: 영웅 고유 레벨 대신 역할(탱커·딜러·힐러) 슬롯 레벨을 쓴다.
+   heroLv(id) 는 항상 해당 영웅 역할의 슬롯 레벨을 돌려준다(전투 스탯·전투력·총 스탯·파티 카드·영웅 상세·레벨업 비용 공통). */
+function heroSlotLv(role){
+  if (S && S.slotLv && typeof S.slotLv[role] === 'number' && isFinite(S.slotLv[role])) return clamp(Math.floor(S.slotLv[role]), 1, LV_MAX);
+  return 1;
+}
+function setHeroSlotLv(role, lv){
+  if (!S.slotLv) S.slotLv = {tank:1, dealer:1, healer:1};
+  S.slotLv[role] = clamp(Math.floor(lv), 1, LV_MAX);
+  return S.slotLv[role];
+}
 function heroLv(id){
-  var o = S.heroes.owned[id];
+  var h = HERO_BY_ID[id];
+  if (h && S && S.slotLv) return heroSlotLv(h.role);
+  var o = (S && S.heroes && S.heroes.owned) ? S.heroes.owned[id] : null;
   return o ? o.lv : 1;
 }
 function heroStar(id){
@@ -1256,7 +1289,10 @@ function doStarUp(id){
   return {ok:true, star:o.star, usedSouls:usedSouls, soulLeft:soulCount(grade), skillEvolved: skAfter > skBefore, skillLv: skAfter};
 }
 
-function doLevelUp(id, mode){
+function doLevelUp(id, mode, stepHint){
+  var heroH = HERO_BY_ID[id];
+  if (!heroH) return {ok:false, msg:'없는 용병입니다'};
+  var role = heroH.role;
   var lv = heroLv(id);
   if (lv >= LV_MAX) return {ok:false, msg:'최고 레벨입니다'};
   var n = mode === 'max' ? 1 : (mode === '10' ? 10 : (mode === '50' ? 50 : 1));
@@ -1267,7 +1303,7 @@ function doLevelUp(id, mode){
     while (heroLv(id) < LV_MAX && guard < guardMax){
       var c = lvCost(id);
       if (!isFinite(c) || S.gold < c) break;
-      S.gold -= c; S.heroes.owned[id].lv += 1; bought++; guard++;
+      S.gold -= c; setHeroSlotLv(role, heroLv(id) + 1); bought++; guard++;
     }
     if (!bought) return {ok:false, msg:'골드가 부족합니다'};
     syncUnits(false);
@@ -1275,33 +1311,33 @@ function doLevelUp(id, mode){
     return {ok:true, n:bought, lv:heroLv(id)};
   }
   if (mode === 'adaptive'){
-    /* 적응형 단위(+N): 보유 골드의 1/3 균등 분배 예산으로 살 수 있는 최대 레벨만큼 일괄 레벨업 (v1.0.14 +1 중복 시 +2 보정) */
-    var stepA = adaptiveBtnStep('hero', id);
-    if (stepA < 1) return {ok:false, msg:'골드가 부족합니다 (골드 1/3 예산으로 1레벨도 못 삼 · 필요 ' + fmtGoldText(lvCostTotal(id, 1)) + ')'};
-    var boughtA = 0;
-    for (var ai = 0; ai < stepA && heroLv(id) < LV_MAX; ai++){
-      var ca = lvCost(id);
-      if (!isFinite(ca) || S.gold < ca) break;
-      S.gold -= ca; S.heroes.owned[id].lv += 1; boughtA++;
-    }
-    if (!boughtA) return {ok:false, msg:'골드가 부족합니다'};
+    /* v1.0.15k — [+N] 는 자기 레벨의 15%(최소 +5 · 최대 +10) 스텝. 버튼에 찍힌 data-step 을 우선 사용해
+       표기한 +N 과 실제 적용 레벨 수가 100% 같도록 한다(없거나 잘못됐을 때만 재계산). */
+    var hintA = parseInt(stepHint, 10);
+    var stepA = (hintA > 0) ? Math.min(hintA, Math.max(1, LV_MAX - lv)) : adaptiveBtnStep('hero', id);
+    if (stepA < 1) return {ok:false, msg:'골드가 부족합니다 (균등 강화 예산 부족 · 필요 ' + fmtGoldText(lvCostTotal(id, 1)) + ')'};
+    var totalA = lvCostTotal(id, stepA);
+    if (!isFinite(totalA) || S.gold < totalA) return {ok:false, msg:'골드가 부족합니다 (균등 강화 예산 부족 · 필요 ' + fmtGoldText(totalA) + ')'};
+    S.gold -= totalA;
+    setHeroSlotLv(role, lv + stepA);
     syncUnits(false);
     scheduleSave('level');
-    return {ok:true, n:boughtA, lv:heroLv(id), step:stepA};
+    return {ok:true, n:stepA, lv:heroLv(id), step:stepA};
   }
   var cost = lvCostTotal(id, n);
   if (S.gold < cost) return {ok:false, msg:'골드가 부족합니다 (필요 ' + fmt(cost) + ')'};
   var before = lv;
   S.gold -= cost;
-  S.heroes.owned[id].lv = Math.min(LV_MAX, lv + n);
+  setHeroSlotLv(role, lv + n);
   syncUnits(false);
   scheduleSave('level');
-  return {ok:true, n:S.heroes.owned[id].lv - before, lv:S.heroes.owned[id].lv};
+  return {ok:true, n:heroLv(id) - before, lv:heroLv(id)};
 }
 
-/* ---- 적응형 단위(+N) 강화 — 보유 골드를 1/N 로 나눈 균등 분배 예산으로 살 수 있는 최대 레벨 ----
-   영웅(파티 3인·상세 모달) = Math.floor(S.gold / 3) · 궁극기(3종) = Math.floor(S.gold / 3) · 유물(6종) = Math.floor(S.gold / 6).
-   예산으로 1레벨도 못 사면 0(버튼 비활성 '+0'/'x0') 을 돌려준다. */
+/* ---- 적응형 [+N] 스텝 — v1.0.15k 부터 버튼 숫자 자체가 "자기 레벨의 15%" 스텝이다
+   (최소 +5 · 최대 +10 = upgDotStep(lv), 남은 레벨 상한까지).
+   버튼에 보이는 N 과 🟡 옐로우닷 판정(ultUpDotReady · relicUpDotReady · heroUpDotReady)이
+   같은 N 을 쓰므로 표기·적용량·점 기준이 100% 일치한다. */
 function adaptiveShareDivider(kind){ return kind === 'relic' ? 6 : 3; }
 function adaptiveBudget(kind){ return Math.floor((S ? S.gold : 0) / adaptiveShareDivider(kind)); }
 function adaptiveUnitStep(kind, id){
@@ -1311,16 +1347,22 @@ function adaptiveUnitStep(kind, id){
   return lvAffordableWithGold(id, budget);
 }
 function adaptiveUnitReady(kind, id){ return adaptiveUnitStep(kind, id) >= 1; }
-/* v1.0.14 — +N 버튼 전용 스텝: 1/3(유물 1/6) 예산으로 딱 1레벨이면 [+1] 버튼과 똑같이 +1로 중복 표시되므로,
-   보유 골드 전체로 2레벨 이상 살 수 있을 때는 2레벨(+2)로 보정해 의미 있는 중간 단위로 동작하게 한다.
-   (1/3 예산으로 1레벨 가능 = 골드 ≥ 3×1레벨 비용 > 2레벨 비용이라 보정한 +2는 항상 구매 가능) */
 function adaptiveBtnStep(kind, id){
-  var s = adaptiveUnitStep(kind, id);
-  if (s === 1){
-    var k = kind === 'relic' ? relicAffordableCount(id) : (kind === 'ult' ? ultAffordableCount(id) : lvAffordableCount(id));
-    if (k >= 2) return 2;
+  var lv, remain;
+  if (kind === 'relic'){
+    if (!RELIC_BY_ID[id]) return 0;
+    lv = relicLv(id); remain = relicRemain(id);
+  } else if (kind === 'ult'){
+    if (!ULT_BY_ID[id]) return 0;
+    lv = Math.max(1, S.ults[id] || 1);
+    var mx = ultMaxLv(id); remain = isFinite(mx) ? Math.max(0, mx - lv) : 9999;
+  } else {
+    if (!HERO_BY_ID[id]) return 0;
+    lv = heroLv(id); remain = Math.max(0, LV_MAX - lv);
   }
-  return s;
+  if (remain <= 0) return 0;
+  var step = (typeof upgDotStep === 'function') ? upgDotStep(lv) : Math.min(10, Math.max(5, Math.floor((lv || 1) * 0.15)));
+  return Math.min(step, remain);
 }
 /* 지정한 골드 예산으로 살 수 있는 최대 레벨 수 (LV_MAX 상한) */
 function lvAffordableWithGold(id, gold){
@@ -1375,15 +1417,17 @@ function heroRefundGold(id){
 }
 function canResetHero(id){
   var o = S.heroes.owned[id];
-  return !!(o && o.lv > 1);
+  return !!(o && heroLv(id) > 1);
 }
 function doResetHero(id){
   var o = S.heroes.owned[id];
-  if (!o) return {ok:false, msg:'보유하지 않은 용병입니다'};
-  if (o.lv <= 1) return {ok:false, msg:'이미 Lv 1입니다'};
+  var hh = HERO_BY_ID[id];
+  if (!o || !hh) return {ok:false, msg:'보유하지 않은 용병입니다'};
+  var curLv = heroLv(id);
+  if (curLv <= 1) return {ok:false, msg:'이미 Lv 1입니다'};
   var refund = heroRefundGold(id);
-  var before = o.lv;
-  o.lv = 1;
+  var before = curLv;
+  setHeroSlotLv(hh.role, 1);   /* v1.0.15k — 슬롯 레벨 초기화 (역할 슬롯 공유) */
   S.gold += refund;
   syncUnits(false);
   saveGame('resethero');
@@ -1401,18 +1445,19 @@ function deployHero(id){
 }
 
 /* ---- 유물 구매 ---- */
-function buyRelic(id, mode){
+function buyRelic(id, mode, stepHint){
   var r = RELIC_BY_ID[id];
   if (!r) return {ok:false, msg:'없는 유물입니다'};
   if (!isFinite(relicCostAtLevel(r, relicLv(id)))) return {ok:false, msg:'이미 최대 레벨(MAX)입니다', maxed:true};
   var bought = 0;
   if (mode === 'adaptive'){
-    /* 적응형 단위(xN): 보유 골드의 1/6 균등 분배 예산으로 살 수 있는 최대 레벨만큼 일괄 구매 (상한 유물은 상한까지 · v1.0.14 x1 중복 시 x2 보정) */
-    var stepR = adaptiveBtnStep('relic', id);
-    if (stepR < 1) return {ok:false, msg:'골드가 부족합니다 (골드 1/6 예산으로 1레벨도 못 삼 · 필요 ' + fmtGoldText(relicCostTotal(id, 1)) + ')'};
+    /* v1.0.15k — [xN] 15% 스텝. 버튼에 찍힌 data-step 우선 사용으로 표기·적용량 100% 동기화 */
+    var hintR = parseInt(stepHint, 10);
+    var stepR = (hintR > 0) ? Math.min(hintR, Math.max(1, relicRemain(id))) : adaptiveBtnStep('relic', id);
+    if (stepR < 1) return {ok:false, msg:'골드가 부족합니다 (균등 강화 예산 부족 · 필요 ' + fmtGoldText(relicCostTotal(id, 1)) + ')'};
     var nR = Math.min(stepR, relicRemain(id));
     var totalR = relicCostTotal(id, nR);
-    if (S.gold < totalR) return {ok:false, msg:'골드가 부족합니다 (필요 ' + fmt(totalR) + ')'};
+    if (!isFinite(totalR) || S.gold < totalR) return {ok:false, msg:'골드가 부족합니다 (균등 강화 예산 부족 · 필요 ' + fmtGoldText(totalR) + ')'};
     S.gold -= totalR; S.relics[id] = relicLv(id) + nR; bought = nR;
   } else if (mode === 'max'){
     /* 현재 골드로 살 수 있는 최대치까지 (상한 없는 유물은 골드가 닳을 때까지 계속) */
@@ -1436,7 +1481,7 @@ function buyRelic(id, mode){
 }
 
 /* ---- 궁극기 강화 · upUlt(id, count) — count 1 / 10 / 'max' ---- */
-function upUlt(id, count){
+function upUlt(id, count, stepHint){
   var u = ULT_BY_ID[id];
   if (!u) return {ok:false, msg:'없는 스킬입니다'};
   var lv = S.ults[id] || 1;
@@ -1444,12 +1489,14 @@ function upUlt(id, count){
   if (lv >= maxLv) return {ok:false, msg:'이미 최대 레벨(MAX)입니다', maxed:true};
   var bought = 0;
   if (count === 'adaptive'){
-    /* 적응형 단위(+N): 보유 골드의 1/3 균등 분배 예산으로 살 수 있는 최대 레벨만큼 일괄 강화 (v1.0.14 +1 중복 시 +2 보정) */
-    var stepU = adaptiveBtnStep('ult', id);
-    if (stepU < 1) return {ok:false, msg:'골드가 부족합니다 (골드 1/3 예산으로 1레벨도 못 삼 · 필요 ' + fmtGoldText(ultCostTotal(id, 1)) + ')'};
+    /* v1.0.15k — [+N] 15% 스텝. 버튼에 찍힌 data-step 우선 사용으로 표기·적용량 100% 동기화 */
+    var hintU = parseInt(stepHint, 10);
+    var remainU = isFinite(maxLv) ? Math.max(0, maxLv - lv) : 9999;
+    var stepU = (hintU > 0) ? Math.min(hintU, Math.max(1, remainU)) : adaptiveBtnStep('ult', id);
+    if (stepU < 1) return {ok:false, msg:'골드가 부족합니다 (균등 강화 예산 부족 · 필요 ' + fmtGoldText(ultCostTotal(id, 1)) + ')'};
     var nU = Math.min(stepU, maxLv - lv);
     var totalU = ultCostTotal(id, nU);
-    if (S.gold < totalU) return {ok:false, msg:'골드가 부족합니다 (필요 ' + fmt(totalU) + ')'};
+    if (!isFinite(totalU) || S.gold < totalU) return {ok:false, msg:'골드가 부족합니다 (균등 강화 예산 부족 · 필요 ' + fmtGoldText(totalU) + ')'};
     S.gold -= totalU; S.ults[id] = lv + nU; bought = nU;
   } else if (count === 'max'){
     /* 현재 골드로 올릴 수 있는 만큼 (상한이 있는 스킬은 상한까지) */
@@ -1541,10 +1588,13 @@ function doRebirth(){
      초기화: 모든 보유 영웅의 레벨(→1)·유물 6종 레벨(→0)·궁극기 3종 레벨(→1)·현재 스테이지(해금 시 시작 스테이지로)
      · 이번 회차 골드·기록(maxStage). */
   var heroLvReset = 0;
+  ROLE_ORDER.forEach(function(role){
+    if (heroSlotLv(role) !== 1) heroLvReset++;
+  });
+  S.slotLv = {tank:1, dealer:1, healer:1};   /* v1.0.15k — 윤회 시 슬롯 레벨 3개 모두 1로 초기화 */
   for (var hid in S.heroes.owned){
     if (!Object.prototype.hasOwnProperty.call(S.heroes.owned, hid)) continue;
-    if (S.heroes.owned[hid].lv !== 1) heroLvReset++;
-    S.heroes.owned[hid].lv = 1;
+    S.heroes.owned[hid].lv = 1;             /* 옛 구조 호환 필드도 1 로 정리 */
   }
   for (var ri = 0; ri < RELICS.length; ri++) S.relics[RELICS[ri].id] = 0;
   for (var ui2 = 0; ui2 < ULTS.length; ui2++) S.ults[ULTS[ui2].id] = 1;
@@ -1883,6 +1933,7 @@ function deleteSaveSlot(n){
   var p = slotPrefix(1);
   try {
     for (var i = 0; i < SAVE_KEYS.length; i++) localStorage.removeItem(p + SAVE_KEYS[i]);
+    localStorage.removeItem('cg:mailAutoDate');   /* v1.0.15k — 새 회차에서는 미수령 우편함이 출석보다 먼저 다시 자동 오픈되도록 */
   } catch (e) {}
   _saveCache = {};
   S = freshSlotState();

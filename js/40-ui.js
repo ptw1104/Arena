@@ -97,6 +97,26 @@ function deploySubDotReady(){
   return false;
 }
 function rosterSubDotReady(){ return false; }   /* 보유 영웅 서브탭 — 상시 ◆ 없음 */
+/* v1.0.15k — 파티 골드 레벨업 🟡 옐로우닷: 출전 3인 중 자기 레벨 15% 스텝([+N])을 지금 골드로 올릴 수 있는 영웅이 있는지
+   (초월 자동 승급 빨간 점 deploySubDotReady 는 그대로 둔다 — 두 점은 나란히 동시 표시) */
+function heroUpDotReady(id){
+  try {
+    if (!S || !S.heroes || !HERO_BY_ID[id] || !S.heroes.owned[id]) return false;
+    if (heroLv(id) >= LV_MAX) return false;
+    var step = adaptiveBtnStep('hero', id);
+    if (step < 1) return false;
+    return lvCostTotal(id, step) <= (S.gold || 0);
+  } catch (e) { return false; }
+}
+function partyHeroUpDotReady(){
+  try {
+    for (var i = 0; i < ROLE_ORDER.length; i++){
+      var id = S.heroes.party[ROLE_ORDER[i]];
+      if (id && heroUpDotReady(id)) return true;
+    }
+  } catch (e) {}
+  return false;
+}
 /* v1.0.15b — 2색 알림 점
    · 빨간 점(.has-dot)  : 해야 할 일 (모집: 보너스 광고 10회 남음·모집권 10장+ / 원정: 원정 특성·던전 즉시입장 광고 남음 / 강화: 지금 골드로 +10 강화 가능한 스킬·유물)
    · 금색 점(.has-gdot) : 쿨타임만 기다리면 되는 무료 보상 준비 완료 (모집: 무료 모집 5분 / 원정: 보석 광산·황금 유적 10분)
@@ -197,17 +217,17 @@ function syncRecruitButtonDots(){
     toggleCls(document.getElementById('bonusPullBtn'), 'has-dot', !!adDot);
   } catch (e) {}
 }
-/* v1.0.15g — [강화] 빨간 점 15% 연동: 각 스킬·유물 "자기 레벨의 15%" (최소 +5 · 최대 +10)를 지금 골드로 올릴 수 있을 때만
+/* v1.0.15g — [강화] 15% 연동 → v1.0.15k — 표시 스텝과 기준 통일
+   각 스킬·유물 [+N] 버튼 숫자 자체가 "자기 레벨의 15%" (최소 +5 · 최대 +10) = adaptiveBtnStep().
    Lv 1~39 → +5 · 40~46 → +6 · 47~53 → +7 · 54~59 → +8 · 60~66 → +9 · 67+ → +10
-   (v1.0.15c 의 고정 +10 기준을 레벨 비례로 변경 — 강화 탭·서브탭 빨간 점과 카드 버튼의 작은 빨간 점이 같은 판정을 공유) */
+   이제 버튼에 보이는 +N 을 지금 골드로 살 수 있을 때만 🟡 옐로우닷이 켜진다 — 버튼·점·적용량이 같은 N 을 공유한다. */
 function upgDotStep(lv){ return Math.min(10, Math.max(5, Math.floor((lv || 1) * 0.15))); }
 function ultUpDotReady(id){
   try {
     if (!S || !S.heroes || !ULT_BY_ID[id]) return false;
-    var lv = S.ults[id] || 1;
     if (ultMaxed(id)) return false;
-    var step = upgDotStep(lv);
-    if (ultMaxLv(id) - lv < step) return false;
+    var step = adaptiveBtnStep('ult', id);
+    if (step < 1) return false;
     return ultCostTotal(id, step) <= (S.gold || 0);
   } catch (e) { return false; }
 }
@@ -215,9 +235,8 @@ function relicUpDotReady(id){
   try {
     if (!S || !S.heroes || !RELIC_BY_ID[id]) return false;
     if (relicMaxed(id)) return false;
-    var lv = relicLv(id);
-    var step = upgDotStep(lv);
-    if (relicRemain(id) < step) return false;
+    var step = adaptiveBtnStep('relic', id);
+    if (step < 1) return false;
     return relicCostTotal(id, step) <= (S.gold || 0);
   } catch (e) { return false; }
 }
@@ -234,23 +253,28 @@ function upgCanBuy10Ready(kind){
   } catch (e) {}
   return false;
 }
-/* v1.0.15g — 강화 카드의 [+N] 버튼 옆 작은 빨간 점 동기화 (어느 항목 때문에 탭 점이 켜졌는지 즉시 보임) */
+/* v1.0.15k — 강화(스킬·유물) 카드 [+N] · 파티 영웅 카드 [+N] 버튼 옆 🟡 옐로우닷 동기화 (골드 소비 = 옐로우닷, 버튼 숫자 N 과 같은 기준) */
 function syncUpgradeCardDots(){
   try {
     var i;
     for (i = 0; i < ULTS.length; i++){
       var ub = document.getElementById('ultBA-' + ULTS[i].id);
-      if (ub) toggleCls(ub, 'has-dot', ultUpDotReady(ULTS[i].id));
+      if (ub){ toggleCls(ub, 'has-gdot', ultUpDotReady(ULTS[i].id)); toggleCls(ub, 'has-dot', false); }
     }
     for (i = 0; i < RELICS.length; i++){
       var rb = document.getElementById('rlBA-' + RELICS[i].id);
-      if (rb) toggleCls(rb, 'has-dot', relicUpDotReady(RELICS[i].id));
+      if (rb){ toggleCls(rb, 'has-gdot', relicUpDotReady(RELICS[i].id)); toggleCls(rb, 'has-dot', false); }
+    }
+    for (i = 0; i < ROLE_ORDER.length; i++){
+      var pid = S.heroes.party[ROLE_ORDER[i]];
+      var pb = pid ? document.getElementById('psBA-' + pid) : null;
+      if (pb){ toggleCls(pb, 'has-gdot', heroUpDotReady(pid)); toggleCls(pb, 'has-dot', false); }
     }
   } catch (e) {}
 }
-function skillSubDotReady(){ return upgCanBuy10Ready('skill'); }     /* 강화(스킬) — 지금 골드로 궁극기 +10 가능 */
-function relicSubDotReady(){ return upgCanBuy10Ready('relic'); }     /* 강화(유물) — 지금 골드로 유물 x10 가능 */
-function upgradeDotReady(){ return upgCanBuy10Ready(null); }          /* 강화 탭 — 스킬 또는 유물 +10 가능 */
+function skillSubDotReady(){ return upgCanBuy10Ready('skill'); }     /* 강화(스킬) — 지금 골드로 궁극기 +N(15% 스텝) 가능 */
+function relicSubDotReady(){ return upgCanBuy10Ready('relic'); }     /* 강화(유물) — 지금 골드로 유물 xN(15% 스텝) 가능 */
+function upgradeDotReady(){ return upgCanBuy10Ready(null); }          /* 강화 탭 — 스킬 또는 유물 +N 가능 */
 /* 특성에 쓸 수 있는 훈장(SP) > 0 — 윤회 3회 해금 + 실제로 하나 이상 살 수 있을 때만 표시 */
 function talentDotReady(){
   try {
@@ -450,7 +474,7 @@ function modalOpen(){
 
 /* ---- 📊 접이식 PIP 역할별 기여 미터 (아이폰 유튜브 PIP처럼 화살표 손잡이로 접고 펼친다) ----
    탱커 = 받은 피해(탱킹 · DTPS) · 딜러 = 가한 피해(DPS) · 힐러 = 회복량(HPS).
-   각 행은 평균(메인 굵은 수치) + 실시간 최근 3초 창(서브 수치) 딱 2가지만 보여준다(누적 총량 표기 없음).
+   각 행은 평균(메인 굵은 수치 · 스테이지 시작부터 누적) + 실시간 최근 8초 이동평균(서브 수치) 딱 2가지만 보여준다(누적 총량 표기 없음).
    막대는 세 역할의 평균 수치 중 가장 큰 값을 100%로 둔 상대 크기. */
 var DPS_PIP_ROLES = ['tank', 'dealer', 'healer'];
 function dpsPipOpen(){
@@ -489,7 +513,7 @@ function renderDpsPip(){
   setText('#dpsPipAvgTank', fmt(Math.round(avg.tank)));
   setText('#dpsPipAvgDealer', fmt(Math.round(avg.dealer)));
   setText('#dpsPipAvgHealer', fmt(Math.round(avg.healer)));
-  /* 서브 수치 — 실시간 최근 3초 창 DTPS / DPS / HPS */
+  /* 서브 수치 — 실시간 최근 8초 창 DTPS / DPS / HPS */
   setText('#dpsPipLiveTank', fmt(Math.round(live.tank)));
   setText('#dpsPipLiveDealer', fmt(Math.round(live.dealer)));
   setText('#dpsPipLiveHealer', fmt(Math.round(live.healer)));
@@ -1277,6 +1301,15 @@ function refreshNewsBadge(){
 function updateHud(){
   if (!S) return;
   setText('#stageVal', String(S.stage));
+  /* v1.0.15k — 상단 STAGE 배지: 자동 진행 중 "STAGE {n} ▾" · 안전 파밍 중 "🛡️ STAGE {n} ▾" · 고정 파밍 중 "📍 STAGE {n} ▾"
+     (새 버튼 없이 기존 배지 텍스트만 개선 — 파밍/hold 상태는 S.hold, 방식은 S.farmMode) */
+  var stageLblTxt = (S.hold ? (S.farmMode === 'fixed' ? '📍' : '🛡️') + ' ' : '') + 'STAGE';
+  setText('#stageLbl', stageLblTxt);
+  var chipEl = document.getElementById('stageChip');
+  if (chipEl && chipEl.setAttribute){
+    var chipAria = (S.hold ? (S.farmMode === 'fixed' ? '📍 고정 파밍 중' : '🛡️ 안전 파밍 중') : '자동 진행 중') + ' — Stage ' + S.stage + ' · 탭하면 파밍 방식 전환';
+    if (chipEl.getAttribute('aria-label') !== chipAria) chipEl.setAttribute('aria-label', chipAria);
+  }
   var cyc = cycleOf(S.stage);
   /* 제2 순환 이상: 상단 헤더에 제2 순환 뱃지 */
   setHidden('#cycleBadge', cyc < 2);
@@ -1413,19 +1446,22 @@ function updateHud(){
   toggleCls(document.getElementById('tabCamp'), 'has-dot', !!campRed);
   toggleCls(document.getElementById('tabCamp'), 'has-gdot', !!campGold);
   toggleCls(document.getElementById('tabParty'), 'has-dot', (typeof partyDotReady === 'function') ? !!partyDotReady() : false);
-  toggleCls(document.getElementById('tabParty'), 'has-gdot', false);
+  toggleCls(document.getElementById('tabParty'), 'has-gdot', (typeof partyHeroUpDotReady === 'function') ? !!partyHeroUpDotReady() : false);   /* v1.0.15k — 레벨업(골드)은 옐로우닷, 초월 빨간 점과 동시 표시 */
   toggleCls(document.getElementById('tabRecruit'), 'has-dot', recRed);
   toggleCls(document.getElementById('tabRecruit'), 'has-gdot', recGold);
   if (typeof syncRecruitButtonDots === 'function') syncRecruitButtonDots();
-  toggleCls(document.getElementById('tabUpgrade'), 'has-dot', (typeof upgradeDotReady === 'function') ? !!upgradeDotReady() : false);
-  toggleCls(document.getElementById('tabUpgrade'), 'has-gdot', false);
+  toggleCls(document.getElementById('tabUpgrade'), 'has-dot', false);
+  toggleCls(document.getElementById('tabUpgrade'), 'has-gdot', (typeof upgradeDotReady === 'function') ? !!upgradeDotReady() : false);   /* v1.0.15k — 강화(골드)는 옐로우닷 */
   if (typeof syncUpgradeCardDots === 'function') syncUpgradeCardDots();
-  /* 파티 서브탭 — [출전] = 출전 3인 승급 가능 / [보유 영웅] = 승급·영혼 교환 가능 */
+  /* 파티 서브탭 — [출전] = 출전 3인 승급 가능(빨간 점) + 레벨업 가능(옐로우닷) / [보유 영웅] = 승급·영혼 교환 가능 */
   toggleCls(document.getElementById('partySubTabDeploy'), 'has-dot', (typeof deploySubDotReady === 'function') ? !!deploySubDotReady() : false);
+  toggleCls(document.getElementById('partySubTabDeploy'), 'has-gdot', (typeof partyHeroUpDotReady === 'function') ? !!partyHeroUpDotReady() : false);
   toggleCls(document.getElementById('partySubTabRoster'), 'has-dot', (typeof rosterSubDotReady === 'function') ? !!rosterSubDotReady() : false);
-  /* 강화 서브탭 — v1.0.15b 부터 싼 강화 항목이 있는 서브탭에 빨간 점 */
-  toggleCls(document.getElementById('upgSubTabSkill'), 'has-dot', (typeof skillSubDotReady === 'function') ? !!skillSubDotReady() : false);
-  toggleCls(document.getElementById('upgSubTabRelic'), 'has-dot', (typeof relicSubDotReady === 'function') ? !!relicSubDotReady() : false);
+  /* 강화 서브탭 — v1.0.15k 골드 강화(스킬·유물)는 옐로우닷 (표시 N 과 같은 기준) */
+  toggleCls(document.getElementById('upgSubTabSkill'), 'has-dot', false);
+  toggleCls(document.getElementById('upgSubTabSkill'), 'has-gdot', (typeof skillSubDotReady === 'function') ? !!skillSubDotReady() : false);
+  toggleCls(document.getElementById('upgSubTabRelic'), 'has-dot', false);
+  toggleCls(document.getElementById('upgSubTabRelic'), 'has-gdot', (typeof relicSubDotReady === 'function') ? !!relicSubDotReady() : false);
   /* ⚔ 원정 → 전투 · 던전 서브탭 + 각 던전 카드(보석 광산 / 황금 유적): 금색=무료 입장 준비 / 빨간=즉시입장 광고 남음 */
   var campSubRed = (typeof dungeonAdDotReady === 'function') ? dungeonAdDotReady() : false;
   var campSubGold = (typeof dungeonReady === 'function' && dungeonReady()) || (typeof gemMineReady === 'function' && gemMineReady());

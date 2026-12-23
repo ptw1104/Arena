@@ -1721,7 +1721,7 @@ function fxcHeroCast(u, sk, h, col){
     fxcElemEffect('ice', dst.x, dst.y, big ? 1.2 : 1.05, 0.22);
   } else if (type === 'nova'){
     /* v11 — 활/창(arrow·spear)은 화살·창 투사체, 마법사(orb)는 속성 마력 구체,
-       근접 탱커(t8 탈린 — v1.0.15k 평타는 hammer)는 투사체 없이 적 위치에서 바로 폭발한다. */
+       근접 탱커(t8 holy)는 투사체 없이 적 위치에서 바로 폭발한다. */
     if (vfx === 'arrow' || vfx === 'spear'){
       fxcAdd({ kind:'proj', style:'arrow', elem: elem, color: elem === 'dark' ? '#b48cff' : elem, sx: src.x, sy: src.y - 16, tx: dst.x, ty: dst.y - 4, bend: -10, dur: 0.22, size: big ? 11 : 9, trail: 12, hitFlash: false, arriveRing: true });
     } else if (!melee){
@@ -1729,8 +1729,8 @@ function fxcHeroCast(u, sk, h, col){
     }
     fxcElemEffect(elem, dst.x, dst.y, big ? 1.4 : 1.15, 0.2);
     if (!FXC.lowPower) fxcAdd({ kind:'ring', x: dst.x, y: dst.y, elem: elem, color: elem, r0: 10, r1: big ? 84 : 62, dur: 0.5, ground: false, lw: 3, delay: 0.2 });   /* 🍎 iOS: 큰 공중 링 생략 */
-    /* ✨ 광휘의 탈린(광휘 폭발) — 평타는 hammer 라도 스킬은 수직 천상의 빛기둥(vfx_holy_ray) 유지 */
-    if (vfx === 'holy' || h.id === 't8') fxcHolyRayAt(dst.x, dst.y + 2, { color:'#ffe08e', scale: big ? (FXC.lowPower ? 1.05 : 1.3) : (FXC.lowPower ? 0.9 : 1.1), delay: 0.08, dur: 0.6 });
+    /* ✨ 광휘의 탈린(광휘 폭발) — 수직 천상의 빛기둥(vfx_holy_ray) */
+    if (vfx === 'holy') fxcHolyRayAt(dst.x, dst.y + 2, { color:'#ffe08e', scale: big ? (FXC.lowPower ? 1.05 : 1.3) : (FXC.lowPower ? 0.9 : 1.1), delay: 0.08, dur: 0.6 });
   } else if (type === 'multi'){
     var hits = (sk && sk.hits) || 2;
     for (var k = 0; k < hits; k++){

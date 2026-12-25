@@ -3419,20 +3419,23 @@ textarea, input, .save-code-box { -webkit-user-select: text; user-select: text; 
 
   /* 하단 광고 배너 — v1.0.9: bottom 오프셋·top 계산 대신 fixed inset 하단 띠(bottom:0)로 고정.
      v1.0.17b — 띠 높이 = 위 여백 6px + 배너 50px + 홈 인디케이터 safe-b. 안쪽 .ad-banner-ph 가 320×50 배너 본체.
+     v1.0.17c — 배너 밑 빈 띠 축소(1번안): 아래 여백을 safe-b 전액(34px) 대신 max(8px, safe-b×0.3)(34px→10.2px)으로 낮춰
+     배너를 맨 아래 바닥 가까이 내린다. 띠 높이·#app 높이도 같은 오프셋(56px + 그 여백)으로 정확히 맞춘다.
      어떤 innerHeight 출렁임(894↔956)에서도 배너 50px 전체가 1px도 잘리지 않는다. */
   html.is-standalone .ad-bottom-banner{
     position:fixed; left:0; right:0; bottom:0; top:auto; transform:none; margin:0;
-    width:100%; height:calc(56px + var(--safe-b, 0px)); min-height:56px;
-    padding:6px 0 var(--safe-b, 0px); box-sizing:border-box;
+    width:100%; height:calc(56px + max(8px, calc(var(--safe-b, 0px) * 0.3))); min-height:56px;
+    padding:6px 0 max(8px, calc(var(--safe-b, 0px) * 0.3)); box-sizing:border-box;
     border:0; border-radius:0; background:transparent; box-shadow:none;
     display:flex; align-items:flex-start; justify-content:center;
     overflow:visible; -webkit-backface-visibility:hidden; backface-visibility:hidden;
   }
-  /* v1.0.17b — 하단 빈 띠 수정: standalone 은 #app 높이를 배너 띠(6 + 50 + safe-b = 56px + safe-b)와 정확히 맞춘다.
+  /* v1.0.17b — 하단 빈 띠 수정: standalone 은 #app 높이를 배너 띠(6 + 50 + 아래 여백 = 56px + 아래 여백)와 정확히 맞춘다.
      (기존에는 #app 이 62px + safe-b 를 빼서 배너 띠보다 6px 짧아 그 틈에 본문 배경 빈 띠가 보였다)
+     v1.0.17c — 아래 여백을 max(8px, safe-b×0.3) 로 낮춘 만큼 #app 높이도 같은 식으로 늘려 gapAppToBanner = 0 유지.
      높이는 standalone 에서 894 고정값인 --vv-full(JS min(innerHeight, clientHeight))을 우선 쓴다 — 100dvh 출렁임 방지. */
   html.is-standalone.has-ad-banner #app{
-    height: calc(var(--vv-full, 100dvh) - 56px - var(--safe-b, 0px));
+    height: calc(var(--vv-full, 100dvh) - 56px - max(8px, calc(var(--safe-b, 0px) * 0.3)));
   }
   html.is-standalone .ad-bottom-banner .ad-banner-ph{
     width:320px; max-width:calc(100% - 16px); height:50px; flex:0 0 auto; box-sizing:border-box;

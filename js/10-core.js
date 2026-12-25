@@ -1357,6 +1357,13 @@ function pullWithTicket(count){
   saveGame('pull');
   return {ok:true, results:results, cost:count, currency:'ticket'};
 }
+/* 고급 1회는 모집권 우선, 없으면 30보석. */
+function highPull1Plan(){
+  var ticket = !!(S && S.tickets >= 1);
+  return {mode:ticket?'ticket':'gem', can:ticket || (S && S.gems >= GEM_PULL_COST),
+          txt:ticket?'모집권 1장':fmtExact(GEM_PULL_COST)+' 보석'};
+}
+function pullAutoCost1(){ return S.tickets >= 1 ? pullWithTicket(1) : pullHeroes('gem', 1); }
 /* ⚡ 고급 10회 최적 결제 — ① 모집권 10장 ② 모집권 1~9장 + 부족분 보석(27/장) ③ 보석 270 */
 function pullAutoCost10(){
   if (S.tickets >= 10) return pullWithTicket(10);
@@ -1511,9 +1518,9 @@ function doLevelUp(id, mode, stepHint){
     return {ok:true, n:qa.n, lv:heroLv(id), step:qa.n};
   }
   var n = mode === '10' ? 10 : (mode === '50' ? 50 : 1);
-  var capN = Math.min(n, Math.max(0, LV_MAX - lv));
+  if (n > LV_MAX - lv) return {ok:false, msg:'남은 강화 가능 레벨이 부족합니다'};
   var qf = quoteLevels(id, S.gold, n);
-  if (qf.n < capN) return {ok:false, msg:'골드가 부족합니다 (필요 ' + fmtGoldText(lvCostTotal(id, n)) + ')'};
+  if (qf.n < n) return {ok:false, msg:'골드가 부족합니다 (필요 ' + fmtGoldText(lvCostTotal(id, n)) + ')'};
   var before = lv;
   S.gold -= qf.cost;
   setHeroSlotLv(role, lv + qf.n);
@@ -1649,9 +1656,10 @@ function buyRelic(id, mode, stepHint){
     }
   } else {
     var want = mode === '10' ? 10 : (mode === '50' ? 50 : 1);
-    var n = Math.min(want, relicRemain(id));   /* MAX 에 가까우면 남은 만큼만 */
+    if (want > relicRemain(id)) return {ok:false, msg:'남은 강화 가능 레벨이 부족합니다'};
+    var n = want;
     var total = relicCostTotal(id, n);
-    if (S.gold < total) return {ok:false, msg:'골드가 부족합니다 (필요 ' + fmt(total) + ')'};
+    if (!isFinite(total) || S.gold < total) return {ok:false, msg:'골드가 부족합니다 (필요 ' + fmt(total) + ')'};
     S.gold -= total; S.relics[id] = relicLv(id) + n; bought = n;
   }
   if (!bought) return {ok:false, msg:'골드가 부족합니다'};
@@ -1690,9 +1698,10 @@ function upUlt(id, count, stepHint){
   } else {
     var want = parseInt(count, 10);
     if (!(want > 0)) want = 1;
-    var n = Math.min(want, maxLv - lv);   /* 상한에 가까우면 남은 만큼만 */
+    if (want > maxLv - lv) return {ok:false, msg:'남은 강화 가능 레벨이 부족합니다'};
+    var n = want;
     var total = ultCostTotal(id, n);
-    if (S.gold < total) return {ok:false, msg:'골드가 부족합니다 (필요 ' + fmt(total) + ')'};
+    if (!isFinite(total) || S.gold < total) return {ok:false, msg:'골드가 부족합니다 (필요 ' + fmt(total) + ')'};
     S.gold -= total;
     S.ults[id] = lv + n;
     bought = n;

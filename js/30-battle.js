@@ -297,8 +297,13 @@ function startStage(stage){
       } else {
         /* 제2 순환 이상: 스토리 카드 생략 — 대기 중인 챕터 돌파 보상은 이미 지급됐으므로 표시만 토스트로 정리 */
         if (typeof _pendingChapterReward !== 'undefined' && _pendingChapterReward){
-          toast('🎁 제' + chapNo + ' 챕터 돌파 보상 지급!');
-          _pendingChapterReward = null;
+          /* 순환 카드가 닫힌 후 실제 보상 토스트 표시 (스토리/순환 카드 유지). */
+          if (!enteredNewCycle){
+            var rw = _pendingChapterReward;
+            _pendingChapterReward = null;
+            if (typeof showMilestoneModal === 'function') showMilestoneModal(rw);
+            else toast('🎁 제' + chapNo + ' 챕터 돌파 보상 지급!');
+          }
         }
       }
       saveGame('chapter');
@@ -690,12 +695,13 @@ function finishDungeon(killed, wiped){
   var gemsBase = killed ? full.gems : (ratio <= 0 ? 0 : Math.ceil(full.gems * ratio));
   var gems = Math.ceil((killed ? full.gems : full.gems * ratio) * gemMul());
   if (!killed && ratio <= 0){ gold = 0; gems = 0; gemsBase = 0; }
-  /* v1.1.0b — 보석 광산 보상 내역: 실제 지갑 증가량을 기준으로 기본 보상 · 추가 보상(성물 gemMul %) · 총 지급을 분리해 기록 */
+  /* v1.1.0c — 지급 산식 기준으로 표시한다. DEV 초대형 지갑에서 delta가 0이어도 산출 보상은 보존. */
   var gemsBefore = S.gems;
   S.gold += gold; S.totalGold += gold;
   S.gems += gems;
-  var gemsGained = S.gems - gemsBefore;
-  var gemsExtra = gemsGained - gemsBase;
+  var gemsWalletDelta = S.gems - gemsBefore;
+  var gemsGained = gems;
+  var gemsExtra = gems - gemsBase;
   if (gemsExtra < 0) gemsExtra = 0;
   /* Tier 돌파 — 제한시간 내 처치 시 다음 Tier 해금 (Tier 2+ 는 환생 1회 필요)
      v1.0.15b — 선택 Tier(dgSelTier)로 입장: 선택 Tier가 최고 해금 Tier(dgTier)일 때 처치하면 max+1 해금 + 선택 Tier도 함께 올림.
@@ -717,7 +723,7 @@ function finishDungeon(killed, wiped){
     tier: tier, nextTier: nextTier, tierLocked: tierLocked,
     killed: !!killed, wiped: !!wiped, ratio: ratio,
     gold: gold, gems: gems, fullGold: full.gold, fullGems: full.gems,
-    gemsBase: gemsBase, gemsExtra: gemsExtra, gemsGained: gemsGained,
+    gemsBase: gemsBase, gemsExtra: gemsExtra, gemsGained: gemsGained, gemsWalletDelta: gemsWalletDelta,
     gemMulPct: Math.round((gemMul() - 1) * 1000) / 10,
     timeUsed: Math.max(0, D.maxT - Math.max(0, B.bossTimer))
   };

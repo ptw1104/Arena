@@ -108,51 +108,55 @@
   }
 
   /* ---- 4) 재화 자유 지급 ---- */
-  var RES_LABEL = { gold: '골드', gems: '보석', tickets: '모집권' };
+  /* ∞ 버튼은 저장 가능한 유한값. 골드만 실제 지갑 상한, 정수 재화는 충분히 크면서 단위 차감 가능한 값. */
+  var COUNT_INF = 1e12;
+  function goldCap(){ return typeof WALLET_GOLD_SAFE_MAX === 'number' ? WALLET_GOLD_SAFE_MAX : 1e250; }
   function grant(res, mode, custom){
     var v = num(custom, 0);
     function apply(cur){
-      if (mode === 'add') return cur + 1000;
-      if (mode === 'x10') return cur * 10;
-      if (mode === 'x100') return cur * 100;
-      if (mode === 'inf') return 1e60;
-      if (mode === 'set') return Math.max(0, v);
-      return cur;
+      var cap = res === 'gold' ? goldCap() : (res === 'gems' ? 1e60 : Number.MAX_SAFE_INTEGER);
+      var next = cur;
+      if (mode === 'add') next = cur + 1000;
+      if (mode === 'x10') next = cur * 10;
+      if (mode === 'x100') next = cur * 100;
+      if (mode === 'inf') next = res === 'gold' ? cap : COUNT_INF;
+      if (mode === 'set') next = v;
+      return Math.floor(Math.max(0, Math.min(cap, next)));
     }
-    try {
-      if (res === 'gold' || res === 'gems' || res === 'tickets'){
-        S[res] = Math.max(0, Math.floor(apply(num(S[res], 0))));
-      } else if (res === 'souls'){
-        var g = -1;
-        var sel = q('#devSoulGrade');
-        if (sel) g = parseInt(sel.value, 10);
-        if (isNaN(g) || g < 0 || g > 4){
-          for (var i = 0; i < S.souls.length; i++) S.souls[i] = Math.max(0, Math.floor(apply(num(S.souls[i], 0))));
-        } else {
-          S.souls[g] = Math.max(0, Math.floor(apply(num(S.souls[g], 0))));
-        }
-      }
-    } catch (e) {}
+    if (res === 'gold' || res === 'gems' || res === 'tickets'){
+      S[res] = apply(num(S[res], 0));
+    } else if (res === 'souls'){
+      if (!Array.isArray(S.souls)) S.souls = [0,0,0,0,0];
+      var sel = q('#devSoulGrade');
+      var g = sel ? parseInt(sel.value, 10) : -1;
+      if (isNaN(g) || g < 0 || g >= SOUL_GRADES){
+        for (var i = 0; i < SOUL_GRADES; i++) S.souls[i] = apply(num(S.souls[i], 0));
+      } else S.souls[g] = apply(num(S.souls[g], 0));
+    } else return {ok:false,msg:'알 수 없는 재화'};
     refreshAll('dev-res');
   }
 
   /* ---- 5) 영웅 ---- */
   function heroesAllMax(){
-    try {
-      for (var i = 0; i < HEROES.length; i++){
-        var h = HEROES[i];
-        var cur = (S.heroes.owned && S.heroes.owned[h.id]) || { dup: 0 };
-        S.heroes.owned[h.id] = { lv: LV_MAX, star: STAR_MAX, dup: cur.dup || 0 };
-      }
-      /* v1.1.0b — 레벨은 역할 슬롯(S.slotLv)이 실제 값이다: 3개 슬롯 모두 LV_MAX 로 */
-      if (typeof setHeroSlotLv === 'function'){
-        for (var r = 0; r < ROLE_ORDER.length; r++) setHeroSlotLv(ROLE_ORDER[r], LV_MAX);
-      }
-    } catch (e) {}
-    try { if (typeof syncUnits === 'function') syncUnits(false); } catch (e) {}
+    if (!S.heroes) S.heroes = {owned:{},party:{}};
+    if (!S.heroes.owned) S.heroes.owned = {};
+    for (var i = 0; i < HEROES.length; i++){
+      var h = HEROES[i];
+      var cur = S.heroes.owned[h.id] || {dup:0};
+      S.heroes.owned[h.id] = Object.assign({}, cur, {lv:LV_MAX, star:STAR_MAX, dup:cur.dup || 0});
+    }
+    if (!S.slotLv) S.slotLv = {};
+    /* 실제 게임 레벨은 S.slotLv: 역할별 슬롯을 모두 직접 보장한다. */
+    for (var r = 0; r < ROLE_ORDER.length; r++){
+      var role = ROLE_ORDER[r];
+      if (typeof setHeroSlotLv === 'function') setHeroSlotLv(role, LV_MAX);
+      S.slotLv[role] = LV_MAX;
+    }
+    if (typeof syncUnits === 'function') syncUnits(false);
     refreshAll('dev-heroes');
-    try { if (typeof scheduleSave === 'function') scheduleSave('devHero'); } catch (e) {}
-    toastDev('전 영웅 보유 · Lv ' + LV_MAX + ' · ★' + STAR_MAX);
+    var ok = HEROES.every(function(h){ return heroLv(h.id) === LV_MAX && heroStar(h.id) === STAR_MAX; });
+    toastDev(ok ? '전 영웅 보유 · Lv ' + LV_MAX + ' · ★' + STAR_MAX : '만렙 적용 검증 실패');
+    return {ok:ok};
   }
   function heroSet(id, lv, star){
     try {
@@ -202,6 +206,55 @@
     } catch (e) {}
     refreshAll('dev-ults');
     toastDev('궁극기 일괄: ' + mode);
+  }
+
+  /* DEV 던전 설정: 실제 타임스탬프·해금/선택 Tier 필드 사용. 진행 중에는 변경 금지. */
+  function dungeonSet(kind, tier){
+    if (kind !== 'gem' && kind !== 'gold') return {ok:false};
+    if (typeof B !== 'undefined' && B.dungeon){ toastDev('던전 전투 중에는 변경할 수 없습니다'); return {ok:false}; }
+    var v = Math.max(1, Math.min(999, Math.floor(num(tier, 1))));
+    if (!S.dgTier) S.dgTier = {gem:1,gold:1};
+    if (!S.dgSelTier) S.dgSelTier = {gem:S.dgTier.gem || 1,gold:S.dgTier.gold || 1};
+    S.dgTier[kind] = S.dgSelTier[kind] = v;
+    refreshAll('dev-dungeon-tier');
+    toastDev((kind === 'gem' ? '보석 광산' : '황금 유적') + ' Tier ' + v);
+    return {ok:true,tier:v};
+  }
+  function dungeonReset(kind, enter){
+    if (kind !== 'gem' && kind !== 'gold' && kind !== 'all') return {ok:false};
+    if (typeof B !== 'undefined' && B.dungeon){ toastDev('던전 전투 중에는 변경할 수 없습니다'); return {ok:false}; }
+    if (kind === 'gold' || kind === 'all') S.dungeonAt = 0;
+    if (kind === 'gem' || kind === 'all') S.gemMineAt = 0;
+    if (enter && kind !== 'all'){
+      closeAnyModal();
+      var r = startDungeon(kind);
+      refreshAll('dev-dungeon-enter');
+      toastDev(r.ok ? '던전 즉시 입장 완료' : r.msg);
+      return r;
+    }
+    refreshAll('dev-dungeon-reset');
+    toastDev('던전 쿨타임 초기화');
+    return {ok:true};
+  }
+  function medalsSet(owned, total){
+    var limit = 1e9; /* 훈장 배율 테스트용, 유한 정수 */
+    var m = Math.max(0, Math.min(limit, Math.floor(num(owned, S.medals || 0))));
+    var t = Math.max(m, Math.min(limit, Math.floor(num(total, S.medalTotal || 0))));
+    S.medals = m; S.medalTotal = t;
+    if (typeof syncUnits === 'function') syncUnits(false);
+    refreshAll('dev-medals');
+    toastDev('훈장 보유 ' + m + ' / 누적 ' + t);
+    return {ok:true,medals:m,medalTotal:t};
+  }
+  function sanctumSet(id, level){
+    var lv = Math.max(0, Math.min(999, Math.floor(num(level, 0))));
+    if (id !== 'all' && !SANCTUM_BY_ID[id]) return {ok:false};
+    if (!S.sanctum) S.sanctum = {};
+    SANCTUM_POOL.forEach(function(r){ if (id === 'all' || id === r.id) S.sanctum[r.id] = lv; });
+    if (typeof syncUnits === 'function') syncUnits(false);
+    refreshAll('dev-sanctum');
+    toastDev('성물 Lv ' + lv + ' 설정');
+    return {ok:true,level:lv};
   }
 
   /* ---- 7) 보스 즉시 소환 · 전멸 테스트 · 오프라인 보상 시뮬 ---- */
@@ -346,6 +399,8 @@
         heroOpts += '<option value="' + h.id + '">' + h.name + ' (' + h.role + ' · ' + GRADE_NAME[h.grade] + ')</option>';
       }
     } catch (e) {}
+    var sanctumOpts = '<option value="all">전체 성물</option>';
+    SANCTUM_POOL.forEach(function(r){ sanctumOpts += '<option value="' + r.id + '">' + r.name + '</option>'; });
     var snap = window.__CA_DEV_SNAPSHOT__ || {};
     var snapTxt = snap.summary || ('Stage ' + (snap.stage || '?') + ' · 최고 ' + (snap.maxStage || '?') + ' · 윤회 ' + (snap.rebirths || '?') + '회');
 
@@ -393,8 +448,15 @@
       + '      <button type="button" data-dev-act="hero-apply">이 영웅 적용</button></div></div>'
 
       + '  <div class="devp-card"><div class="devp-lbl">💎 유물 · 궁극기</div>'
-      + '    <div class="devp-row"><span class="devp-mini">유물</span><button type="button" data-dev-act="relic" data-mode="plus50">+50</button><button type="button" data-dev-act="relic" data-mode="lv300">300</button><button type="button" data-dev-act="relic" data-mode="max">MAX</button><button type="button" data-dev-act="relic" data-mode="reset">초기화</button></div>'
-      + '    <div class="devp-row"><span class="devp-mini">궁극기</span><button type="button" data-dev-act="ult" data-mode="plus50">+50</button><button type="button" data-dev-act="ult" data-mode="lv100">100</button><button type="button" data-dev-act="ult" data-mode="max">999</button><button type="button" data-dev-act="ult" data-mode="reset">초기화</button></div></div>'
+      + '    <div class="devp-row"><span class="devp-mini">유물</span><button type="button" data-dev-act="relic" data-mode="plus50">+50</button><button type="button" data-dev-act="relic" data-mode="lv300">300</button><button type="button" data-dev-act="relic" data-mode="max" title="저장 가능한 최대 레벨">∞ / MAX</button><button type="button" data-dev-act="relic" data-mode="reset">초기화</button></div>'
+      + '    <div class="devp-row"><span class="devp-mini">궁극기</span><button type="button" data-dev-act="ult" data-mode="plus50">+50</button><button type="button" data-dev-act="ult" data-mode="lv100">100</button><button type="button" data-dev-act="ult" data-mode="max" title="저장 가능한 최대 레벨 999">∞ / 999</button><button type="button" data-dev-act="ult" data-mode="reset">초기화</button></div></div>'
+
+      + '  <div class="devp-card"><div class="devp-lbl">🏛️ 던전 · Tier 설정</div>'
+      + '    <div class="devp-row"><select id="devDungeonKind"><option value="gem">보석 광산</option><option value="gold">황금 유적</option></select><input id="devDungeonTier" type="number" min="1" max="999" inputmode="numeric" placeholder="Tier 1~999"><button type="button" data-dev-act="dg-tier">해금·입장 Tier 설정</button></div>'
+      + '    <div class="devp-row"><button type="button" data-dev-act="dg-reset">선택 던전 쿨타임 초기화</button><button type="button" data-dev-act="dg-allreset">전체 초기화</button><button type="button" class="devp-hot" data-dev-act="dg-enter">선택 던전 즉시 입장</button></div></div>'
+      + '  <div class="devp-card"><div class="devp-lbl">🏅 훈장 · 성물 설정</div>'
+      + '    <div class="devp-row"><input id="devMedalOwned" type="number" min="0" max="1000000000" placeholder="보유 훈장"><input id="devMedalTotal" type="number" min="0" max="1000000000" placeholder="누적 훈장"><button type="button" data-dev-act="medal-set">훈장 적용</button></div>'
+      + '    <div class="devp-row"><select id="devSanctumSel">' + sanctumOpts + '</select><input id="devSanctumLv" type="number" min="0" max="999" placeholder="성물 Lv 0~999"><button type="button" data-dev-act="sanctum-set">성물 적용</button></div></div>'
 
       + '  <div class="devp-card"><div class="devp-lbl">👹 보스 · 전멸 · 오프라인</div>'
       + '    <div class="devp-row"><button type="button" class="devp-hot" data-dev-act="boss">보스 즉시 소환</button><button type="button" data-dev-act="wipe">전멸 테스트</button></div>'
@@ -433,6 +495,11 @@
       else if (act === 'hero-apply') { var hs = q('#devHeroSel'); var hl = q('#devHeroLv'); var ht = q('#devHeroStar'); heroSet(hs ? hs.value : '', hl ? hl.value : 1, ht ? ht.value : 1); }
       else if (act === 'relic') relicsSet(mode);
       else if (act === 'ult') ultsSet(mode);
+      else if (act === 'dg-tier') { var dk = q('#devDungeonKind'), dt = q('#devDungeonTier'); dungeonSet(dk.value, dt.value); }
+      else if (act === 'dg-reset' || act === 'dg-enter') { var dk = q('#devDungeonKind'); dungeonReset(dk.value, act === 'dg-enter'); }
+      else if (act === 'dg-allreset') dungeonReset('all', false);
+      else if (act === 'medal-set') { var mo = q('#devMedalOwned'), mt = q('#devMedalTotal'); medalsSet(mo.value === '' ? S.medals : mo.value, mt.value === '' ? S.medalTotal : mt.value); }
+      else if (act === 'sanctum-set') { var ss = q('#devSanctumSel'), sl = q('#devSanctumLv'); sanctumSet(ss.value, sl.value); }
       else if (act === 'boss') summonBoss();
       else if (act === 'wipe') wipeTest();
       else if (act === 'offline') offlineSim(parseFloat(el.getAttribute('data-h') || '1') * 3600);
@@ -455,6 +522,7 @@
     close: function(){ var p = q('#' + PANEL_ID); if (p) p.hidden = true; },
     snapshot: loadSnapshot, stage: jumpStage, rebirths: setRebirths, rebirthNow: forceRebirth,
     grant: grant, heroesAllMax: heroesAllMax, heroSet: heroSet, relics: relicsSet, ults: ultsSet,
+    dungeonTier: dungeonSet, dungeonReset: dungeonReset, medals: medalsSet, sanctum: sanctumSet,
     boss: summonBoss, wipe: wipeTest, offline: offlineSim, fx: fxOverload,
     diag: viewportDiag, info: devInfo, reset: devReset, copy: copySave
   };

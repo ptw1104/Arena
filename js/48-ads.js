@@ -354,16 +354,33 @@ function handleDoubleOffline(){
 }
 
 /* ═══════════════════════ ③ 보너스 고급 모집 10회 (일 3회 · 자정 초기화) ═══════════════════════ */
+var _bonusPullPending = false, _bonusPullFailedDay = '';
+function bonusPullDotAllowed(){
+  return !_bonusPullPending && _bonusPullFailedDay !== caAdsTodayStr();
+}
 function bonusPullBtnHtml(){
   if (!caAdsRewardedEnabled()) return '';
   var lim = AD_CONFIG.rewarded.bonusPullDailyLimit;
   var left = caAdsRemaining('pull');
   var sec = caAdsWaitSecs();
-  var label = left > 0
-    ? ('⏳ 고급 10회 (' + sec + '초)<small>광고 보상 10연차 · 남은 ' + left + '회 (오늘 ' + (lim - left) + ' / ' + lim + '회)</small>')
-    : ('⏳ 고급 10회 (' + sec + '초) — 오늘 ' + lim + '회 모두 사용<small>남은 0회 · 자정에 다시 충전됩니다</small>');
-  return '<button id="bonusPullBtn" class="btn rw-btn gc-bonus' + (left > 0 ? ' has-dot' : ' used') + '" type="button" data-act="bonusPull"'
-    + (left > 0 ? '' : ' disabled') + ' aria-label="' + sec + '초 대기 후 고급 모집 10회 (남은 ' + left + '회)">' + (left > 0 ? '<span class="dot" aria-hidden="true"></span>' : '') + label + '</button>';
+  var label = left > 0 ? ('보너스 광고 (' + sec + '초)<small>고급 10회 · 남은 ' + left + '/' + lim + '회</small>') : ('보너스 광고<small>남은 0회 · 자정 초기화</small>');
+  var dot = left > 0 && bonusPullDotAllowed();
+  return '<button id="bonusPullBtn" class="btn rw-btn gc-bonus gb' + (dot ? ' has-dot' : '') + (left <= 0 ? ' used' : '') + '" type="button" data-act="bonusPull"'
+    + (left > 0 && !_bonusPullPending ? '' : ' disabled') + ' aria-label="광고 후 고급 모집 10회 (남은 ' + left + '회)"><span class="dot" aria-hidden="true"></span>' + label + '</button>';
+}
+/* 날짜/잔여 횟수/광고 실패 전환 즉시 갱신; 동일 버튼은 재생성하지 않는다. */
+function syncBonusPullButton(){
+  var row = document.getElementById('recruitFreeRow');
+  if (!row) return;
+  var key = [caAdsRewardedEnabled(),caAdsTodayStr(),caAdsRemaining('pull'),caAdsWaitSecs(),_bonusPullPending,bonusPullDotAllowed()].join('|');
+  var button = document.getElementById('bonusPullBtn');
+  if (row.dataset.bonusKey !== key) {
+    row.dataset.bonusKey = key;
+    if (button) button.remove();
+    var html = bonusPullBtnHtml();
+    if (html) row.insertAdjacentHTML('beforeend', html);
+    row.classList.toggle('one', !html); row.classList.toggle('two', !!html);
+  }
 }
 /* 베타 무료 보상 고급 모집 10회 — 보석 비용 0 · 고급 확률(RATE_GEM) · 천장 카운트 포함 · 영웅 이상 1명 보장 */
 function bonusPremiumPull(){
@@ -385,21 +402,25 @@ function bonusPremiumPull(){
   return {ok:true, results:results, cost:0, currency:'ad'};
 }
 function handleBonusPull(){
-  if (!caAdsRewardedEnabled()) return;
+  if (!caAdsRewardedEnabled() || _bonusPullPending) return;
   var lim = AD_CONFIG.rewarded.bonusPullDailyLimit;
   if (caAdsRemaining('pull') <= 0){ toast('오늘 무료 모집 횟수를 모두 사용했습니다 (' + lim + '회 · 자정 초기화)'); return; }
+  _bonusPullPending = true;
   caAdsShowRewarded('bonus_pull').then(function(res){
+    _bonusPullPending = false;
     if (!res || !res.rewarded){
+      if (!res || !res.skipped) _bonusPullFailedDay = caAdsTodayStr();
       if (res && res.skipped) toast('대기를 마치지 않아 보상이 지급되지 않았습니다');
       return;
     }
     if (caAdsRemaining('pull') <= 0) return;
     var r = bonusPremiumPull();
     if (!r || !r.ok){ toast((r && r.msg) || '모집할 수 없습니다'); return; }
+    _bonusPullFailedDay = '';
     caAdsConsume('pull');
     if (typeof showPullResult === 'function') showPullResult(r);
     if (typeof markPanelDirty === 'function') markPanelDirty();
-  });
+  }).catch(function(){ _bonusPullPending = false; _bonusPullFailedDay = caAdsTodayStr(); });
 }
 
 /* ═══════════════════════ 하단 고정 슬림 배너 (320×50) ═══════════════════════

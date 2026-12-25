@@ -146,11 +146,11 @@ function adPullDotReady(){
   /* [모집] 보너스 고급 10회 버튼 조건과 완벽히 일치: 광고 ON + 버튼 함수 존재 + 남은 횟수>0 + (모집 탭이 보일 때) 실제로 보임 */
   try {
     var now = Date.now();
-    if (_adDotCache.pullT && now - _adDotCache.pullT < 400) return _adDotCache.pullV;
     var v = false;
     if (typeof caAdsRewardedEnabled === 'function' && caAdsRewardedEnabled()
         && typeof bonusPullBtnHtml === 'function'
-        && typeof caAdsRemaining === 'function' && caAdsRemaining('pull') > 0){
+        && typeof caAdsRemaining === 'function' && caAdsRemaining('pull') > 0
+        && (typeof bonusPullDotAllowed !== 'function' || bonusPullDotAllowed())){
       var el = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('bonusPullBtn') : null;
       if (el && adViewShown('v-recruit')){
         _adDotCache.pullSeen = true;
@@ -197,26 +197,31 @@ function dungeonAdDotReady(){
   } catch (e) { return false; }
 }
 function recruitDotReady(){
-  try {
-    /* v1.0.15b — 무료 모집(5분)은 금색 점으로 분리. 빨간 점은 보너스 고급 10회(일 3회) 남음 또는 모집권 10장+ 일 때만 */
-    if ((S.tickets || 0) >= 10) return true;
-    if (adPullDotReady()) return true;
-  } catch (e) {}
-  return false;
+  try { return !!adPullDotReady(); } catch(e) { return false; }
 }
 function recruitGoldDotReady(){ return (typeof freePullReady === 'function') ? !!freePullReady() : false; }
-/* 모집 탭 안 — 해당 버튼(금색: 무료 모집 / 빨간: 모집권 10회 · 광고 보상 10회) 자기 색 동기화 */
+/* 모집 탭은 실제 결제 계획으로 점/가격/활성 상태를 항상 동기화한다. */
 function syncRecruitButtonDots(){
   try {
     if (typeof S === 'undefined' || !S) return;
-    var freeReady = (typeof freePullReady === 'function') ? freePullReady() : false;
-    var t10dot = (S.tickets || 0) >= 10;
-    var adDot = adPullDotReady();
-    toggleCls(document.getElementById('freePullBtn'), 'has-gdot', !!freeReady);
+    var freeReady = recruitGoldDotReady();
+    if (typeof syncBonusPullButton === 'function') syncBonusPullButton();
+    var adDot = recruitDotReady();
+    toggleCls(document.getElementById('tabRecruit'), 'has-dot', adDot);
+    toggleCls(document.getElementById('tabRecruit'), 'has-gdot', freeReady);
+    toggleCls(document.getElementById('freePullBtn'), 'has-gdot', freeReady);
     toggleCls(document.getElementById('freePullBtn'), 'has-dot', false);
-    toggleCls(document.getElementById('ticketPull10Btn'), 'has-dot', !!t10dot);
-    toggleCls(document.getElementById('bonusPullBtn'), 'has-dot', !!adDot);
-  } catch (e) {}
+    toggleCls(document.getElementById('bonusPullBtn'), 'has-dot', adDot);
+    var p1 = highPull1Plan(), p10 = highPull10Plan();
+    var b1 = document.getElementById('highPull1Btn'), b10 = document.getElementById('highPull10Btn'), auto = document.getElementById('highPullAutoBtn');
+    toggleCls(b1, 'ticket-funded', p1.mode === 'ticket');
+    toggleCls(b10, 'ticket-funded', !!p10.tickets);
+    if (b1 && b1.disabled !== !p1.can) b1.disabled = !p1.can;
+    if (b10 && b10.disabled !== !p10.can) b10.disabled = !p10.can;
+    if (auto && auto.disabled !== !p10.can) auto.disabled = !p10.can;
+    _cdSetText(document.getElementById('highPull1Cost'), p1.txt + (p1.mode==='ticket' ? ' · 보유 '+fmtExact(S.tickets)+'장':''));
+    _cdSetText(document.getElementById('highPull10Cost'), p10.txt + (p10.tickets ? ' · 보유 '+fmtExact(S.tickets)+'장':''));
+  } catch(e) {}
 }
 /* v1.0.15g — [강화] 15% 연동 → v1.0.15k — 표시 스텝과 기준 통일 → v1.0.15l — 버튼은 반응형 복구 · 🟡 옐로우닷만 15% 기준 분리
    · [+N] 버튼 숫자 = 1/N 균등 예산으로 지금 골드에서 살 수 있는 최대 개수(adaptiveBtnStep, 반응형).
@@ -1282,9 +1287,8 @@ function updateCountdowns(){
         if (!fBtn.getAttribute || fBtn.getAttribute('aria-label') !== fAria) fBtn.setAttribute('aria-label', fAria);
       }
     }
-    if (typeof syncRecruitButtonDots === 'function') syncRecruitButtonDots();
-    if (typeof updateHud === 'function') { /* 모집 탭 ◆ 는 updateHud 의 recruitDotReady 재평가에 맡긴다 */ }
   }
+  if (typeof syncRecruitButtonDots === 'function') syncRecruitButtonDots();
   /* 2) 원정 → 전투·던전 — 보석 광산 / 황금 유적 */
   for (var ci = 0; ci < 2; ci++){
     var k = ci === 0 ? 'gem' : 'gold';
@@ -1309,6 +1313,8 @@ function updateCountdowns(){
         if (bar.style.width !== w) bar.style.width = w;
       }
     }
+    var cdLabel = document.getElementById(k === 'gem' ? 'dgCooldownGem' : 'dgCooldownGold');
+    if (cdLabel) _cdSetText(cdLabel, st.inDungeon ? '전투 중' : st.ready ? '입장 가능' : '남은 시간 ' + cdClock(st.left));
     if (typeof syncInstantDgButton === 'function') syncInstantDgButton(k, st);   /* 🎬 광고 즉시입장 버튼 표시 동기화 */
   }
   _cdSentinel = false;

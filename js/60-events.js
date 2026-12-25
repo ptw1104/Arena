@@ -70,6 +70,41 @@ function refreshHeroModalPot(){
   if (card){ try { card.scrollTop = scr; } catch (e) {} }
 }
 
+/* v1.1.0c — 전설 보호 확인은 기존 모달 위에 표시하여 스크롤/버튼 위치 유지. */
+function showPotLegendWarning(id){
+  var body = document.getElementById('modalBody');
+  if (!body || _heroModalId !== id || !modalOpen() || document.getElementById('potLegendWarning')) return;
+  var overlay = document.createElement('div');
+  overlay.id = 'potLegendWarning';
+  overlay.className = 'pot-warning-overlay';
+  overlay.setAttribute('role', 'alertdialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-labelledby', 'potLegendTitle');
+  overlay.setAttribute('aria-describedby', 'potLegendDesc');
+  overlay._entry = JSON.stringify(Potential.get(S, id));
+  overlay._hero = id;
+  overlay.innerHTML = '<div class="pot-warning-card"><h2 id="potLegendTitle">전설 옵션이 등장했습니다!</h2>'
+    + '<p id="potLegendDesc" class="m-sub">잠금하지 않은 전설 옵션이 있습니다. 계속 리롤하면 이 옵션이 사라집니다. 정말 계속하시겠습니까?</p>'
+    + '<div class="m-actions"><button class="btn" type="button" data-act="potCancel">유지하기</button>'
+    + '<button class="btn gold" type="button" data-act="potConfirm" data-id="' + id + '">계속 리롤</button></div></div>';
+  body.appendChild(overlay);
+  var keep = overlay.querySelector('[data-act="potCancel"]');
+  if (keep && keep.focus) keep.focus();
+  overlay.addEventListener('keydown', function(e){
+    if (e.key === 'Escape'){ e.preventDefault(); hidePotLegendWarning(); }
+    else if (e.key === 'Tab'){
+      var buttons = overlay.querySelectorAll('button');
+      if (buttons.length === 2 && ((e.shiftKey && document.activeElement === buttons[0]) || (!e.shiftKey && document.activeElement === buttons[1]))){
+        e.preventDefault(); buttons[e.shiftKey ? 1 : 0].focus();
+      }
+    }
+  });
+}
+function hidePotLegendWarning(){
+  var overlay = document.getElementById('potLegendWarning');
+  if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
+}
+
 /* 히어로 상세 모달 경량 패치 — hmLv · hmAtk · hmHp 스팬과 강화 버튼 4개의 비용/잠금만 갱신 (일러스트 <img> 유지) */
 function patchHeroModal(){
   if (!_heroModalId || !modalOpen()) return false;
@@ -89,9 +124,9 @@ function patchHeroModal(){
   var aStepM = maxed ? 0 : aqHm.n;
   var aCostM = maxed ? 0 : aqHm.cost;
   patchCostBtn(document.getElementById('hmB1-' + id), { cost: c1, locked: maxed, span: maxed ? 'MAX' : fmtGold(c1) });
-  patchCostBtn(document.getElementById('hmB10-' + id), { cost: c10, locked: maxed, span: maxed ? 'MAX' : fmtGold(c10) });
+  patchCostBtn(document.getElementById('hmB10-' + id), { cost: c10, locked: (maxed || LV_MAX - heroLv(id) < 10), span: maxed ? 'MAX' : (LV_MAX - heroLv(id) < 10 ? '잔여 ' + (LV_MAX - heroLv(id)) : fmtGold(c10)) });
   patchCostBtn(document.getElementById('hmBA-' + id), { cost: aCostM, step: aStepM, locked: (maxed || aStepM < 1), text: 'Lv+' + aStepM + ' ', span: maxed ? 'MAX' : (aStepM > 0 ? fmtGold(aCostM) : '골드 부족') });
-  patchCostBtn(document.getElementById('hmBM-' + id), { cost: 0, locked: maxed });
+  patchCostBtn(document.getElementById('hmBM-' + id), { cost: c1, locked: maxed });
   /* v1.0.15l — 영웅 상세창 [레벨 초기화] 버튼 제거에 따라 환급액 경량 패치 블록도 삭제 (요소가 없어도 에러 없음) */
   if (typeof refreshAffordability === 'function') refreshAffordability();
   _v12PatchStats.heroModal++;
@@ -112,6 +147,7 @@ function handleAct(act, node){
   var id = node.getAttribute('data-id') || '';
   var mode = node.getAttribute('data-mode') || '';
   var kind = node.getAttribute('data-kind') || '';
+  if (document.getElementById('potLegendWarning') && act !== 'potConfirm' && act !== 'potCancel' && act !== 'closeModal') return;
   switch (act){
     case 'tab':
       /* v1.0.15e — 하단 메인 탭 전환 클릭음(tabClick · Pixabay Inventory Open 원본 · 스로틀 0.08초) */
@@ -428,14 +464,29 @@ function handleAct(act, node){
       break;
     }
 
+    case 'potCancel':
+      hidePotLegendWarning();
+      break;
+    case 'potConfirm':
     case 'potRoll': {
-      var potRl = potentialAct(id, {type:'roll'});
+      var confirmed = act === 'potConfirm';
+      if (confirmed){
+        var dialog = document.getElementById('potLegendWarning');
+        if (!dialog || dialog._hero !== id || _heroModalId !== id || dialog._entry !== JSON.stringify(Potential.get(S,id))){
+          hidePotLegendWarning();
+          break;
+        }
+        hidePotLegendWarning();
+      }
+      var potRl = potentialAct(id, {type:'roll', confirmLegend:confirmed});
       if (potRl.ok){
-        toast('비용 차감 완료 · 보석 -' + fmtExact(potRl.cost));
+        toast('잠재능력 변경 · 보석 -' + fmtExact(potRl.cost));
         if (typeof sfxPlay === 'function') sfxPlay('upgrade');
         if (typeof updateHud === 'function') updateHud();
         markPanelDirty();
         refreshHeroModalPot();
+      } else if (potRl.code === 'confirmLegend') {
+        showPotLegendWarning(id);
       } else {
         toast(potRl.msg || '다시 시도');
         if (typeof sfxPlay === 'function') sfxPlay('deny');
@@ -509,7 +560,7 @@ function handleAct(act, node){
     case 'pull': {
       var cnt = parseInt(id, 10) || 1;
       /* 고급 10회(보석 버튼)도 모집권을 먼저 쓰고 부족분만 27보석/장으로 차감하는 혼합 결제 */
-      var res = (kind === 'gem' && cnt === 10) ? pullAutoCost10() : pullHeroes(kind, cnt);
+      var res = kind === 'gem' ? (cnt === 10 ? pullAutoCost10() : pullAutoCost1()) : pullHeroes(kind, cnt);
       if (!res.ok){ toast(res.msg); break; }
       showPullResult(res);
       markPanelDirty();
@@ -1309,10 +1360,11 @@ function repeatPullFromState(preferTicket){
   var st = _pullState;
   if (!st) return {ok:false, msg:'다시 뽑을 수 없습니다'};
   if (st.count === 10 && (st.currency === 'gem' || st.currency === 'ticket' || st.currency === 'mixed')) return pullAutoCost10();
-  if (preferTicket && st.count === 10) return pullAutoCost10();
-  if (st.currency === 'gem') return pullHeroes('gem', st.count);
+  if (preferTicket && (st.currency === 'ad' || st.currency === 'free')) return {ok:false,msg:'무료·광고 모집은 자동 연속할 수 없습니다'};
+  if (preferTicket && (st.currency === 'gem' || st.currency === 'ticket' || st.currency === 'mixed')) return pullAutoCost10();
+  if (st.currency === 'gem') return pullAutoCost1();
   if (st.currency === 'gold') return pullHeroes('gold', st.count);
-  if (st.currency === 'ticket') return pullWithTicket(st.count === 10 ? 10 : 1);
+  if (st.currency === 'ticket') return pullAutoCost1();
   if (st.currency === 'free') return doFreePull();
   if (st.currency === 'ad') return {ok:false, msg:'광고 보상 모집은 모집 탭의 고급 10회 버튼에서 다시 이용할 수 있습니다'};
   return {ok:false, msg:'다시 뽑을 수 없습니다'};
@@ -1397,7 +1449,7 @@ function startPullAutoFromPanel(kind, count){
   cancelPullAutoTimer();
   var k = kind === 'gold' ? 'gold' : 'gem';
   var n = count || 10;
-  var res = (n === 10) ? pullAutoCost10() : pullHeroes(k, n);
+  var res = k === 'gem' ? (n === 10 ? pullAutoCost10() : pullAutoCost1()) : pullHeroes(k,n);
   if (!res || !res.ok){
     if (typeof pullToast === 'function') pullToast((res && res.msg) || '재화가 부족합니다');
     else if (typeof toast === 'function') toast((res && res.msg) || '재화가 부족합니다');
@@ -1421,12 +1473,15 @@ function showDungeonResult(res){
     var gExtra = (res.gemsExtra != null) ? res.gemsExtra : 0;
     var gTotal = (res.gemsGained != null) ? res.gemsGained : res.gems;
     var mulPct = res.gemMulPct || 0;
-    h += '<div class="m-big">보석 +' + fmtExact(gTotal) + '<small>총 지급량</small></div>';
+    var precisionLoss = res.gemsWalletDelta != null && res.gemsWalletDelta !== gTotal;
+    var rewardLabel = precisionLoss ? '계산된 지급량' : '총 지급량';
+    h += '<div class="m-big">보석 +' + fmtExact(gTotal) + '<small>' + rewardLabel + '</small></div>';
     h += '<div class="dg-reward-lines">'
       + '<div class="dg-rl"><span>기본 보상</span><b>+' + fmtExact(gBase) + '</b></div>'
       + '<div class="dg-rl"><span>추가 보상 · ' + (mulPct > 0 ? ('성물 보석 획득 +' + mulPct + '%') : '성물 보석 획득 없음') + '</span><b>+' + fmtExact(gExtra) + '</b></div>'
-      + '<div class="dg-rl total"><span>총 지급량</span><b>+' + fmtExact(gTotal) + '</b></div>'
+      + '<div class="dg-rl total"><span>' + rewardLabel + '</span><b>+' + fmtExact(gTotal) + '</b></div>'
       + '</div>';
+    if (precisionLoss) h += '<div class="m-note">현재 보석 잔액이 매우 커 수치 정밀도 때문에 표시·실제 증가량에 차이가 있습니다.</div>';
   } else {
     h += '<div class="m-big">+' + fmtGold(res.gold)
       + '<small>처치 보상 +' + fmtGold(res.fullGold) + '</small></div>';
@@ -1465,20 +1520,10 @@ function milestoneRewardLine(rw){
   return t;
 }
 function showMilestoneModal(rw){
-  /* Stage 60(6챕터 심연의 제단 대보스) 돌파 — 흑막 「붉은 눈의 관측 의회」 조우 연출 */
-  var council = (rw.stage % 60 === 0);
-  var h = '<h2>Stage ' + rw.stage + ' 최초 돌파!</h2>'
-    + '<div class="m-sub">' + (rw.kind === 'chapter' ? '챕터 대보스를 격파했습니다.' : '중간보스를 격파했습니다.') + '</div>';
-  if (council && typeof COUNCIL_EYE_SVG !== 'undefined'){
-    h += '<div class="council-encounter">' + COUNCIL_EYE_SVG
-      + '<b>붉은 눈의 관측 의회</b>'
-      + '<span>열세 개의 붉은 눈이 이번 윤회의 기록을 내려다본다.<br>되감기는 모래시계가 다시 뒤집히기 시작한다…</span></div>';
-  }
-  h += '<div class="m-big">보석 +' + fmtExact(rw.gems) + '<small>골드 +' + fmt(rw.gold) + (rw.tickets ? (' · 모집권 +' + fmtExact(rw.tickets)) : '') + '</small></div>'
-    + ((rw.stage >= 60 && rw.stage % 60 === 0) ? '<div class="m-note">🎁 제' + (Math.floor(rw.stage / 60) + 1) + ' 순환 첫 돌파 보너스 · 모집권 +' + fmtExact(rw.tickets) + '장이 함께 지급되었습니다</div>' : '')
-    + '<div class="m-note">최초 돌파 보상은 스테이지당 1회 지급됩니다.</div>'
-    + '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">확인</button></div>';
-  openModal(h);
+  /* v1.1.0c — 보상은 claimMilestone에서 이미 지급. 별도 보상창만 토스트로 교체.
+     showChapterOverlay/순환 카드·보상 지급·최초 기록은 변경하지 않는다. */
+  if (!rw) return;
+  toast('Stage ' + rw.stage + ' 최초 돌파! · ' + milestoneRewardLine(rw));
 }
 
 /* ---- 윤회 결과 (성물 소환) ---- */
@@ -2719,6 +2764,11 @@ function closeCycleOverlay(){
   var pend = _pendingChapterOverlay;
   _pendingChapterOverlay = 0;
   if (pend && typeof showChapterOverlay === 'function') showChapterOverlay(pend, false);
+  else if (_pendingChapterReward){
+    var rw = _pendingChapterReward;
+    _pendingChapterReward = null;
+    showMilestoneModal(rw);
+  }
   markPanelDirty();
 }
 

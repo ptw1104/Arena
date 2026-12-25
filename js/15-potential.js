@@ -1,10 +1,10 @@
-/* ===== 15-potential : v1.1.0 영웅 잠재능력 3슬롯 (공통 2 + 역할 1 · 중복 금지 · 등급 4단계 · 천장 50) =====
-   · 기반 초안: @챗지피티 #633 js/potential.js (등급 4단계 확률 65/25/9/1% · PITY 50 · 15종 옵션 0.1% 단위 · 치확 제외)
+/* ===== 15-potential : v1.1.0 영웅 잠재능력 3슬롯 (공통 2 + 역할 1 · 중복 금지 · 등급 4단계 · 천장 100) =====
+   · 기반 초안: @챗지피티 #633 js/potential.js (등급 4단계 확률 65/25/9/1% · PITY 100 · 15종 옵션 0.1% 단위 · 치확 제외)
    · 슬롯: 0·1번 = 공통 풀, 2번 = 역할 전용 풀 (dealer / tank / healer)
-   · 잠금 비용: 50 × [0줄 1×, 1줄 3×, 2줄 9×] × 잠긴 줄 최고 등급 가중치(일반·희귀 1×, 영웅 1.5×, 신화 2×)
-       → 신화 1줄 300 · 신화 2줄 900 · 3줄 잠금은 리롤 불가(null)
-   · 천장: 새로 돌린 줄에 영웅 이상이 없으면 pity +1. pity 가 49 인 롤의 마지막 미잠금 줄은 영웅 90% / 신화 10% 보장.
-     잠긴 줄은 천장 판정에서 제외한다. 기존 유지(choose accept=false)를 골라도 비용·천장은 그대로 적용된다.
+   · 잠금 비용: 50 × [0줄 1×, 1줄 3×, 2줄 9×] × 잠긴 줄 최고 등급 가중치(일반·희귀 1×, 영웅 1.5×, 전설 2×)
+       → 전설 1줄 300 · 전설 2줄 900 · 3줄 잠금은 리롤 불가(null)
+   · 천장: 새로 돌린 줄에 전설이 없으면 pity +1. pity 가 99 인 롤은 미잠금 줄에 전설 100% 보장.
+     잠긴 줄은 천장 판정에서 제외한다. 새 리롤은 즉시 적용한다. 구 세이브의 pending 은 기존 방식으로 한 번만 확정한다.
    · 지원형(힐러) 공통 풀 필터: 치명타 피해(critDmg) · 메아리 구간 피해(echoDmg) 제외
        — 회복에는 치명타 판정이 없고(healerAction 의 회복 · heal_low/heal_all 모두 crit 미적용),
          힐러의 피해 스킬은 8명 중 3명(h2·h7·h8)뿐이라 역할 공통 풀로는 죽은 옵션.
@@ -14,10 +14,10 @@
    · ES5 스타일(이 파일은 iOS 구형 Safari · QuickJS 호환을 위해 const/let/화살표/스프레드를 쓰지 않는다). */
 (function (G) {
   'use strict';
-  var grades = ['일반', '희귀', '영웅', '신화'];
+  var grades = ['일반', '희귀', '영웅', '전설'];
   var probs = [65, 25, 9, 1];
-  var PITY = 50;
-  /* 모든 수치는 퍼센트(%), 0.1% 단위로 표본 추출. [일반, 희귀, 영웅, 신화] */
+  var PITY = 100;
+  /* 모든 수치는 퍼센트(%), 0.1% 단위로 표본 추출. [일반, 희귀, 영웅, 전설] */
   var ranges = {
     atk: [[2, 3], [4, 5], [6, 8], [9, 12]],
     critDmg: [[4, 6], [7, 10], [11, 15], [16, 20]],
@@ -94,9 +94,13 @@
     var gm = (g === 3) ? 2 : (g === 2 ? 1.5 : 1);
     return 50 * [1, 3, 9][locked.length] * gm;
   }
+  function hasUnlockedLegend(p) {
+    for (var i = 0; i < 3; i++) if (p.lines[i] && p.lines[i].grade === 3 && !p.locks[i]) return true;
+    return false;
+  }
   function grade(r, forced) {
     var x = r() * 100;
-    if (forced) return x < 90 ? 2 : 3;
+    if (forced) return 3;
     return x < 65 ? 0 : (x < 90 ? 1 : (x < 99 ? 2 : 3));
   }
   function rolled(key, g, r) {
@@ -107,9 +111,9 @@
     if (v > rg[1]) v = rg[1];
     return { key: key, grade: g, value: Math.round(v * 10) / 10 };
   }
-  /* 다음 리롤의 줄당 등급 확률(%) — 천장 도달 직전이면 [0,0,90,10] */
+  /* 다음 리롤의 줄당 등급 확률(%) — 천장 도달 직전의 마지막 미잠금 줄(앞 줄에 전설이 없다면) [0,0,0,100] */
   function nextOdds(pity) {
-    if ((pity || 0) >= PITY - 1) return [0, 0, 90, 10];
+    if ((pity || 0) >= PITY - 1) return [0, 0, 0, 100];
     return probs.slice();
   }
 
@@ -129,6 +133,8 @@
       case 'roll': {
         var c = cost(p);
         if (c === null || gems < c) fail('locked or insufficient gems');
+        if (hasUnlockedLegend(p) && a.confirmLegend !== true) fail('confirm unlocked legend');
+        p.pity = Math.min(PITY - 1, Math.max(0, Math.floor(Number(p.pity) || 0)));
         var cmn = commonFor(role), rls = roles[role];
         var raw = [cmn, cmn, rls], pools = [], i, j, k;
         for (i = 0; i < 3; i++) {
@@ -161,12 +167,13 @@
           var g = grade(r, forced);
           next[at] = rolled(pick, g, r);
           used[pick] = true;
-          if (g >= 2) high = true;
+          if (g === 3) high = true;
         }
         gems -= c;
         p.pity = high ? 0 : p.pity + 1;
         if (p.pity > PITY - 1) p.pity = PITY - 1;
-        p.pending = next;
+        p.lines = next;
+        p.pending = null;
         break;
       }
       case 'choose':
@@ -287,7 +294,7 @@
   G.Potential = {
     grades: grades, probs: probs, PITY: PITY, ranges: ranges, common: common, roles: roles,
     roleCommonFilter: roleCommonFilter, labels: labels, descs: descs,
-    commonFor: commonFor, allowedKeys: allowedKeys, get: get, cost: cost, grade: grade, rolled: rolled,
+    commonFor: commonFor, allowedKeys: allowedKeys, get: get, cost: cost, hasUnlockedLegend: hasUnlockedLegend, grade: grade, rolled: rolled,
     nextOdds: nextOdds, step: step, normalizeLine: normalizeLine, normalizeEntry: normalizeEntry, normalizeMap: normalizeMap,
     heroVal: heroVal, dmgMul: dmgMul, damageAfter: damageAfter
   };
@@ -348,6 +355,7 @@ function potentialAct(id, action) {
       var c = Potential.cost(entry);
       if (c === null) return { ok: false, code: 'locked', msg: '전부 잠김' };
       if (!(S.gems >= c)) return { ok: false, code: 'gems', msg: '보석 부족 · 보석 ' + c + ' 필요' };
+      if (Potential.hasUnlockedLegend(entry) && action.confirmLegend !== true) return { ok: false, code: 'confirmLegend' };
     }
   } else if (!entry.pending) {
     return { ok: false, code: 'deny', msg: '조건 미충족' };

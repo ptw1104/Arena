@@ -5,8 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0c0b10">
 <meta name="description" content="크림슨 아레나: 무한 윤회 — 붉은 달 아래, 끝없는 윤회의 투기장. 탱커·딜러·힐러 3인 파티가 자동으로 싸우는 방치형 다크 판타지 RPG. 공략 가이드·영웅 도감·패치노트·개인정보처리방침 수록.">
-<meta name="robots" content="index,follow">
-<meta name="google-adsense-account" content="ca-pub-1456491177559049">
+<meta name="robots" content="noindex,nofollow,noarchive">
 <meta name="author" content="크림슨 아레나: 무한 윤회">
 <link rel="canonical" href="https://crimson-arena-rpg.pages.dev/">
 <meta property="og:type" content="website">
@@ -24,14 +23,16 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="크림슨 아레나">
 <meta name="format-detection" content="telephone=no">
-<title>크림슨 아레나: 무한 윤회</title>
+<title>🛠️ [DEV] 크림슨 아레나: 무한 윤회</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=1.0.17c">
+<link rel="stylesheet" href="style.css?v=1.1.0b">
+<link rel="stylesheet" href="dev-panel.css">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"크림슨 아레나: 무한 윤회","url":"https://crimson-arena-rpg.pages.dev/","description":"붉은 달 아래, 끝없는 윤회의 투기장. 탱커·딜러·힐러 3인 파티가 자동으로 싸우는 방치형 다크 판타지 RPG.","genre":"방치형 다크 판타지 RPG","gamePlatform":["Web"],"operatingSystem":"Web browser","applicationCategory":"Game","inLanguage":"ko-KR","offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"}}</script>
 </head>
 <body>
+<div id="devBuildBadge" style="position:fixed;left:50%;top:0;transform:translateX(-50%);z-index:99997;padding:2px 10px;border-radius:0 0 8px 8px;background:#6b1d2a;border:1px solid #c93a4f;border-top:0;color:#ffd7dc;font:800 10px/1.5 sans-serif;letter-spacing:.04em;pointer-events:none">🛠️ DEV BUILD · 메인 서버와 완전 분리(통계·클라우드 0 · 오류 로그는 env:dev 로 분리 수집)</div>
 <noscript>
 <div class="noscript-box">
 <h1>크림슨 아레나: 무한 윤회</h1>
@@ -482,175 +483,30 @@
   </div>
 </div>
 
-<!-- ============================================================================
-     site-editorial — AdSense 심사용 정적 소개·공략·FAQ 섹션 (2026-12-22)
-     · 일반 웹/PC 브라우저에서만 게임 창(#app) 아래 스크롤 영역에 보인다.
-     · 아이폰 홈 화면 앱(standalone · html.is-standalone)에서는 CSS로 완전히 숨긴다.
-     · 게임 화면(#app)과 JS 동작은 전혀 건드리지 않는 순수 정적 HTML이다.
-     ============================================================================ -->
-<section class="site-editorial" id="siteEditorial" aria-label="게임 소개와 공략 안내">
-  <div class="se-wrap">
-    <header class="se-head">
-      <a class="se-brand" href="index.html"><img src="assets/gui/moon_eye_icon.webp" alt="" width="34" height="34"><span>크림슨 아레나: 무한 윤회<small>CRIMSON ARENA · 방치형 다크 판타지 RPG</small></span></a>
-      <nav class="se-nav" aria-label="사이트 안내 페이지">
-        <a href="index.html" aria-current="page">🎮 게임 하기</a>
-        <a href="guide.html">📖 공략 가이드</a>
-        <a href="heroes.html">⚔️ 영웅 도감</a>
-        <a href="updates.html">📜 패치노트</a>
-        <a href="privacy.html">📄 개인정보처리방침</a>
-      </nav>
-    </header>
-
-    <article class="se-article">
-      <p class="se-eyebrow">게임 소개</p>
-      <h2>붉은 달 아래, 끝없는 윤회의 투기장 — <em>크림슨 아레나: 무한 윤회</em></h2>
-      <p class="se-lead">《크림슨 아레나: 무한 윤회》는 탱커·딜러·힐러 3인 파티가 자동으로 싸우는 <b>방치형 다크 판타지 RPG</b>입니다. 화면을 직접 누르지 않아도 파티가 알아서 전진하고, 전투 중 화면을 탭하면 타이밍에 맞춰 <b>지휘 강타</b>가 터집니다. 현질·과금 유도 없이 누구나 무료로 즐기는 오픈 베타로 운영 중이며, 브라우저에서 바로 실행되고 아이폰·안드로이드 홈 화면에 추가하면 앱처럼 전체 화면으로 플레이할 수 있습니다.</p>
-      <p>무대는 붉은 달의 눈이 떠오른 폐허의 투기장입니다. 25명의 용병은 일반·희귀·영웅·전설·신화 5개 등급과 ★5, 여기에 초월 ★6~★10 성장을 갖추고 있으며, 저마다의 고유 일러스트·세계관·고유 스킬을 지녔습니다. Stage 1~60의 6개 구역이 본편이고 Stage 60에서 첫 엔딩을 맞이한 뒤에도 <b>제2 순환</b>으로 끝없이 이어집니다. 2026년 12월 현재 v1.0.15 오픈 베타로 운영하고 있습니다.</p>
-
-      <div class="se-cards" aria-label="핵심 특징">
-        <div class="se-card"><b>🕯️ 완전 무과금 방치형</b><span>보석·모집권·강화 재화를 꾸준히 모을 수 있고, 결제로만 얻는 전용 재화나 확률형 과금 상품이 없습니다. 잠깐 접속해도 오프라인 방치 보상이 쌓입니다.</span></div>
-        <div class="se-card"><b>🛡️ 3인 파티 · 3축 시너지</b><span>탱커·딜러·힐러 역할군과 속성·전설/신화 3인·영웅 인연으로 이어지는 3축 15종 파티 시너지를 맞추는 재미가 핵심입니다.</span></div>
-        <div class="se-card"><b>🔄 윤회와 성물</b><span>Stage 30부터 가능한 윤회는 이번 회차의 레벨·유물·궁극기를 초기화하는 대신 훈장과 귀속 성물로 영구 능력을 쌓게 합니다.</span></div>
-        <div class="se-card"><b>⚔️ 25명 영웅과 100회 천장</b><span>고급 모집은 100회 천장(전설 90% · 신화 10%)이 보장되고, 10연차는 풀스크린 카드 뒤집기 연출로 진행됩니다.</span></div>
-      </div>
-
-      <h3>핵심 시스템 한눈에 보기</h3>
-      <ul class="se-list">
-        <li><b>자동 전투 · 지휘 강타</b> — 파티는 자동으로 평타와 스킬을 쓰며, 플레이어는 아레나를 탭해 지원 공격을 더합니다. 중간보스·대보스는 60초 제한 중 40초가 지나면 광폭화하므로 타이밍 좋은 지휘 강타와 궁극기가 승부를 가릅니다.</li>
-        <li><b>파티 시너지 · 고유 스킬</b> — 출전 3인의 속성과 등급·인연이 맞으면 공격력·체력·치명타·궁극기 쿨타임·치유량 같은 파티 전체 보너스가 켜집니다. 영웅마다 고유 스킬과 세계관이 따로 있어 조합에 따라 전투 양상이 크게 달라집니다.</li>
-        <li><b>모집(가챠)</b> — 보석을 쓰는 <b>고급 모집</b>은 일반 36% · 희귀 44% · 영웅 14% · 전설 5.2% · 신화 0.8%이며 100회 천장이 있습니다. 골드로 하는 <b>일반 모집</b>은 확률과 천장이 분리되어 있어 무과금도 꾸준히 영웅을 늘릴 수 있고, 모집권이 부족하면 보석을 섞어 결제하는 혼합 결제도 지원합니다.</li>
-        <li><b>강화 · 유물 · 궁극기</b> — 영웅 레벨(투자 골드 100% 환급), 별·초월 성급, 6종 유물(전투의 룬·생명의 성수·철벽의 방패·예리한 송곳니·피의 성배·황금 인장)을 성장시킵니다. 레벨업·유물·궁극기 강화는 +1·+10·+50·+N·MAX 버튼으로 한 번에 올릴 수 있습니다.</li>
-        <li><b>던전 · 원정</b> — 쿨타임 10분인 <b>보석 광산</b>과 <b>황금 유적</b> 던전에서 보석과 골드를 보충하고, 훈장으로 원정 특성(공격력·체력·골드·모집 할인·치명타 피해)을 영구 강화합니다.</li>
-        <li><b>윤회 · 제2 순환</b> — Stage 30부터 윤회로 훈장과 귀속 성물을 얻고, Stage 61 이후는 적이 더 강해지는 순환 구간입니다. Stage 1~60 엔딩을 본 뒤에도 계속 성장하며 도전할 수 있습니다.</li>
-      </ul>
-
-      <h3>처음 시작하는 분을 위한 초보자 공략 핵심</h3>
-      <ol class="se-steps">
-        <li><b>시작 보석 300개로 고급 10연차부터</b> — 첫 고급 10연차는 270보석이라 새 계정도 바로 돌릴 수 있습니다. 결과 카드 그리드를 탭하면 남은 카드를 한 번에 열 수 있습니다.</li>
-        <li><b>출전 3인은 탱커·딜러·힐러 균형 있게</b> — 파티 시너지가 활성화되는 조합을 먼저 맞추고, 낮은 등급 영웅이라도 성급과 레벨을 올리면 전열을 충분히 버텨 줍니다.</li>
-        <li><b>유물은 공격력 → 체력/방어 순으로</b> — 초반에는 전투의 룬(공격력)과 생명의 성수(체력)를 고르게 올리면 진행이 빨라지고, 치명타 계열과 황금 인장(골드 획득)은 뒤이어 투자합니다.</li>
-        <li><b>던전 쿨타임마다 보석 광산·황금 유적</b> — 10분마다 돌리는 것만으로 보석과 골드 수급이 크게 늘어납니다. 쿨타임 중에는 베타 무료 보상 대기로 즉시 입장도 가능합니다.</li>
-        <li><b>윤회는 막혔을 때</b> — 보스가 버거워지면 영웅 레벨을 모두 초기화한 뒤 받는 골드 환급과 훈장·성물 누적으로 다음 회차를 훨씬 빠르게 돌파할 수 있습니다. Stage 30 이상부터 가능합니다.</li>
-        <li><b>세이브는 자동 저장 + 코드 백업</b> — 진행은 브라우저 저장소에 자동 저장되고, 설정 → 데이터에서 세이브 코드로 백업하거나 Google 로그인으로 클라우드에 보관(선택)할 수 있습니다.</li>
-      </ol>
-
-      <h3>자주 묻는 질문 (FAQ)</h3>
-      <div class="se-faq">
-        <div><h4>Q. 정말 무료인가요? 과금 요소가 있나요?</h4><p>네, 완전 무료 게임입니다. 유료 결제 상품·확률형 유료 상품이 없으며 보석과 모집권은 플레이·출석·던전·모험으로 얻습니다. 오픈 베타 기간에는 보상형 대기 기능도 무료 베타 보상으로 운영합니다.</p></div>
-        <div><h4>Q. 게임을 꺼 두어도 성장하나요?</h4><p>네. 방치형 게임이라 접속하지 않은 동안에도 오프라인 보상이 쌓이고, 다시 접속하면 받을 수 있습니다. 로그인하지 않아도 플레이와 자동 저장은 그대로 동작합니다.</p></div>
-        <div><h4>Q. 세이브 데이터는 어디에 저장되나요?</h4><p>기본적으로 이용자 기기의 브라우저 저장소(localStorage)에만 저장됩니다. ⚙️ 설정 → 데이터에서 세이브 코드로 직접 백업하거나, 원할 때만 Google 로그인을 선택해 클라우드에 보관할 수 있습니다.</p></div>
-        <div><h4>Q. 홈 화면에 추가한 앱과 브라우저에서 하는 게임이 다른가요?</h4><p>같은 게임입니다. 홈 화면 앱은 주소창 없이 전체 화면으로 실행되고, 일반 브라우저에서는 게임 화면 아래에 이 소개 페이지가 함께 보입니다. 어느 쪽에서 실행해도 게임 조작과 진행은 동일합니다.</p></div>
-        <div><h4>Q. 윤회하면 무엇이 사라지고 무엇이 남나요?</h4><p>윤회 시 보유 영웅의 레벨(→1), 유물 6종(→0), 궁극기 3종(→1), 현재 스테이지와 이번 회차 골드가 초기화됩니다. 반대로 보유 영웅·성급·중복, 귀속 성물, 원정 특성, 훈장, 보석·모집권·영혼 파편, 최고 돌파 기록은 그대로 유지됩니다.</p></div>
-        <div><h4>Q. 어떤 영웅을 뽑아야 할까요?</h4><p>정답은 없지만 탱커·딜러·힐러 역할군을 먼저 갖추고 파티 시너지가 켜지는 조합을 노리는 것이 좋습니다. 25명 용병의 등급·속성·고유 스킬·추천 조합은 <a href="heroes.html">영웅 도감</a>에서 정리해 두었습니다.</p></div>
-        <div><h4>Q. 언제 윤회하는 게 좋은가요?</h4><p>Stage 30에 도달했을 때 바로 하기보다, 다음 구간에서 자주 전멸하거나 성장이 정체될 때 하는 편이 효율적입니다. 1~60 구간과 60 이후 순환 구간의 윤회 타이밍은 <a href="guide.html">공략 가이드</a>에서 자세히 다룹니다.</p></div>
-        <div><h4>Q. 광고는 어떻게 나오나요?</h4><p>강제 전면 광고 없이 하단 배너와 선택형 보상(던전 즉시 입장·오프라인 2배·보너스 모집)으로 운영됩니다. 외부 광고 서비스 이용 시 쿠키 안내와 거부 방법은 <a href="privacy.html">개인정보처리방침</a>에 적고 있습니다.</p></div>
-        <div><h4>Q. 개인정보를 수집하나요?</h4><p>이메일·세이브·계정 정보는 요청하지 않으며, 게임 진행 데이터는 기본적으로 기기에만 저장됩니다. 서비스 품질을 위해 오류·튕김 진단용 익명 정보(오류 문구, 스테이지, 기기 종류 등)를 개인정보 없이 수집·보관(최대 14일)할 수 있으며 내용은 <a href="privacy.html">개인정보처리방침</a>에 공개합니다.</p></div>
-      </div>
-
-      <h3>최근 업데이트 요약 <span class="se-tag">v1.0.15h · 2026-12-23</span></h3>
-      <ul class="se-list">
-        <li><b>⚖️ Stage 60+ 단일 균등 곡선</b> — Stage 1~60은 그대로 두고, 61층부터 끝까지 하나의 성장 기울기(적 HP ×1.44/층 · 공격력 ×1.41/층)로만 이어집니다. 70층·105층 구간별 보정 상수를 모두 없앴고, 60층마다 등장하는 순환 보스 HP ×30 관문(120·180·240…)은 유지합니다.</li>
-        <li><b>🔇 뽑기 결과 화면 전투음 음소거 · 🎵 BGM 덕킹</b> — 모집 결과 창(1뽑·10연차)이 열려 있는 동안 칼질·피격·폭발·스킬·궁극기·전멸 등 전투 효과음은 100% 꺼지고 배경음악은 30%로 낮아집니다. 뽑기 셔플·카드 뒤집기·하프·트럼펫·신화 오케스트라와 버튼 클릭음은 그대로 나며, 창을 닫으면 즉시 원래대로 돌아옵니다.</li>
-        <li><b>📊 [파티] 총 스탯 버튼 정리</b> — 하단 [📊 총 스탯] 버튼 앞에 잘못 끼어 있던 화살표 아이콘을 제거했습니다.</li>
-      </ul>
-      <h3>v1.0.15g 업데이트 요약 <span class="se-tag">2026-12-23</span></h3>
-      <ul class="se-list">
-        <li><b>⚖️ 전 구간 밸런스 A안</b> — Stage 1~60은 그대로 두고 70층부터 적 HP ×1.335/층 · 105층부터 적 공격력 ×1.315/층으로 완만하게 펴서 60~89층 급벽을 없앴습니다(120·180·240 순환 보스 ×30 게이트 유지).</li>
-        <li><b>🛡 자동 안전 파밍(하이브리드) · 🔴 [강화] 15% 빨간 점</b> — 막히면 안전하게 잡히는 가장 높은 층으로 자동 이동해 파밍하고, 상단 STAGE 배지로 [안전 파밍 / 이전 층 고정 / 최고 층 도전]을 바로 전환합니다. 강화 빨간 점은 각 스킬·유물 레벨의 15%(최소 +5·최대 +10) 기준이며 카드 버튼에도 작은 점이 붙습니다.</li>
-        <li><b>🔴🟡 2색 알림 점 동시 표시 · ⛏ 던전 카운트 실시간 · 📊 DPS 8초 평균 · 🔄 윤회 특전 안내 · 🎁 순환 첫 돌파 보상</b> — 두 조건이 모두 맞으면 빨간 점과 금색 점이 나란히 표시되고, 던전 즉시 입장 문구는 광고 직후 바로 갱신됩니다. 윤회 확인 창에 훈장 보너스와 다음 특전을 안내하고, Stage 60·120 첫 돌파 모집권을 15·20장으로 올렸습니다.</li>
-      </ul>
-      <h3>v1.0.15f 업데이트 요약 <span class="se-tag">2026-12-22</span></h3>
-      <ul class="se-list">
-        <li><b>🎁 전체 우편 보상함 · 오픈 기념 모집권 50장</b> — 상단 헤더의 🎁 우편함에서 오픈 베타 기념 영웅 모집권 50장을 받습니다(2027-01-31까지 · 한 번만 · 윤회해도 유지).</li>
-        <li><b>🎴 1뽑·10연차 뽑기 사운드 연출 완성</b> — 1뽑은 카드가 뒤집히는 순간 등급별 소리 한 번(새 카드 뒤집기음·하프·트럼펫·오케스트라), 10연차는 카드 셔플 뒤 영웅 이상만 울리고 높은 등급이 나오면 겹치지 않고 부드럽게 바뀝니다.</li>
-        <li><b>🔊 버튼 효과음 볼륨 UP · ⛏ 던전 시작 쿨타임 0 · 🔴 2색 알림 점 톤 정리</b> — 버튼 소리를 더 또렷하게 키우고, 새 게임은 황금 유적·보석 광산을 기다림 없이 바로 체험하며, 빨간 점(루비)과 금색 점(샴페인 골드)이 더 또렷하게 구분됩니다.</li>
-      </ul>
-      <h3>v1.0.15e 업데이트 요약 <span class="se-tag">2026-12-22</span></h3>
-      <ul class="se-list">
-        <li><b>뽑기 등급별 사운드 4단 개편</b> — 일반·희귀는 카드 셔플, 영웅은 하프 글리산도(볼륨을 낮춰 균형 조정), 전설은 트럼펫 팡파르, 신화는 오케스트라 승전 팡파르 풀버전(약 10초)으로 등급이 소리만으로 구분됩니다. 신화 카드가 뒤집힐 때 겹치던 소리는 없앴습니다.</li>
-        <li><b>탭 전환음 · 전멸 종소리 · 픽업 버튼음</b> — 하단 메인 탭·서브탭을 누를 때 짧은 탭 클릭음, 파티가 전멸할 때 9.7초 종소리(「Colossal Bell Stinger」)가 울립니다. 강화·레벨업 버튼음은 0.4초 픽업음(「Item Pickup Sound Effect」)으로 통일했습니다.</li>
-      </ul>
-      <h3>v1.0.15d 업데이트 요약 <span class="se-tag">2026-12-22</span></h3>
-      <ul class="se-list">
-        <li><b>전설 등장 브라스 팡파르</b> — 전설 영웅이 나올 때의 팡파레를 트럼펫·브라스가 힘차게 울려 퍼지는 원본 음원(「Success Fanfare Trumpets」)으로 바꿨습니다.</li>
-        <li><b>아군 쓰러짐 전용 효과음</b> — 탱커·딜러·힐러가 쓰러지는 순간 묵직한 낙하 충격음(「Character Fall Impact」)이 울려 위태로운 순간을 소리로 알려 줍니다.</li>
-      </ul>
-      <h3>v1.0.15c 업데이트 요약 <span class="se-tag">2026-12-22</span></h3>
-      <ul class="se-list">
-        <li><b>윤회 역체감 해결</b> — 훈장 1개당 공격력 +20%·골드 +15%로 상향하고, 윤회 후 이미 돌파한 5·10·15… 스테이지를 다시 돌파하면 돌파 골드를 100% 재지급합니다(보석·모집권은 최초 1회만).</li>
-        <li><b>가벼운 ‘찰랑!’ 강화 버튼음 · [강화] 빨간 점 +10 조건</b> — 강화·레벨업 소리를 짧은 코인/보석 버튼음(0.22초)으로 바꾸고, 강화 빨간 점은 현재 골드로 [+10] 강화가 가능한 스킬·유물이 있을 때만 켜집니다.</li>
-        <li><b>던전 즉시 입장 횟수 분리</b> — 보석 광산·황금 유적의 즉시 입장 보상 횟수를 각각 하루 5회로 따로 셉니다.</li>
-      </ul>
-      <h3>v1.0.15b 업데이트 요약 <span class="se-tag">2026-12-22</span></h3>
-      <ul class="se-list">
-        <li><b>던전 티어 선택</b> — 보석 광산·황금 유적 카드의 Tier 옆 < > 버튼으로 낮은·높은 티어를 골라 입장하고 보상 미리보기를 바꿔 볼 수 있습니다.</li>
-        <li><b>[📊 총 스탯] 모달</b> — 최종 공격력·체력·DPS·골드 배율·치명타·공격 속도·방치 효율과 출처별 내역을 한눈에 확인합니다.</li>
-        <li><b>2색 알림 점 · 무료 모집 즉시 지급 · 사운드 개편</b> — 할 일은 빨간 점, 쿨타임 준비는 금색 점. 무료 모집은 토스트로 바로 받고, 레벨업 소리를 맑은 차임으로 통일하고 전설 전용 팡파레를 더했습니다.</li>
-      </ul>
-      <h3>v1.0.15 업데이트 요약 <span class="se-tag">2026-12-22</span></h3>
-      <ul class="se-list">
-        <li><b>원정 탭 안정화</b> — 아이폰 홈 화면 앱에서 원정 탭을 누르면 화면이 검게 날아가고 타이틀 화면으로 튕기던 문제를 고쳤습니다.</li>
-        <li><b>PC 레벨업 비용 글자 겹침 수정</b> — 파티 카드·영웅 상세의 [+1] [+10] [+50] [+N] 버튼에서 골드 비용 숫자가 두 겹으로 겹쳐 보이던 문제를 고쳤습니다.</li>
-        <li><b>PC 모집 결과 화면 정리</b> — 신화 카드의 천장 배지가 카드 설명과 겹치지 않게 옮기고, 100회 천장 발동 안내 줄과 카드 사이에 여유를 줬습니다.</li>
-        <li><b>패치노트 정리</b> — 자잘한 핫픽스까지 쪼개져 있던 업데이트 노트를 5묶음으로 짧고 읽기 쉽게 정리했습니다.</li>
-      </ul>
-      <h3>v1.0.14 업데이트 요약 <span class="se-tag">2026-12-22</span></h3>
-      <ul class="se-list">
-        <li><b>구역 전환 안정화</b> — 아레나 배경 8장을 미리 준비해 두고 현재 구역 배경만 전환해, 구역이 바뀌는 순간 iOS에서 강제 리로드되던 문제를 막았습니다.</li>
-        <li><b>파티 카드 [+N] 버튼 중복 수정</b> — [+1]과 똑같이 +1로 보이던 버튼이 이제 [+2]처럼 의미 있는 단위로 동작합니다.</li>
-        <li><b>영혼 파편 팝업 제목 아이콘 · 모바일 뽑기 화면 비율 정리</b></li>
-      </ul>
-      <h3>v1.0.11 ~ v1.0.13 업데이트 요약 <span class="se-tag">2026-12-22</span></h3>
-      <ul class="se-list">
-        <li><b>오픈베타 한시 이벤트</b> — 오프라인 방치 보상 100% 적용 중(평소 80%). 5분 이상 비운 뒤 돌아오면 수령 창에 이벤트 배지가 표시됩니다.</li>
-        <li><b>[공지 | 이벤트 | 패치노트] 3탭 · 영혼 파편 보유량 팝업</b> — 상단 파편 칸을 누르면 5등급별 보유량과 합계를 보여 줍니다.</li>
-        <li><b>전멸 스테이지 추락 방지 · 아이폰 튕김 대책 · 오프라인 방치 보상 안전 지급</b></li>
-      </ul>
-      <h3>v1.0.9 ~ v1.0.10 업데이트 요약 <span class="se-tag">2026-12-22</span></h3>
-      <ul class="se-list">
-        <li><b>아이폰 홈 화면 앱 화면 정리</b> — 하단 버튼·배너 잘림을 고치고 상단 상태바 아래로 버튼과 금테 프레임을 내렸습니다.</li>
-        <li><b>클라우드 저장 자동 최신 유지</b> — 진행도가 높은 쪽을 자동으로 유지하고 밀려난 기록 1건은 [⏪ 직전 기록 복구]로 되돌립니다.</li>
-        <li><b>모바일 일반 웹 배너 겹침 수정 · [⏸ 자동 중지] 버튼 폭 고정 · 반투명 토스트</b></li>
-      </ul>
-      <h3>v1.0.1 ~ v1.0.8 업데이트 요약 <span class="se-tag">2026-12-20 ~ 22</span></h3>
-      <ul class="se-list">
-        <li><b>시즌2 1차 개편</b> — 10연차 카드깡 연출, 등급별 영혼 파편 5종, 7일 순환 출석체크, 100회 천장.</li>
-        <li><b>전투 리뉴얼</b> — 다크 판타지 GUI, 무기별 캔버스 이펙트, 23종 효과음, 파티 시너지 15종, PIP 딜미터기.</li>
-        <li><b>던전 개편</b> — 보석 광산·황금 유적 10분 쿨타임, 13초 자동 미니 전투, 전용 배경 2종.</li>
-        <li><b>세이브 1슬롯 통합 · 숫자 단위 A·B·C · 음량 슬라이더 · 익명 오류 진단 · 초반 성장 완급 조정</b></li>
-      </ul>
-      <div class="se-links" aria-label="더 읽어보기">
-        <a class="se-link" href="guide.html"><b>📖 공략 가이드</b><span>3인 파티·시너지·윤회 타이밍·유물 우선순위·제2 순환 공략</span></a>
-        <a class="se-link" href="heroes.html"><b>⚔️ 영웅 도감</b><span>25명 용병의 등급·속성·고유 스킬·세계관과 추천 조합</span></a>
-        <a class="se-link" href="updates.html"><b>📜 패치노트</b><span>공지사항, 버전별 패치 내역, 시즌2 로드맵, 건의·버그 제보</span></a>
-        <a class="se-link" href="privacy.html"><b>📄 개인정보처리방침</b><span>로컬 저장 원칙, 클라우드 저장, 광고 쿠키·거부 방법 안내</span></a>
-      </div>
-
-      <p class="se-foot">크림슨 아레나: 무한 윤회 · 오픈 베타 v1.0.15h · 게임 진행 데이터는 기본적으로 기기(localStorage)에만 저장되며, 자세한 내용은 <a href="privacy.html">개인정보처리방침</a>과 <a href="updates.html">패치노트</a>에서 확인하실 수 있습니다.</p>
-    </article>
-  </div>
-</section>
 
 
 <!-- 게임 코드: 외부 JS 파일로 분리 (00-data → … → 48-ads → … → 90-boot 순서 고정) -->
-  <script src="js/00-data.js?v=1.0.17c"></script>
-  <script src="js/05-util.js?v=1.0.17c"></script>
-  <script src="js/10-core.js?v=1.0.17c"></script>
-  <script src="js/20-art.js?v=1.0.17c"></script>
-  <script src="js/30-battle.js?v=1.0.17c"></script>
-  <script src="js/32-fxcanvas.js?v=1.0.17c"></script>
-  <script src="js/35-skills.js?v=1.0.17c"></script>
-  <script src="js/40-ui.js?v=1.0.17c"></script>
-  <script src="js/45-rank.js?v=1.0.17c"></script>
-  <script src="js/45-sfx.js?v=1.0.17c"></script>
-  <script src="js/48-ads.js?v=1.0.17c"></script>
-  <script src="js/49-pwa.js?v=1.0.17c"></script>
-  <script src="js/50-panels.js?v=1.0.17c"></script>
-  <script src="js/52-cloud.js?v=1.0.17c"></script>
-  <script src="js/54-err.js?v=1.0.17c"></script>
-  <script src="js/54b-ustat.js?v=1.0.17c"></script>
-  <script src="js/55-mail.js?v=1.0.17c"></script>
-  <script src="js/60-events.js?v=1.0.17c"></script>
-  <script src="js/90-boot.js?v=1.0.17c"></script>
+  <script src="js/00-data.js?v=1.1.0b"></script>
+  <script src="js/05-util.js?v=1.1.0b"></script>
+  <script src="js/10-core.js?v=1.1.0b"></script>
+  <script src="js/15-potential.js?v=1.1.0b"></script>
+  <script src="js/20-art.js?v=1.1.0b"></script>
+  <script src="js/30-battle.js?v=1.1.0b"></script>
+  <script src="js/32-fxcanvas.js?v=1.1.0b"></script>
+  <script src="js/35-skills.js?v=1.1.0b"></script>
+  <script src="js/40-ui.js?v=1.1.0b"></script>
+  <script src="js/45-rank.js?v=1.1.0b"></script>
+  <script src="js/45-sfx.js?v=1.1.0b"></script>
+  <script src="js/48-ads.js?v=1.1.0b"></script>
+  <script src="js/49-pwa.js?v=1.1.0b"></script>
+  <script src="js/50-panels.js?v=1.1.0b"></script>
+  <script>window.__CA_ENV = "dev";</script>
+  <script src="js/54-err.js?v=1.1.0b"></script>
+  <script src="js/54b-ustat.js?v=1.1.0b"></script>
+  <script src="js/55-mail.js?v=1.1.0b"></script>
+  <script src="js/60-events.js?v=1.1.0b"></script>
+  <script src="js/84-dev-snapshot.js"></script>
+  <script src="js/85-dev.js"></script>
+  <script src="js/90-boot.js?v=1.1.0b"></script>
 </body>
 </html>

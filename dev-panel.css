@@ -1,0 +1,56 @@
+/* 🛠️ DEV 패널 스타일 — crimson-arena-dev 전용 */
+#caDevBtn{
+  position:fixed; left:4px; top:50%; transform:translateY(-50%); z-index:99998;
+  padding:7px 6px; border-radius:0 8px 8px 0; border:1px solid #8a6a1c; border-left:0;
+  background:linear-gradient(180deg,#3a2f14,#1a1509); color:#ffe08e;
+  font:800 11px/1 'Pretendard','Apple SD Gothic Neo',sans-serif; letter-spacing:.02em;
+  box-shadow:0 4px 14px rgba(0,0,0,.6); cursor:pointer; touch-action:manipulation;
+}
+#caDevBtn:active{ transform:translateY(-50%) translateY(1px); }
+#caDevPanel{
+  position:fixed; top:0; right:0; bottom:0; z-index:99999; width:min(372px, 94vw);
+  display:flex; flex-direction:column; color:#ece7da;
+  font:12px/1.45 'Pretendard','Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+  background:#0b0d14; border-left:1px solid #5b4a24; box-shadow:-12px 0 40px rgba(0,0,0,.65);
+}
+#caDevPanel[hidden]{ display:none !important; }
+#caDevPanel *{ box-sizing:border-box; }
+#caDevPanel .devp-head{
+  flex:0 0 auto; display:flex; align-items:center; gap:8px; padding:10px 12px;
+  background:linear-gradient(180deg,#231b0c,#151109); border-bottom:1px solid #4a3d25;
+}
+#caDevPanel .devp-head b{ font-size:14px; color:#ffe08e; }
+#caDevPanel .devp-sub{ font-size:9.5px; color:#a99a7a; margin-right:auto; }
+#caDevPanel .devp-x{
+  width:32px; height:32px; border-radius:8px; border:1px solid #6b5522; background:#1b160c; color:#ffe08e; font-weight:900;
+}
+#caDevPanel .devp-body{ flex:1 1 auto; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:8px 10px 24px; }
+#caDevPanel .devp-card{
+  margin:0 0 8px; padding:9px 10px; border-radius:10px; border:1px solid #2f3548; background:#11141e;
+}
+#caDevPanel .devp-lbl{ font-size:12px; font-weight:800; color:#ffd98a; margin-bottom:5px; }
+#caDevPanel .devp-mini{ font-size:10.5px; color:#aab1c2; line-height:1.5; word-break:break-all; }
+#caDevPanel .devp-diag{
+  font-family:'JetBrains Mono', ui-monospace, monospace; font-size:10px; line-height:1.55; color:#bfe1ff;
+  background:#0a0d16; border:1px solid #22304a; border-radius:6px; padding:5px 7px; margin-bottom:4px; word-break:break-all;
+}
+#caDevPanel .devp-row{ display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin-top:6px; }
+#caDevPanel .devp-res{ display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin-top:5px; }
+#caDevPanel .devp-res > span{ flex:0 0 54px; font-size:10.5px; font-weight:800; color:#f0e2bd; }
+#caDevPanel button{
+  min-height:30px; padding:5px 8px; border-radius:7px; border:1px solid #3b4660;
+  background:linear-gradient(180deg,#1c2233,#121624); color:#e9e7df;
+  font:800 11px/1.15 inherit; cursor:pointer; touch-action:manipulation; white-space:nowrap;
+}
+#caDevPanel button:active{ transform:translateY(1px); }
+#caDevPanel button.devp-hot{ border-color:#8a6a1c; color:#ffe9b8; background:linear-gradient(180deg,#3a2f14,#1c1609); }
+#caDevPanel button.devp-danger{ border-color:#8a2b3a; color:#ffc7cd; background:linear-gradient(180deg,#3a131b,#1e0c11); }
+#caDevPanel input, #caDevPanel select, #caDevPanel textarea{
+  min-height:30px; padding:5px 7px; border-radius:7px; border:1px solid #3b4660;
+  background:#0a0d16; color:#f2efe6; font:700 11px/1.2 'Pretendard',sans-serif; min-width:0;
+}
+#caDevPanel input[type="number"]{ width:78px; }
+#caDevPanel input#devResIn{ width:116px; }
+#caDevPanel select#devHeroSel{ width:100%; }
+#caDevPanel select#devSoulGrade, #caDevPanel select#devResSel{ min-height:30px; }
+#caDevPanel textarea{ width:100%; margin-top:6px; resize:vertical; font-family:'JetBrains Mono',monospace; font-size:9.5px; }

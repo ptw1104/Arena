@@ -164,8 +164,8 @@ function partySlotHtml(role){
   /* 이 영웅 1명의 개별 스펙 (공격력 · 체력 · 속성) — ⚡ v10: 카드 하단 별도 행 → 이름 오른쪽 빈 공간(1행 우측)으로 이동 */
   var tg = TAGS[hero.tag] || {name:hero.tag, color:'#9aa7bd'};
   h += '<div class="ps-stats" aria-label="' + hero.name + ' 개별 스펙">'
-    + '<span class="ps-stat atk" title="개별 공격력"><i>공격력</i><b id="psAtk-' + id + '">' + fmt(heroAtkBase(id) * atkMul()) + '</b></span>'
-    + '<span class="ps-stat hp" title="개별 체력"><i>체력</i><b id="psHp-' + id + '">' + fmt(heroHpBase(id) * hpMul()) + '</b></span>'
+    + '<span class="ps-stat atk" title="개별 공격력"><i>공격력</i><b id="psAtk-' + id + '">' + fmt(heroAtkFinal(id)) + '</b></span>'
+    + '<span class="ps-stat hp" title="개별 체력"><i>체력</i><b id="psHp-' + id + '">' + fmt(heroHpFinal(id)) + '</b></span>'
     + '<span class="ps-stat tag" style="--tc:' + tg.color + '">' + tg.name + '</span>'
     + '</div>';
   h += '<div class="ps-acts">';
@@ -337,7 +337,7 @@ function soulModalHtml(){
   }
   h += '</div>';
   h += '<div class="soul-total-row"><span>합계</span><b id="soulModalTotal">' + fmtExact(soulTotal()) + '</b></div>';
-  h += '<p class="soul-note">보유 영웅 탭 → 영혼 파편 교환에서 같은 등급 파편 ' + SOUL_TO_DUP + '개로 중복 승급 재료를 만들 수 있어요.</p>';
+  h += '<p class="soul-note">보유 영웅 탭 → 영혼 파편 교환에서 같은 등급 파편 ' + SOUL_TO_DUP + '개로 중복 승급 재료를 만들 수 있습니다.</p>';
   h += '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">확인</button></div>';
   h += '</div>';
   return h;
@@ -382,7 +382,7 @@ function partyRosterHtml(){
   h += '<div class="card soul-exchange-card" aria-label="영혼 파편 교환">';
   h += '<div class="gc-head"><b><img class="soul-ico sp-ico" src="assets/gui/ic_soul_s.webp" alt="" draggable="false">영혼 파편 → 중복 승급 재료</b><span class="cnt">' + SOUL_TO_DUP + '개 = 중복 +1</span></div>';
   h += soulPouchHtml(-1);
-  h += '<p class="sx-hint">중복 카드가 부족하면 같은 등급 영혼 파편 ' + SOUL_TO_DUP + '개로 중복 1장을 대신해 승급할 수 있어요. 승급·초월은 영웅 카드를 눌러 상세 모달에서!</p>';
+  h += '<p class="sx-hint">중복 카드가 부족하면 같은 등급 영혼 파편 ' + SOUL_TO_DUP + '개로 중복 1장을 대신해 승급할 수 있습니다. 승급·초월은 영웅 카드를 눌러 상세 모달에서!</p>';
   h += '</div>';
 
   h += '<div class="sec-title roster-title">보유 영웅<span class="cnt" id="rosterOwnedCnt">' + ownedCount + ' / ' + HEROES.length + '</span></div>';
@@ -435,12 +435,105 @@ function heroCardHtml(hero){
   return out;
 }
 
+/* ---------- v1.1.0 잠재능력 3슬롯 UI (영웅 상세 모달 안 · 15-potential.js 데이터) ----------
+   문구는 다크 판타지 단정형(#636) — 요체 없음. 잠금/전후 비교/확률·수치 보기 토글을 렌더한다. */
+var _potOddsFor = '';   /* 확률·수치 보기 펼친 영웅 id (세션 UI 상태 · 저장 안 함) */
+function potValText(v){ return (Math.round(Number(v) * 10) / 10).toFixed(1); }
+function potLinePlainHtml(line){
+  if (!line) return '<span class="pot-empty">미각성</span>';
+  var nm = Potential.labels[line.key] || line.key;
+  return '<span class="pot-grade pg' + line.grade + '">' + Potential.grades[line.grade] + '</span>'
+    + '<span class="pot-name">' + nm + ' <b>+' + potValText(line.value) + '%</b></span>';
+}
+function potOddsHtml(hero){
+  var role = hero.role;
+  var keys = Potential.commonFor(role).concat(Potential.roles[role] || []);
+  var h = '<div class="pot-odds" id="potOdds">';
+  h += '<div class="pot-odds-top"><b>등급 확률</b> 일반 65% · 희귀 25% · 영웅 9% · 신화 1%</div>';
+  h += '<div class="pot-odds-sub">천장 50회 연속 영웅 이상 미등장 시 50회차 마지막 줄 영웅 90% · 신화 10% 보장</div>';
+  h += '<div class="pot-table-wrap"><table class="pot-table"><thead><tr><th>옵션</th><th>일반</th><th>희귀</th><th>영웅</th><th>신화</th></tr></thead><tbody>';
+  for (var i = 0; i < keys.length; i++){
+    var k = keys[i], rg = Potential.ranges[k];
+    if (!rg) continue;
+    h += '<tr><td class="pot-tk">' + (Potential.labels[k] || k) + '</td>';
+    for (var g = 0; g < 4; g++) h += '<td>' + potValText(rg[g][0]) + '~' + potValText(rg[g][1]) + '</td>';
+    h += '</tr>';
+  }
+  h += '</tbody></table></div>';
+  h += '<div class="pot-odds-note">표 수치는 %·0.1% 단위 · 치명타 확률 제외 — 최종 상한 75% 적용</div>';
+  h += '<div class="pot-odds-note">받는 피해 감소는 기존 경감 뒤 곱연산 (기존 60% + 잠재 10% → 최종 64%)</div>';
+  if (role === 'healer') h += '<div class="pot-odds-note">지원형 공통 풀 제외: 치명타 피해 · 메아리 구간 피해 (회복에 치명타·피해 판정 없음)</div>';
+  h += '<div class="pot-odds-note">잠금 비용 0줄 50 · 1줄 150 · 2줄 450 보석 × 등급 가중치(영웅 1.5 · 신화 2) → 신화 1줄 300 · 신화 2줄 900 · 3줄 잠금 리롤 불가</div>';
+  h += '</div>';
+  return h;
+}
+function potentialBlockHtml(hero){
+  if (typeof Potential === 'undefined') return '';
+  var id = hero.id;
+  var p = Potential.get(S, id);
+  var cost = Potential.cost(p);
+  var oddsOpen = (_potOddsFor === id);
+  var i, h = '<div class="pot" id="heroPotential">';
+  h += '<div class="pot-head"><span class="pot-title">잠재능력</span>'
+    + '<span class="pot-ceil">천장 ' + (p.pity || 0) + '/' + Potential.PITY + ' · 도달 시 영웅 이상 보장</span></div>';
+  if (p.pending){
+    h += '<div class="pot-cmp-title">리롤 결과 · 선택 확정</div>';
+    h += '<div class="pot-cmp-head"><span>리롤 전</span><span>리롤 후</span></div>';
+    h += '<div class="pot-cmp-rows">';
+    for (i = 0; i < 3; i++){
+      var a = p.lines[i], b = p.pending[i], lk = !!(p.locks[i] && a);
+      h += '<div class="pot-cmp-row' + (lk ? ' locked' : '') + '">'
+        + '<div class="pot-cmp-cell' + (a ? ' pg' + a.grade : ' empty') + '">' + potLinePlainHtml(a) + '</div>'
+        + '<span class="pot-cmp-arrow">→</span>'
+        + '<div class="pot-cmp-cell' + (b ? ' pg' + b.grade : ' empty') + '">' + potLinePlainHtml(b) + (lk ? '<i class="pot-mini-lock">잠김</i>' : '') + '</div>'
+        + '</div>';
+    }
+    h += '</div>';
+    h += '<div class="pot-actions">'
+      + '<button class="btn" type="button" data-act="potChoose" data-id="' + id + '" data-accept="0">기존 유지</button>'
+      + '<button class="btn gold" type="button" data-act="potChoose" data-id="' + id + '" data-accept="1">새 옵션 적용</button>'
+      + '</div>';
+  } else {
+    var lockN = 0;
+    for (i = 0; i < 3; i++) if (p.locks[i] && p.lines[i]) lockN++;
+    h += '<div class="pot-sub">3슬롯 · 중복 옵션 불가 · 잠긴 줄 유지</div>';
+    h += '<div class="pot-list">';
+    for (i = 0; i < 3; i++){
+      var ln = p.lines[i], on = !!(p.locks[i] && ln);
+      h += '<div class="pot-row' + (ln ? ' pg' + ln.grade : ' empty') + (on ? ' locked' : '') + '">'
+        + '<div class="pot-line">' + potLinePlainHtml(ln) + '</div>';
+      if (ln) h += '<button class="pot-lock' + (on ? ' on' : '') + '" type="button" data-act="potLock" data-id="' + id + '" data-i="' + i + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + (on ? '잠김' : '잠금') + '</button>';
+      h += '</div>';
+    }
+    h += '</div>';
+    var have = Math.floor(safeNum(S.gems, 0));
+    h += '<div class="pot-foot"><span class="pot-have">보유 보석 <b>' + fmtExact(have) + '</b></span>';
+    if (cost === null) h += '<span class="pot-req warn">전부 잠김 · 잠금 해제 필요</span>';
+    else if (have < cost) h += '<span class="pot-req warn">보석 부족 · 보석 ' + fmtExact(cost) + ' 필요</span>';
+    else h += '<span class="pot-req">보석 ' + fmtExact(cost) + ' 필요 · 잠금 ' + lockN + '줄</span>';
+    h += '</div>';
+    var btnTxt, dis;
+    if (cost === null){ btnTxt = '전부 잠김'; dis = true; }
+    else if (have < cost){ btnTxt = '보석 부족 · 보석 ' + fmtExact(cost) + ' 필요'; dis = true; }
+    else { btnTxt = '리롤 · 보석 ' + fmtExact(cost); dis = false; }
+    h += '<div class="pot-actions">'
+      + '<button class="btn gold pot-roll" type="button" data-act="potRoll" data-id="' + id + '"' + (dis ? ' disabled' : '') + '>' + btnTxt + '</button>'
+      + '<button class="btn pot-odds-btn" type="button" data-act="potOdds" data-id="' + id + '">' + (oddsOpen ? '확률·수치 닫기' : '확률·수치 보기') + '</button>'
+      + '</div>';
+  }
+  if (oddsOpen) h += potOddsHtml(hero);
+  h += '</div>';
+  return h;
+}
+
 /* ---------- 영웅 상세 모달 (출전 슬롯 · 용병 목록 카드 공통 — 미보유는 도감 상세) ---------- */
 function heroModalHtml(hero){
   var id = hero.id, o = S.heroes.owned[id];
   var inParty = !!o && S.heroes.party[hero.role] === id;
   var h = '<div class="hero-modal ' + GRADE_CLS[hero.grade] + (o ? '' : ' codex') + '">';
   h += '<button class="hm-close" type="button" data-act="closeModal" aria-label="닫기">✕</button>';
+  /* v1.1.0b — 모달 상단 [잠재] 바로가기: 잠재능력 섹션(#heroPotential)으로 부드럽게 스크롤 (보유 영웅만) */
+  if (o) h += '<button type="button" class="potential-jump" onclick="document.getElementById(\'heroPotential\')?.scrollIntoView({block:\'start\',behavior:\'smooth\'})">잠재</button>';
   /* 상단 2열: 왼쪽 일러스트(112~120px) + 오른쪽 이름·역할·태그·등급·성급·스탯 — 작은 화면에서도 스크롤 없이 한눈에 */
   h += '<div class="hm-top">';
   h += '<div class="hm-art">' + heroArt(hero, true) + '</div>';
@@ -455,8 +548,8 @@ function heroModalHtml(hero){
     + (inParty ? '<i class="hc-party">출전</i>' : '')
     + '</div>';
   h += '<div class="hm-stats">'
-    + '<span id="hmAtk-' + id + '">' + (o ? '공격력' : 'Lv ' + heroLv(id) + ' 공격력') + ' <b>' + fmt(heroAtkBase(id) * atkMul()) + '</b></span>'
-    + '<span id="hmHp-' + id + '">' + (o ? '체력' : 'Lv ' + heroLv(id) + ' 체력') + ' <b>' + fmt(heroHpBase(id) * hpMul()) + '</b></span>'
+    + '<span id="hmAtk-' + id + '">' + (o ? '공격력' : 'Lv ' + heroLv(id) + ' 공격력') + ' <b>' + fmt(heroAtkFinal(id)) + '</b></span>'
+    + '<span id="hmHp-' + id + '">' + (o ? '체력' : 'Lv ' + heroLv(id) + ' 체력') + ' <b>' + fmt(heroHpFinal(id)) + '</b></span>'
     + '<span>계열 <b>' + TAGS[hero.tag].name + '</b></span>'
     + '</div>';
   h += '</div></div>';
@@ -524,12 +617,26 @@ function heroModalHtml(hero){
     + '</div>';
   /* 💎 등급별 영혼 파편 보유 현황 */
   h += '<div class="hm-souls">' + soulPouchHtml(hero.grade) + '</div>';
+  h += potentialBlockHtml(hero);   /* v1.1.0 — 잠재능력 3슬롯 (공통 2 + 역할 1) */
   h += '<div class="m-actions"><button class="btn gold" type="button" data-act="closeModal">닫기</button></div>';
   h += '</div>';
   return h;
 }
 
 /* ---------- 2. 스킬 · 시너지 ---------- */
+/* v1.1.0b — 궁극기 하단 설명의 위력/치유 수치를 현재 레벨 값으로 동적 치환(상단 위력 표시와 같은 공식)
+   · 방패 돌진 Lv1 240% → Lv2 270% · 유성 낙하 500% → 대응 · 전체 치유는 실제 치유에 쓰는 healPct+healPer*(lv-1) 재사용 */
+function ultDescText(u, lv){
+  if (!u) return '';
+  lv = lv || 1;
+  var desc = u.desc || '';
+  if (u.id === 'heal'){
+    var healPct = u.healPct + (u.healPer || 0) * (lv - 1);
+    return desc.replace(/체력 [0-9.]+% 회복/, '체력 ' + pctText(healPct) + ' 회복');
+  }
+  var powerPct = (u.dmg + u.dmgPer * (lv - 1)) * 100;
+  return desc.replace(/공격력 [0-9.]+% 피해/, '공격력 ' + Math.round(powerPct) + '% 피해');
+}
 function renderSkills(){
   var el = document.getElementById('v-skills');
   if (!el) return;
@@ -560,7 +667,7 @@ function renderSkills(){
       + '<span class="us-cd" id="ultVal-' + u.id + '">쿨 ' + cd.toFixed(1) + '초 · ' + valueLine + '</span>'
       + '</div>'
       + '<div class="us-bottom">'
-      + '<div class="ult-desc">' + u.desc + '</div>'
+      + '<div class="ult-desc">' + ultDescText(u, lv) + '</div>'
       + '<div class="ult-btns">'
       + '<button id="ultB1-' + u.id + '" class="btn small gold" type="button" data-act="ultUp" data-id="' + u.id + '" data-mode="1" data-cost="' + (maxed ? 0 : cost) + '"' + lock + '><b>+1</b><span class="cost">' + (maxed ? 'MAX' : fmtGold(cost)) + '</span></button>'
       + '<button id="ultB10-' + u.id + '" class="btn small gold" type="button" data-act="ultUp" data-id="' + u.id + '" data-mode="10" data-cost="' + c10 + '"' + lock + '><b>+10</b><span class="cost">' + (maxed ? 'MAX' : fmtGold(c10)) + '</span></button>'
@@ -571,7 +678,7 @@ function renderSkills(){
   }
 
   /* 파티 시너지 · 고유 스킬은 파티 탭 모달로 이동 — 아래는 궁극기 안내만 */
-  h += '<p class="gem-hint">💡 파티 시너지 조합표 · 영웅 고유 스킬 목록은 [파티 → 출전]의 버튼에서 확인할 수 있어요.</p>';
+  h += '<p class="gem-hint">💡 파티 시너지 조합표 · 영웅 고유 스킬 목록은 [파티 → 출전]의 버튼에서 확인할 수 있습니다.</p>';
 
   el.innerHTML = h;
   refreshAffordability();
@@ -759,7 +866,7 @@ function totalStatsModalHtml(){
   for (var i = 0; i < ROLE_ORDER.length; i++){
     var id = S.heroes.party[ROLE_ORDER[i]], h = HERO_BY_ID[id];
     if (!h) continue;
-    var gm = GRADE_MUL[h.grade] * Math.pow(heroLvGrow(h.grade), heroLv(id) - 1);
+    var gm = GRADE_MUL[h.grade] * heroLevelScale(h.grade, heroLv(id));
     baseAtk += h.atk * gm; baseHp += h.hp * gm;
     withStarAtk += heroAtkBase(id); withStarHp += heroHpBase(id);
   }
@@ -920,7 +1027,7 @@ function renderRecruit(){
   h += '</div>';
   /* 💎 영혼 파편 현황 (읽기 전용 요약 — 교환은 [파티 → 보유 영웅]) */
   h += '<div class="recruit-souls">' + soulPouchHtml(-1)
-    + '<p class="gem-hint"><img class="soul-ico sp-ico" src="assets/gui/ic_soul_s.webp" alt="" draggable="false">영혼 파편 교환은 [파티 → 보유 영웅] 서브탭에서 할 수 있어요.</p></div>';
+    + '<p class="gem-hint"><img class="soul-ico sp-ico" src="assets/gui/ic_soul_s.webp" alt="" draggable="false">영혼 파편 교환은 [파티 → 보유 영웅] 서브탭에서 할 수 있습니다.</p></div>';
   h += '</div>';
   el.innerHTML = h;
   refreshAffordability();
@@ -1356,7 +1463,7 @@ function saveSectionHtml(){
   h += '<div class="set-sec-title">💾 세이브<small>단일 세이브 · 자동 저장</small></div>';
   h += '<div class="set-single-save" id="singleSaveCard">'
     + '<span class="sss-txt"><span class="sss-line">' + (sm.exists ? ('Stage ' + fmt(sm.stage) + ' · 최고 Stage ' + fmt(sm.maxStage) + ' · 윤회 ' + sm.rebirths + '회') : '새 회차') + '</span><br>'
-    + '진행 상황은 자동 저장됩니다 · 로그인하면 클라우드에도 자동 동기화됩니다</span></div>';
+    + '진행 상황은 자동 저장됩니다 · 데브 서버는 왼쪽 🛠️ DEV 버튼에서 스냅샷을 불러옵니다</span></div>';
   h += '<div class="set-sec-title">📦 세이브 코드 백업<small>다른 기기로 옮기거나 되돌릴 때</small></div>';
   h += '<div class="save-backup-row">'
     + '<button class="btn small" type="button" data-act="exportSave">📤 코드 내보내기</button>'
@@ -1370,13 +1477,13 @@ function saveSectionHtml(){
   if (_saveUi.exportCode){
     h += '<div class="save-code-wrap">';
     h += '<textarea class="save-code-box" id="saveCodeBox" readonly rows="3" data-act="selectSaveCode" aria-label="내보낸 세이브 코드">' + escHtmlText(_saveUi.exportCode) + '</textarea>';
-    h += '<div class="save-code-foot"><span>' + escHtmlText(_saveUi.exportMsg || '아래 코드를 복사해 보관하세요') + '</span>'
+    h += '<div class="save-code-foot"><span>' + escHtmlText(_saveUi.exportMsg || '아래 코드를 복사해 보관하십시오') + '</span>'
        + '<button class="btn small gold" type="button" data-act="copySaveCode">복사</button></div>';
     h += '</div>';
   }
   if (_saveUi.importOpen){
     h += '<div class="save-import-wrap">';
-    h += '<textarea class="save-code-box" id="saveImportBox" rows="3" placeholder="CA1:... 세이브 코드를 여기에 붙여넣으세요" aria-label="불러올 세이브 코드">' + escHtmlText(_saveUi.importText || '') + '</textarea>';
+    h += '<textarea class="save-code-box" id="saveImportBox" rows="3" placeholder="CA1:... 세이브 코드를 여기에 붙여넣으십시오" aria-label="불러올 세이브 코드">' + escHtmlText(_saveUi.importText || '') + '</textarea>';
     if (_saveUi.importMsg) h += '<div class="save-msg' + (_saveUi.importErr ? ' err' : '') + '">' + escHtmlText(_saveUi.importMsg) + '</div>';
     h += '<div class="save-code-foot"><span>현재 세이브에 덮어씁니다</span>'
        + '<button class="btn small" type="button" data-act="importSaveCancel">취소</button>'
@@ -1492,8 +1599,8 @@ function patchPartySlot(role, id){
   var aStep = maxed ? 0 : aqp.n;
   var aCost = maxed ? 0 : aqp.cost;
   setNodeHtml(document.getElementById('psMeta-' + id), partySlotMetaHtml(id));
-  setNodeText(document.getElementById('psAtk-' + id), fmt(heroAtkBase(id) * atkMul()));
-  setNodeText(document.getElementById('psHp-' + id), fmt(heroHpBase(id) * hpMul()));
+  setNodeText(document.getElementById('psAtk-' + id), fmt(heroAtkFinal(id)));
+  setNodeText(document.getElementById('psHp-' + id), fmt(heroHpFinal(id)));
   patchCostBtn(document.getElementById('psB1-' + id), { cost: c1, locked: maxed, span: maxed ? 'MAX' : fmtGold(c1) });
   patchCostBtn(document.getElementById('psB10-' + id), { cost: c10, locked: maxed, span: maxed ? 'MAX' : fmtGold(c10) });
   if (document.getElementById('psB50-' + id)) patchCostBtn(document.getElementById('psB50-' + id), { cost: c50, locked: maxed, span: maxed ? 'MAX' : fmtGold(c50) });
@@ -1538,6 +1645,8 @@ function patchUltCard(id){
                                   : ('위력 ' + Math.round((u.dmg + u.dmgPer * (lv - 1)) * 100) + '%');
   setNodeText(document.getElementById('ultLv-' + id), 'Lv ' + lv + (isFinite(maxLv) ? '/' + maxLv : ''));
   setNodeText(document.getElementById('ultVal-' + id), '쿨 ' + cd.toFixed(1) + '초 · ' + valueLine);
+  var descEl = card.querySelector('.ult-desc');
+  if (descEl) setNodeText(descEl, ultDescText(u, lv));
   patchCostBtn(document.getElementById('ultB1-' + id), { cost: (maxed ? 0 : cost), locked: maxed, span: maxed ? 'MAX' : fmtGold(cost) });
   patchCostBtn(document.getElementById('ultB10-' + id), { cost: c10, locked: maxed, span: maxed ? 'MAX' : fmtGold(c10) });
   patchCostBtn(document.getElementById('ultB50-' + id), { cost: c50, locked: maxed, span: maxed ? 'MAX' : fmtGold(c50) });

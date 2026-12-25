@@ -79,10 +79,13 @@ function skillEvoNext(star){
   }
   return null;
 }
-/* 실제 적용 쿨타임(스킬 레벨 반영) */
+/* 실제 적용 쿨타임(스킬 레벨 반영 · v1.1.0 잠재 [스킬 쿨감%] 반영 — 최소 30% 보장) */
 function skillCdOf(id, sk){
   var base = sk ? sk.cd : (HERO_SKILLS[id] ? HERO_SKILLS[id].cd : 10);
-  return Math.round(base * skillEvoOfHero(id).cd * 100) / 100;
+  var cd = base * skillEvoOfHero(id).cd;
+  var red = (typeof potVal === 'function') ? potVal(id, 'cdr') : 0;
+  if (red > 0) cd *= Math.max(0.3, 1 - red / 100);
+  return Math.round(cd * 100) / 100;
 }
 function skillEvoPowerText(tier){
   if (!tier) return '';
@@ -158,8 +161,9 @@ function skillElemOf(h){
 function skillHit(amount, sk, col, opts){
   opts = opts || {};
   var crit = opts.crit !== undefined ? opts.crit : (Math.random() < battleCrit());
+  var hid = (S && S.heroes && S.heroes.party && opts.by) ? S.heroes.party[opts.by] : '';
   var dmg = amount * randBetween(0.95, 1.05);
-  if (crit) dmg *= critDmg();
+  if (crit) dmg *= critDmgFor(hid);
   if (opts.bonus) dmg *= (1 + opts.bonus);
   if (isBossLike()) dmg *= bossDmgMul();
   dmg = Math.max(1, dmg);
@@ -191,6 +195,8 @@ function healUnit(t, amount, col, quiet, by){
   return gained;
 }
 function healAll(pct, col, by){
+  /* v1.1.0 — 잠재 [치유량%]: 비율 회복에도 적용 */
+  pct = pct * potHealMulParty();
   for (var i = 0; i < B.units.length; i++){
     var t = B.units[i];
     if (t.alive) healUnit(t, t.maxHp * pct, col, false, by);

@@ -157,9 +157,9 @@
       } else if (mode === 'loading'){
         body.appendChild(msgRow('랭킹 불러오는 중...'));
       } else if (mode === 'error' || !d){
-        body.appendChild(msgRow('랭킹을 불러올 수 없습니다. 잠시 후 다시 열어 주세요.'));
+        body.appendChild(msgRow('랭킹을 불러올 수 없습니다. 잠시 후 다시 열어 주십시오.'));
       } else {
-        body.appendChild(msgRow('아직 기록이 없습니다. 첫 번째 전설에 도전해 보세요!'));
+        body.appendChild(msgRow('아직 기록이 없습니다. 첫 번째 전설에 도전해 보십시오!'));
       }
     }
     var info = $('#my-rank-card .my-rank-info');
@@ -268,14 +268,14 @@
         if (nickPending){
           if (d.saved || d.unchanged){ nickPending = false; setNickMsg('닉네임이 저장되었습니다 ✓', 'ok'); }
           else if (d.dropped === 'cooldown'){ setNickMsg('잠시 후 순위에 반영됩니다…', 'warn'); }   /* 쿨다운 뒤 자동 재전송 */
-          else if (d.dropped === 'cap'){ nickPending = false; setNickMsg('오늘 저장 한도를 넘었습니다 — 내일 다시 시도해 주세요', 'warn'); }
-          else { nickPending = false; setNickMsg('저장하지 못했습니다 — 잠시 후 다시 시도해 주세요', 'warn'); }
+          else if (d.dropped === 'cap'){ nickPending = false; setNickMsg('오늘 저장 한도를 넘었습니다 — 내일 다시 시도하십시오', 'warn'); }
+          else { nickPending = false; setNickMsg('저장하지 못했습니다 — 잠시 후 다시 시도하십시오', 'warn'); }
         }
         if (modalOpen) load(true);
       })
       .catch(function(){
         dirty = true;
-        if (nickPending){ nickPending = false; setNickMsg('저장 실패 — 연결을 확인하고 다시 시도해 주세요', 'err'); }
+        if (nickPending){ nickPending = false; setNickMsg('저장 실패 — 연결을 확인하고 다시 시도하십시오', 'err'); }
       })
       .then(function(){
         busy = false;
@@ -291,7 +291,7 @@
     var inp = $('#rank-nick-input');
     var v = inp ? String(inp.value == null ? '' : inp.value).trim() : '';
     if (!validNick(v)){
-      setNickMsg('닉네임은 공백 없이 1~12자로 입력해 주세요', 'err');
+      setNickMsg('닉네임은 공백 없이 1~12자로 입력하십시오', 'err');
       try { if (inp) inp.focus(); } catch (e) {}
       return false;
     }
@@ -302,7 +302,7 @@
     if (!queue(state || stateFromGame())){
       nickPending = false;
       if (!postAllowed()) setNickMsg('닉네임 저장됨 (로컬 환경 — 서버 전송 생략)', 'warn');
-      else setNickMsg('게임을 불러오는 중입니다 — 잠시 후 다시 시도해 주세요', 'warn');
+      else setNickMsg('게임을 불러오는 중입니다 — 잠시 후 다시 시도하십시오', 'warn');
       return false;
     }
     return true;

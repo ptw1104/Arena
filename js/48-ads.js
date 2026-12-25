@@ -229,7 +229,7 @@ function caAdsMockRewarded(placement){
         els.count.textContent = '0';
         els.claim.disabled = false;
         els.skip.disabled = true;
-        els.note.textContent = '보상을 받을 수 있습니다. [보상 받기]를 눌러 주세요.';
+        els.note.textContent = '보상을 받을 수 있습니다. [보상 받기]를 눌러 주십시오.';
         return;
       }
     }

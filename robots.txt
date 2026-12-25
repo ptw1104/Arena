@@ -1,4 +1,2 @@
 User-agent: *
-Allow: /
-
-Sitemap: https://crimson-arena-rpg.pages.dev/sitemap.xml
+Disallow: /

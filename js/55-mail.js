@@ -98,7 +98,11 @@
         _writeCache(_mailItems);
         caMailSyncDot();
         _rerenderIfOpen();
-      }, function(){ _mailLoading = false; _mailFail++; });
+      }).catch(function () {
+        /* v1.1.0b — 성공 콜백 안에서 던진 mail_bad 등도 여기서 받아 Uncaught (in promise) 를 남기지 않는다 */
+        _mailLoading = false;
+        _mailFail++;
+      });
     } catch (e) { _mailLoading = false; _mailFail++; }
     return true;
   }
@@ -140,7 +144,7 @@
     var pend = _pendingList().length;
     var h = '<div class="mail-modal">';
     h += '<h2>🎁 우편함</h2>';
-    h += '<div class="m-sub">도착한 우편 보상을 받아 가세요. 받은 우편은 다시 지급되지 않으며, 윤회를 해도 수령 기록은 그대로 유지됩니다.</div>';
+    h += '<div class="m-sub">도착한 우편 보상을 받아 가십시오. 받은 우편은 다시 지급되지 않으며, 윤회를 해도 수령 기록은 그대로 유지됩니다.</div>';
     if (!items.length){
       h += '<div class="mail-empty">도착한 우편이 없습니다.</div>';
     } else {

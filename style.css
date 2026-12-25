@@ -1007,6 +1007,10 @@ html.low-power .arena-bg .arena-bg-img{transition:none}
 .dg-next{color:#9fb3cf}
 .dg-next-note{color:#ffe08e; font-weight:700}
 .m-note.pity-note{color:#ffe08e; font-weight:800}
+/* v1.0.17b — 윤회 확인 모달: 이전 최고층보다 낮은 층에서 윤회할 때 실수 방지 경고 */
+.m-note.m-warn{color:#ffd0a8; font-weight:800; line-height:1.5; border:1px solid rgba(255,150,90,.55); background:linear-gradient(180deg, rgba(255,130,70,.16), rgba(255,120,60,.05)); border-radius:9px; padding:8px 10px; margin:8px 0 2px}
+.m-note.m-warn b{color:#ffe6c4}
+.m-note.m-warn small{display:block; margin-top:3px; font-size:10.5px; font-weight:600; color:#e0b896; line-height:1.45}
 .relic-pull{--sc:var(--gold); margin-top:14px; padding:12px; border-radius:14px; text-align:center; border:1.5px solid var(--sc); background:linear-gradient(180deg, color-mix(in srgb, var(--sc) 18%, #1a1f2e), #12151f); box-shadow:0 0 18px color-mix(in srgb, var(--sc) 35%, transparent)}
 .relic-pull .rp-rarity{display:inline-block; font-size:10.5px; font-weight:800; color:#0c0e14; background:var(--sc); border-radius:999px; padding:2px 9px; margin-bottom:6px}
 .relic-pull b{display:block; font-size:17px; color:#fff; margin-bottom:4px}
@@ -3414,15 +3418,21 @@ textarea, input, .save-code-box { -webkit-user-select: text; user-select: text; 
   }
 
   /* 하단 광고 배너 — v1.0.9: bottom 오프셋·top 계산 대신 fixed inset 하단 띠(bottom:0)로 고정.
-     띠 높이 = 배너 50px + 간격 6px + 홈 인디케이터 safe-b. 안쪽 .ad-banner-ph 가 320×50 배너 본체.
+     v1.0.17b — 띠 높이 = 위 여백 6px + 배너 50px + 홈 인디케이터 safe-b. 안쪽 .ad-banner-ph 가 320×50 배너 본체.
      어떤 innerHeight 출렁임(894↔956)에서도 배너 50px 전체가 1px도 잘리지 않는다. */
   html.is-standalone .ad-bottom-banner{
     position:fixed; left:0; right:0; bottom:0; top:auto; transform:none; margin:0;
-    width:100%; height:calc(50px + 6px + var(--safe-b, 0px)); min-height:50px;
-    padding:0 0 calc(6px + var(--safe-b, 0px)); box-sizing:border-box;
+    width:100%; height:calc(56px + var(--safe-b, 0px)); min-height:56px;
+    padding:6px 0 var(--safe-b, 0px); box-sizing:border-box;
     border:0; border-radius:0; background:transparent; box-shadow:none;
     display:flex; align-items:flex-start; justify-content:center;
     overflow:visible; -webkit-backface-visibility:hidden; backface-visibility:hidden;
+  }
+  /* v1.0.17b — 하단 빈 띠 수정: standalone 은 #app 높이를 배너 띠(6 + 50 + safe-b = 56px + safe-b)와 정확히 맞춘다.
+     (기존에는 #app 이 62px + safe-b 를 빼서 배너 띠보다 6px 짧아 그 틈에 본문 배경 빈 띠가 보였다)
+     높이는 standalone 에서 894 고정값인 --vv-full(JS min(innerHeight, clientHeight))을 우선 쓴다 — 100dvh 출렁임 방지. */
+  html.is-standalone.has-ad-banner #app{
+    height: calc(var(--vv-full, 100dvh) - 56px - var(--safe-b, 0px));
   }
   html.is-standalone .ad-bottom-banner .ad-banner-ph{
     width:320px; max-width:calc(100% - 16px); height:50px; flex:0 0 auto; box-sizing:border-box;
@@ -3754,6 +3764,46 @@ html.low-power .boss-btn.retry{ animation: none; opacity: 1; }
   background:radial-gradient(circle at 30% 28%, #ffe3e8 0%, #ff7b90 26%, #e0203c 55%, #8f0b1f 100%);
   border-color:#f3b2be;
   box-shadow:0 0 0 1px rgba(18,6,10,.92), 0 0 5px rgba(255,50,80,.9), 0 0 10px rgba(255,110,130,.55); }
+
+/* ============================================================================
+   ⚡ v1.0.17 — 전생의 메아리(메아리 2×) ON/OFF 토글 배지
+   아레나 상단 좌측 · #arenaInfo 아래(#arenaInfo 는 첫째 줄 · 보스 버튼/보스 타이머와 비겹침)
+   가속 대상 구간(윤회 직후 ~ 직전 최고층 80% 미만)일 때만 updateHud() 가 hidden 을 해제한다.
+   ============================================================================ */
+.echo-badge{
+  position:absolute; left:0; top:28px; z-index:2; pointer-events:auto;
+  display:inline-flex; align-items:center; gap:3px; height:24px; padding:0 8px; margin:0;
+  border-radius:3px; border:1px solid rgba(184,147,74,.65);
+  background:linear-gradient(180deg, rgba(30,26,14,.94) 0%, rgba(8,9,15,.94) 100%);
+  color:#e9dfc6; font-family:var(--gf-sans); font-size:9.5px; font-weight:800; line-height:1; letter-spacing:.01em;
+  box-shadow:inset 0 1px 0 rgba(255,235,180,.12), 0 0 0 1px #04050a;
+  cursor:pointer; -webkit-tap-highlight-color:transparent; touch-action:manipulation; white-space:nowrap;
+  appearance:none; -webkit-appearance:none;
+}
+.echo-badge:active{ transform:translateY(1px); }
+.echo-badge .eb-ic{ font-size:10px; line-height:1; color:#ffd257; display:inline-block; }
+.echo-badge .eb-lbl{ color:#f1e6c8; }
+.echo-badge b{ font-weight:900; letter-spacing:.03em; color:#ffe9a8; margin-left:1px; }
+.echo-badge .eb-note{ font-style:normal; font-size:8.5px; font-weight:800; color:#ffb0a0; margin-left:3px; }
+.echo-badge.on{
+  border-color:#e0b04a;
+  background:linear-gradient(180deg, rgba(64,46,16,.96) 0%, rgba(22,14,8,.96) 100%);
+  box-shadow:inset 0 1px 0 rgba(255,235,180,.22), 0 0 0 1px #04050a, 0 0 10px rgba(255,196,64,.35);
+}
+.echo-badge.on b{ color:#ffd257; text-shadow:0 0 6px rgba(255,200,60,.55); }
+.echo-badge.on .eb-ic{ animation:echoBoltPulse 1.6s ease-in-out infinite; }
+.echo-badge.paused{ border-color:rgba(160,140,96,.55); }
+.echo-badge.paused .eb-ic{ animation:none; opacity:.6; }
+.echo-badge.off{
+  color:#9aa3b6; border-color:#4d5468;
+  background:linear-gradient(180deg, rgba(26,29,40,.94) 0%, rgba(9,10,15,.94) 100%);
+  box-shadow:0 0 0 1px #04050a;
+}
+.echo-badge.off .eb-lbl{ color:#9aa3b6; }
+.echo-badge.off b{ color:#8c93a4; }
+.echo-badge.off .eb-ic{ animation:none; filter:grayscale(1); opacity:.55; }
+@keyframes echoBoltPulse{ 0%,100%{ opacity:.72; transform:scale(1); } 50%{ opacity:1; transform:scale(1.14); } }
+@media (prefers-reduced-motion: reduce){ .echo-badge.on .eb-ic{ animation:none; } }
 
 
 /* ==== ads.css (범용 웹 배포: 광고 슬롯 · 하단 배너 · 모의 보상형 모달) ==== */
@@ -4158,4 +4208,180 @@ html.has-ad-banner .toast{bottom:calc(72px + var(--safe-b))}
   .site-editorial .se-cards{ grid-template-columns:1fr; }
   .site-editorial .se-links{ grid-template-columns:1fr; }
   .site-editorial .se-nav a{ font-size:12px; padding:5px 9px; }
+}
+
+
+/* ==== rank.css (웹 전용 v1.0.17 후보: 🏆 TOP 20 랭킹 버튼·모달 + 첫 1분 가이드 · 윤회 펄스) ==== */
+/* ==== rank.css (웹 전용 v1.0.17 후보: 🏆 TOP 20 랭킹 버튼 · 모달 + 첫 1분 가이드 · 윤회 펄스) ====
+   · :root 팔레트(--bg/#0c0e14 · --panel/#151925 · --panel2/#1b2030 · --line/#2a3147 · --gold/#f2c14e · --crimson/#e23b4e · --ink/#ece7da)와
+     게임 모달 톤(금장 테두리 · 옵시디언 배경)을 그대로 따른다. 폰트는 Galmuri11(제목·배지) / Pretendard(본문).
+   · #app(max-width:560px) 바깥의 독립 오버레이(#rank-modal)라 화면 전체를 덮고, iOS safe-area inset 을 padding 으로 비켜 간다.
+   · 1~3위 배지는 JS 가 td 안에 <span class="rank-badge gold|silver|bronze"> 로 넣는다 — td 는 table-cell 레이아웃을 그대로 유지. */
+
+/* ---- 상단 HUD: 🏆 랭킹 버튼 (.res-row 끝 — 기존 재화 칸·상단 아이콘 버튼과 겹치지 않는 flex 자리) ---- */
+.res-row #rank-btn.rank-res-btn{
+  flex: 0 0 46px; display: inline-flex; align-items: center; justify-content: center;
+  padding: 0; border: 0; border-left: 1px solid rgba(94,74,34,.55); border-radius: 0;
+  background: linear-gradient(180deg,#3a2f14 0%,#221a0c 55%,#120e07 100%);
+  box-shadow: inset 1px 0 0 rgba(248,230,168,.14);
+  color: #ffe08e; font-size: 16px; line-height: 1; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.res-row #rank-btn.rank-res-btn span{ display: block; line-height: 1; filter: drop-shadow(0 1px 2px rgba(0,0,0,.7)); pointer-events: none; }
+.res-row #rank-btn.rank-res-btn:active{ background: linear-gradient(180deg,#57431c 0%,#2e220e 55%,#171208 100%); }
+@media (min-width: 900px){ .res-row #rank-btn.rank-res-btn{ flex-basis: 52px; } }
+
+/* ---- 🏆 TOP 20 랭킹 모달 ---- */
+#rank-modal.crimson-modal-overlay{
+  position: fixed; inset: 0; z-index: 140;
+  display: flex; align-items: center; justify-content: center;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 12px calc(12px + env(safe-area-inset-bottom, 0px));
+  background: rgba(4,5,9,.86); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+  animation: fadeIn .16s ease-out;
+}
+#rank-modal.crimson-modal-overlay[hidden]{ display: none !important; }
+#rank-modal .crimson-modal-content{
+  width: 100%; max-width: min(440px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  display: flex; flex-direction: column; min-height: 0;
+  padding: 13px 13px 11px; border-radius: 10px; border: 1px solid #8c6d33;
+  color: var(--ink); font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+  background:
+    radial-gradient(120% 55% at 50% 0%, rgba(176,26,46,.22), transparent 62%),
+    linear-gradient(180deg, rgba(26,24,34,.98) 0%, rgba(12,13,20,.99) 100%),
+    url('assets/gui/tex_obsidian.webp') center/cover;
+  box-shadow: 0 0 0 1px #05060a, 0 0 0 3px #2b2313, 0 20px 60px rgba(0,0,0,.7), inset 0 1px 0 rgba(248,230,168,.12);
+  animation: modalUp .22s cubic-bezier(.2,.9,.3,1.1);
+}
+#rank-modal .modal-header{
+  flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding-bottom: 9px; margin-bottom: 10px; border-bottom: 1px solid var(--line);
+}
+#rank-modal .modal-header h2{
+  display: flex; align-items: center; gap: 6px; margin: 0;
+  font-family: 'Galmuri11', 'Pretendard', sans-serif; font-size: 15px; font-weight: 900; letter-spacing: .01em;
+  color: #ffe08e; text-shadow: 0 1px 0 #2a060c;
+}
+#rank-modal .close-btn{
+  flex: 0 0 auto; width: 36px; height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 7px; border: 1px solid #4a3c22;
+  background: linear-gradient(180deg,#262b44 0%,#121522 100%);
+  color: var(--ink); font-size: 20px; line-height: 1; font-weight: 700;
+}
+#rank-modal .close-btn:active{ transform: translateY(1px); background: linear-gradient(180deg,#39405f 0%,#1c2338 100%); }
+
+/* 내 순위 카드 + 닉네임 변경 */
+#rank-modal .my-rank-card{
+  flex: 0 0 auto; display: flex; flex-direction: column; gap: 7px;
+  padding: 10px 10px 8px; margin-bottom: 10px; border-radius: 7px;
+  border: 1px solid #6b5320;
+  background: linear-gradient(180deg, rgba(242,193,78,.12) 0%, rgba(242,193,78,.03) 100%), var(--panel2);
+  box-shadow: inset 0 1px 0 rgba(248,230,168,.12);
+}
+#rank-modal .my-rank-info{
+  display: block; text-align: center; font-size: 12.5px; font-weight: 800; line-height: 1.4;
+  color: #ffe08e; letter-spacing: .01em; text-shadow: 0 1px 0 #2a060c;
+  white-space: normal; word-break: keep-all;
+}
+#rank-modal .nick-edit-area{ display: flex; align-items: stretch; gap: 6px; min-width: 0; }
+#rank-nick-input{
+  flex: 1 1 auto; min-width: 0; min-height: 38px; padding: 6px 10px; border-radius: 5px;
+  border: 1px solid var(--line2); background: var(--bg); color: var(--ink);
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 13px; font-weight: 600;
+  -webkit-user-select: text; user-select: text;
+}
+#rank-nick-input::placeholder{ color: var(--dim); font-weight: 500; }
+#rank-nick-input:focus{ outline: none; border-color: var(--gold); box-shadow: 0 0 0 2px rgba(242,193,78,.22); }
+#rank-nick-save{
+  flex: 0 0 auto; min-width: 64px; min-height: 38px; padding: 0 12px; border-radius: 5px;
+  border: 1px solid var(--gold); color: #ffe9a8;
+  background: linear-gradient(180deg,#5b4519 0%,#2c200c 100%);
+  font-family: 'Galmuri11', 'Pretendard', sans-serif; font-size: 12px; font-weight: 700; letter-spacing: .02em;
+  box-shadow: inset 0 1px 0 rgba(255,224,150,.34);
+}
+#rank-nick-save:active{ transform: translateY(1px); background: linear-gradient(180deg,#735a21 0%,#3a2a0f 100%); }
+#rank-modal .rank-nick-msg{
+  display: block; min-height: 15px; text-align: center; font-size: 11px; font-weight: 700; line-height: 1.35;
+  color: #a8e6b4;
+}
+#rank-modal .rank-nick-msg.err{ color: #ff9da6; }
+#rank-modal .rank-nick-msg.warn{ color: #ffd58a; }
+#rank-modal .rank-nick-msg:empty{ min-height: 0; }
+
+/* TOP 20 표 */
+#rank-modal .rank-list-wrapper{
+  flex: 1 1 auto; min-height: 120px; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  border: 1px solid var(--line); border-radius: 6px; background: rgba(8,10,16,.72);
+  box-shadow: inset 0 1px 0 rgba(0,0,0,.5);
+}
+#rank-modal .rank-table{
+  width: 100%; border-collapse: collapse; table-layout: fixed;
+  font-size: 12.5px; color: var(--ink);
+}
+#rank-modal .rank-table th{
+  position: sticky; top: 0; z-index: 1; padding: 7px 4px;
+  background: var(--panel3); color: var(--muted);
+  font-family: 'Galmuri11', 'Pretendard', sans-serif; font-size: 10.5px; font-weight: 700; letter-spacing: .04em;
+  text-align: center; border-bottom: 1px solid var(--line); white-space: nowrap;
+}
+#rank-modal .rank-table th:nth-child(1){ width: 54px; }
+#rank-modal .rank-table th:nth-child(2){ width: auto; }
+#rank-modal .rank-table th:nth-child(3){ width: 64px; }
+#rank-modal .rank-table th:nth-child(4){ width: 50px; }
+#rank-modal .rank-table td{
+  padding: 7px 5px; text-align: center; vertical-align: middle;
+  border-bottom: 1px solid rgba(42,49,71,.75);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#rank-modal .rank-table td.rank-nick{ text-align: left; font-weight: 700; color: var(--ink); padding-left: 8px; }
+#rank-modal .rank-table td.rank-stage{ font-weight: 800; color: #f8de98; font-variant-numeric: tabular-nums; }
+#rank-modal .rank-table td.rank-reb{ color: #c9d2e6; font-variant-numeric: tabular-nums; }
+#rank-modal .rank-table tbody tr:last-child td{ border-bottom: none; }
+#rank-modal .rank-table tbody tr.rank-row.me{ background: linear-gradient(90deg, rgba(242,193,78,.14), rgba(242,193,78,.05)); }
+#rank-modal .rank-table td.loading-text{
+  padding: 22px 10px; color: var(--muted); font-size: 12px; line-height: 1.55; text-align: center; white-space: normal;
+}
+
+/* 순위 배지 — 1~3위 금/은/동 (td 안쪽 span 이라 표 레이아웃 유지) */
+.rank-badge{
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 24px; height: 24px; padding: 0 5px; border-radius: 999px;
+  border: 1px solid transparent; background: rgba(255,255,255,.04);
+  font-family: 'Galmuri11', 'Pretendard', sans-serif; font-size: 11.5px; font-weight: 900; line-height: 1;
+  color: var(--muted); vertical-align: middle; font-variant-numeric: tabular-nums;
+}
+.rank-badge.gold{
+  background: linear-gradient(180deg,#fff0bf 0%,#f2c14e 52%,#b7872a 100%);
+  color: #2a1d05; border-color: #fff0bf; box-shadow: 0 0 10px rgba(242,193,78,.45);
+}
+.rank-badge.silver{
+  background: linear-gradient(180deg,#f4f7fc 0%,#b4c5db 52%,#7c8ca3 100%);
+  color: #141a24; border-color: #e8eef7; box-shadow: 0 0 8px rgba(180,197,219,.32);
+}
+.rank-badge.bronze{
+  background: linear-gradient(180deg,#f0b27a 0%,#cd7f32 52%,#8a4f1d 100%);
+  color: #241205; border-color: #f7cda3; box-shadow: 0 0 8px rgba(205,127,50,.3);
+}
+
+#rank-modal .modal-footer{ flex: 0 0 auto; text-align: center; margin-top: 8px; }
+#rank-modal .update-notice{ font-size: 10.5px; color: var(--dim); letter-spacing: .02em; }
+
+/* ---- 첫 1분 동선 가이드 · 윤회 준비 펄스 (@제미나이 #292 매핑) ---- */
+@keyframes guidePulse{
+  0%, 100%{ box-shadow: inset 0 0 0 1px rgba(248,230,168,.55), 0 0 4px rgba(242,193,78,.35); }
+  50%{ box-shadow: inset 0 0 0 1px rgba(255,240,191,.95), 0 0 14px rgba(242,193,78,.85); }
+}
+.tab.pulse{ color: #ffe9a8; animation: guidePulse 1.3s ease-in-out infinite; }
+.tab.pulse svg{ opacity: 1; }
+@keyframes pulseGlow{
+  0%, 100%{ box-shadow: 0 0 0 1px rgba(32,4,8,.7), 0 0 10px rgba(230,60,80,.45), inset 0 1px 0 rgba(255,235,180,.22); transform: translate(-50%, -50%) scale(1); }
+  50%{ box-shadow: 0 0 0 1px rgba(255,224,150,.9), 0 0 24px rgba(242,193,78,.95), 0 0 40px rgba(226,59,78,.65), inset 0 1px 0 rgba(255,235,180,.5); transform: translate(-50%, -50%) scale(1.06); }
+}
+.arena-rebirth-btn.pulse-glow{ animation: pulseGlow 0.75s ease-in-out infinite !important; }
+
+@media (prefers-reduced-motion: reduce){
+  .tab.pulse{ animation: none; box-shadow: inset 0 0 0 1px rgba(255,240,191,.9); }
+  .arena-rebirth-btn.pulse-glow{ animation: none !important; box-shadow: 0 0 0 1px rgba(255,224,150,.9), 0 0 18px rgba(242,193,78,.8), inset 0 1px 0 rgba(255,235,180,.4); }
+  #rank-modal.crimson-modal-overlay, #rank-modal .crimson-modal-content{ animation: none; }
 }

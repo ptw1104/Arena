@@ -383,7 +383,9 @@ function healAfterVictory(){
 function onEnemyKill(){
   if (!B.enemy) return;
   var g = Math.ceil(B.enemy.gold * goldMul());
-  S.gold += g; S.totalGold += g;
+  /* v1.0.17 — 보유 골드에 가산할 때도 NaN/Infinity 방지 + JS 안전 상한(1e100) 유지 */
+  S.gold = (typeof goldSafeAdd === 'function') ? goldSafeAdd(S.gold, g) : (S.gold + g);
+  S.totalGold = (typeof goldSafeAdd === 'function') ? goldSafeAdd(S.totalGold, g) : (S.totalGold + g);
   B.kills += 1;
   fxDamage(g, 'gold', {});
   healAfterVictory();
@@ -399,7 +401,11 @@ function onEnemyKill(){
     S.bossFail = 0;
     S.hold = false;
     S.stage = cleared + 1;
+    var _rankPrevMaxBoss = S.maxStage;
     S.maxStage = Math.max(S.maxStage, cleared);
+    if (typeof lifetimeMaxStageSync === 'function') lifetimeMaxStageSync();   /* 🏅 v1.0.17b 통산 최고층 갱신 */
+    /* 🏆 v1.0.17 후보 — 최고 층이 실제로 올랐을 때만 랭킹 기록 변경 알림 (45-rank.js · 웹 전용) */
+    if (S.maxStage > _rankPrevMaxBoss && typeof rankRecordChanged === 'function') rankRecordChanged(S);
     var ms = claimMilestone(cleared);
     var label = kind === 'mid' ? '중간보스' : '챕터 보스';
     /* v1.0.15c — 윤회 후 재도달(goldOnly)은 챕터 보스여도 모달 없이 깔끔한 골드 토스트만
@@ -420,7 +426,11 @@ function onEnemyKill(){
       else showMilestoneReward(ms);
     }
   } else {
+    var _rankPrevMaxNorm = S.maxStage;
     S.maxStage = Math.max(S.maxStage, cleared);
+    if (typeof lifetimeMaxStageSync === 'function') lifetimeMaxStageSync();   /* 🏅 v1.0.17b 통산 최고층 갱신 */
+    /* 🏆 v1.0.17 후보 — 최고 층이 실제로 올랐을 때만 랭킹 기록 변경 알림 (45-rank.js · 웹 전용) */
+    if (S.maxStage > _rankPrevMaxNorm && typeof rankRecordChanged === 'function') rankRecordChanged(S);
     if (!S.hold) S.stage = cleared + 1;
   }
   B.spawnT = 0.26;
@@ -742,6 +752,10 @@ function tickBattleTimers(dt){
 function stepBattle(dt){
   if (!S) return;
   tickBattleTimers(dt);
+  /* ⚡ v1.0.17 메아리 2× — 일반층(보스·중간보스·던전 아님) · 토글 ON · 직전 최고층 80% 미만일 때만
+     이동·공격 타이머(u.at · B.at)와 층 전환 대기(spawnT)만 2배속. 스킬 쿨다운·보스 타이머·DPS 미터 등은 실제 dt 그대로. */
+  var __echoSpd = (typeof echoSpeedOn === 'function' && echoSpeedOn()) ? ECHO_SPEED_MUL : 1;
+  var dtB = dt * __echoSpd;
 
   if (B.wipeT > 0){
     B.wipeT -= dt;
@@ -764,7 +778,7 @@ function stepBattle(dt){
     if (B.bossTimer <= 0){ finishDungeon(false); return; }
   } else {
     if (B.spawnT > 0){
-      B.spawnT -= dt;
+      B.spawnT -= dtB;
       if (B.spawnT <= 0){ B.spawnT = 0; startStage(S.stage); }
       return;
     }
@@ -799,7 +813,7 @@ function stepBattle(dt){
     }
     if (!u.alive) continue;
     var asMul = (u.id === 'd5' && typeof kainBerserk === 'function') ? kainBerserk(u).asMul : 1;
-    u.at -= dt * (B.buffAsT > 0 ? (1 + B.buffAsPct) : 1) * asMul;
+    u.at -= dtB * (B.buffAsT > 0 ? (1 + B.buffAsPct) : 1) * asMul;
     if (u.at <= 0){
       u.at = Math.max(0.25, u.interval);
       if (u.role === 'healer') healerAction(u); else unitAttack(u);
@@ -813,7 +827,7 @@ function stepBattle(dt){
   if (B.stunT > 0){
     /* 기절: 적 행동 봉쇄 */
   } else {
-    B.at -= dt * (B.slowT > 0 ? (1 - B.slowPct) : 1);
+    B.at -= dtB * (B.slowT > 0 ? (1 - B.slowPct) : 1);
     if (B.at <= 0){
       B.at = B.interval;
       enemyAttack();

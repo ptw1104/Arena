@@ -69,8 +69,9 @@ function patchHeroModal(){
   setNodeHtml(document.getElementById('hmAtk-' + id), '공격력 <b>' + fmt(heroAtkBase(id) * atkMul()) + '</b>');
   setNodeHtml(document.getElementById('hmHp-' + id), '체력 <b>' + fmt(heroHpBase(id) * hpMul()) + '</b>');
   var c1 = maxed ? 0 : lvCost(id), c10 = maxed ? 0 : lvCostTotal(id, 10);
-  var aStepM = maxed ? 0 : adaptiveBtnStep('hero', id);
-  var aCostM = maxed ? 0 : lvCostTotal(id, aStepM);
+  var aqHm = heroAdaptiveQuote(id);   /* v1.0.17b — 모달 경량 패치도 같은 견적 */
+  var aStepM = maxed ? 0 : aqHm.n;
+  var aCostM = maxed ? 0 : aqHm.cost;
   patchCostBtn(document.getElementById('hmB1-' + id), { cost: c1, locked: maxed, span: maxed ? 'MAX' : fmtGold(c1) });
   patchCostBtn(document.getElementById('hmB10-' + id), { cost: c10, locked: maxed, span: maxed ? 'MAX' : fmtGold(c10) });
   patchCostBtn(document.getElementById('hmBA-' + id), { cost: aCostM, step: aStepM, locked: (maxed || aStepM < 1), text: 'Lv+' + aStepM + ' ', span: maxed ? 'MAX' : (aStepM > 0 ? fmtGold(aCostM) : '골드 부족') });
@@ -400,7 +401,8 @@ function handleAct(act, node){
     case 'levelUp': {
       var prevLv = heroLv(id);
       var lv = doLevelUp(id, mode, node.getAttribute('data-step'));
-      toast(lv.ok ? ('Lv ' + lv.lv + ' 달성 (+' + lv.n + ')') : lv.msg);
+      /* v1.0.17b — 부분 성공(골드가 줄어 표시 N 보다 적게 상승)은 성공 토스트 대신 이유를 그대로 알린다(조용한 무반응 금지) */
+      toast(lv.ok ? (lv.partial ? lv.msg : ('Lv ' + lv.lv + ' 달성 (+' + lv.n + ')')) : lv.msg);
       if (lv.ok){
         if (typeof sfxPlay === 'function') sfxPlay('levelup');
         var lvStruct = (prevLv <= 1 || lv.lv >= LV_MAX);   /* 첫 레벨업(초기화 버튼 등장) · 상한 MAX 도달만 전체 렌더 */
@@ -529,6 +531,11 @@ function handleAct(act, node){
         if (rb.maxed || _crossed) markPanelDirty();   /* MAX 도달 · Lv 300 ✨각성 진입은 구조 변화라 전체 렌더 */
         else if (!(activeTab === 'upgrade' && patchRelicsPanel())) markPanelDirty();
       } else if (typeof sfxPlay === 'function') sfxPlay('deny');
+      break;
+    }
+
+    case 'echoToggle': {            /* ⚡ v1.0.17 전생의 메아리 2배속 ON/OFF 토글 (아레나 상단 ⚡ 배지) */
+      if (typeof echoToggleClick === 'function') echoToggleClick();
       break;
     }
 
@@ -1627,8 +1634,18 @@ function showRebirthModal(){
   if (nextU){
     unlockHtml += '<div class="m-note">🔜 다음 특전 해금 · 윤회 ' + nextU.need + '회 <b>' + nextU.name + '</b> — ' + nextU.desc + ' (' + (nextU.need - nextRb) + '회 남음)</div>';
   }
+  /* 🏅 v1.0.17b — 이전 최고층(lifetimeMaxStage)보다 낮은 층에서 윤회하면 시작 골드가 줄어든다 — 실수 방지 경고
+     (시작 골드 = max(이번 회차 기준, 통산 최고층 기준 × 50% 하한) · 메아리 2× 종료 층수는 통산 최고층 80% 로 유지) */
+  var lowRebirthWarn = '';
+  var lifeMax = Math.max(0, Math.floor(safeNum(S.lifetimeMaxStage, 0)));
+  var curMaxStage = Math.max(0, Math.floor(safeNum(S.maxStage, 0)));
+  if (lifeMax > curMaxStage){
+    lowRebirthWarn = '<div class="m-note m-warn">⚠️ 이전 최고층 <b>' + fmt(lifeMax) + '층</b>보다 낮아 시작 골드가 줄어듭니다'
+      + '<small>지금 Stage ' + fmt(curMaxStage) + ' 기준으로 윤회합니다 · 시작 골드는 이전 최고층 기준의 50%까지 보장 · 계속 올리면 이전만큼 받습니다</small></div>';
+  }
   var h = '<h2>윤회</h2>'
     + '<div class="m-sub">용병단이 모래시계를 뒤집고 첫 걸음으로 되돌아갑니다.</div>'
+    + lowRebirthWarn
     + '<div class="m-big">+' + gain + ' 훈장<small>보유 ' + S.medals + ' → ' + (S.medals + gain) + ' · 누적 ' + nextTotal + '</small></div>'
     + '<div class="m-note">훈장 보너스 · <b>공격 +' + pctText(rebirthAtkMulAt(nextTotal) - 1) + ' · 골드 +' + pctText(rebirthGoldMulAt(nextTotal) - 1) + '</b>'
     + ' (지금 공격 +' + pctText(rebirthAtkMulAt(curTotal) - 1) + ' · 골드 +' + pctText(rebirthGoldMulAt(curTotal) - 1) + ' · 훈장 1개당 공격 +20% / 골드 +15%)</div>'
@@ -1685,6 +1702,7 @@ function hardReset(){
     var p = slotPrefix(activeSlot);           /* 현재 슬롯의 키만 지운다 (다른 슬롯 보존) */
     for (var i = 0; i < keys.length; i++) localStorage.removeItem(p + keys[i]);
     localStorage.removeItem('cg:mailAutoDate');   /* v1.0.15k — 초기화 직후 재진입 시 미수령 우편함이 출석보다 먼저 다시 자동 오픈되도록 */
+    localStorage.removeItem('cg:guided');         /* v1.0.17 — 기록 초기화 시 첫 1분 모집 탭 가이드(.pulse)도 다시 표시 */
   } catch (e) {}
   _saveCache = {};
   _pendingOffline = null;          /* v1.0.12 — 초기화 시 이전 세이브의 대기 보상을 새 상태에 지급하지 않도록 비운다 */
@@ -1701,6 +1719,7 @@ function hardReset(){
   if (typeof invalidateCampRender === 'function') invalidateCampRender();   /* v1.0.15 — 원정 탭 재사용 서명 비우기 */
   renderPartyArt();
   renderTabs();
+  if (typeof initGuide === 'function') initGuide();   /* v1.0.17b — 기록 초기화로 cg:guided 가 지워지면 모집 탭 .pulse 를 바로 다시 표시 */
   closeModal();
   if (typeof fxCanvasSync === 'function') fxCanvasSync();   /* v1.0.12 — 초기화 기본값(이펙트 ON)에 맞춰 #fxCanvas 표시 동기화 */
   saveGame('reset');

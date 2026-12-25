@@ -293,6 +293,8 @@ function defaultState(){
     attDay: 0, attLast: '',        /* 7일 순환 출석체크: attDay 0~6 = 오늘 받을 차례(0=1일차), attLast = 마지막 수령 로컬 날짜 YYYY-MM-DD */
     claimedMail: {},               /* v1.0.15f — 전체 우편 보상함 수령 기록 { 보상 id: 수령 시각 ms } · 윤회·클라우드 저장에도 영구 유지 */
     stage: 1, maxStage: 1,
+    lifetimeMaxStage: 0,   /* 🏅 v1.0.17b — 통산 최고층(회차 무관 기록·랭킹 보호·윤회 경고용) */
+    echoMaxStage: 0,   /* ⚡ v1.0.17 — 전생의 메아리 기준층: 직전 윤회 전 최고층(윤회 시 1회 고정 저장 · 옛 저장은 0 = 비활성) */
     hold: false, bossFail: 0,
     farmMode: 'auto',   /* v1.0.15g — 자동 안전 파밍 하이브리드: 'auto'(기본 안전 파밍) · 'fixed'(이전 층 고정) */
     rebirths: 0, totalGold: 0,
@@ -330,6 +332,8 @@ function stateGroups(){
             attDay: (S.attDay || 0) % 7, attLast: S.attLast || '',
             claimedMail: S.claimedMail || {},
             stage: S.stage, maxStage: S.maxStage,
+            lifetimeMaxStage: Math.max(0, Math.min(LIFETIME_MAX_STAGE_CAP, Math.floor(safeNum(S.lifetimeMaxStage, 0)))),   /* 🏅 v1.0.17b 통산 최고층 */
+            echoMaxStage: Math.max(0, Math.floor(safeNum(S.echoMaxStage, 0))),   /* ⚡ v1.0.17 전생의 메아리 기준층 */
             hold: S.hold, bossFail: S.bossFail, farmMode: S.farmMode === 'fixed' ? 'fixed' : 'auto', rebirths: S.rebirths, totalGold: S.totalGold,
             dungeonAt: S.dungeonAt, freePullAt: S.freePullAt, gemMineAt: S.gemMineAt,
             talents: S.talents, dgTier: S.dgTier, dgSelTier: S.dgSelTier, sanctum: S.sanctum,
@@ -449,6 +453,11 @@ function loadGame(){
     st.pity = ((Math.floor(safeNum(stats.pity, 0)) % PITY_MAX) + PITY_MAX) % PITY_MAX;
     st.stage = clamp(Math.floor(safeNum(stats.stage, 1)), 1, 9999);
     st.maxStage = clamp(Math.floor(safeNum(stats.maxStage, st.stage)), 1, 9999);
+    /* ⚡ v1.0.17 — 전생의 메아리 기준층: 옛 저장(필드 없음)은 0 으로 비활성, 다음 윤회부터 적용. 이상값은 0~99999 로 정규화 */
+    st.echoMaxStage = clamp(Math.floor(safeNum(stats.echoMaxStage, 0)), 0, ECHO_MAX_STAGE_CAP);
+    /* 🏅 v1.0.17b — 통산 최고층. 옛 저장(필드 없음)은 이번 회차 maxStage · 직전 윤회 echoMaxStage 중 높은 값으로 1회 보정해
+       이미 최고층을 찍은 유저의 기록을 보호한다(클라이언트 캐시 cg:rank-best 같은 미신뢰 값은 쓰지 않는다). */
+    st.lifetimeMaxStage = clamp(Math.max(Math.floor(safeNum(stats.lifetimeMaxStage, 0)), st.maxStage, st.echoMaxStage), 0, LIFETIME_MAX_STAGE_CAP);
     /* mile 이 없는 옛 저장: 이미 클리어한 5단위 구간은 수령한 것으로 간주해 소급 지급을 막는다 */
     st.mile = (stats.mile !== undefined && stats.mile !== null)
       ? Math.max(0, Math.floor(safeNum(stats.mile, 0)))
@@ -909,19 +918,48 @@ function midBossGems(stage){ return 8 + Math.floor(Math.max(0, stage) / 10) * 4;
 function bossGems(stage){ return 15 + Math.floor(Math.max(0, stage) / 5) * 5; }
 
 /* ---- 성장 비용 ---- */
-function lvCost(id){
+/* v1.0.17b — 견적(버튼 표시 N·비용)과 실제 구매(doLevelUp)가 공유하는 단일 견적 함수.
+   · lvCostAt(id, lv): 지정 레벨에서 다음 레벨로 올리는 단가 — 실제 결제와 같은 Math.ceil 공식 + LV_MAX·1e100 안전 가드.
+   · quoteLevels(id, budget, maxN): 예산 budget 으로 min(잔여 레벨, maxN) 안에서 살 수 있는 레벨 수 n 과 실제 합계 비용 cost 를 돌려준다.
+     합산은 단가를 하나씩 더하며 같은 방식으로 검사하므로, 표시한 +N·비용과 클릭 후 실제 상승량이 항상 100% 일치한다. */
+function lvCostAt(id, lv){
   var h = HERO_BY_ID[id]; if (!h) return Infinity;
-  var lv = heroLv(id);
-  if (lv >= LV_MAX) return Infinity;
-  return Math.ceil(LV_COST_BASE * Math.pow(LV_COST_G, lv - 1) * (1 + 0.55 * h.grade));
+  lv = Math.floor(safeNum(lv, 1));
+  if (lv < 1 || lv >= LV_MAX) return Infinity;
+  var c = Math.ceil(LV_COST_BASE * Math.pow(LV_COST_G, lv - 1) * (1 + 0.55 * h.grade));
+  if (!isFinite(c) || !(c > 0) || c > LV_COST_SAFE_MAX) return Infinity;
+  return c;
+}
+function lvCost(id, lv){
+  var at = (lv == null) ? heroLv(id) : lv;
+  return lvCostAt(id, at);
+}
+function quoteLevels(id, budget, maxN){
+  var h = HERO_BY_ID[id];
+  if (!h) return {n:0, cost:0, lv:1, remain:0, nextCost:Infinity};
+  var lv = heroLv(id), remain = Math.max(0, LV_MAX - lv);
+  var b = Number(budget);
+  if (!isFinite(b) || !(b > 0)) b = 0;
+  if (b > LV_COST_SAFE_MAX) b = LV_COST_SAFE_MAX;
+  var want = (maxN == null) ? remain : Math.max(0, Math.min(Math.floor(Number(maxN) || 0), remain));
+  var n = 0, total = 0;
+  while (n < want){
+    var c = lvCostAt(id, lv + n);
+    if (!isFinite(c) || (total + c) > b) break;
+    total += c; n++;
+  }
+  var nextC = (lv + n < LV_MAX) ? lvCostAt(id, lv + n) : Infinity;
+  return {n:n, cost:total, lv:lv, remain:remain, nextCost:nextC};
 }
 function lvCostTotal(id, n){
-  var lv = heroLv(id), total = 0;
-  for (var i = 0; i < n; i++){
-    if (lv + i >= LV_MAX) break;
-    total += Math.ceil(LV_COST_BASE * Math.pow(LV_COST_G, lv + i - 1) * (1 + 0.55 * HERO_BY_ID[id].grade));
-  }
-  return total;
+  /* n 레벨의 실제 합계 비용(예산 무제한 견적) — LV_MAX 잔여 레벨까지만 */
+  return quoteLevels(id, LV_COST_SAFE_MAX, n).cost;
+}
+function heroAdaptiveQuote(id){
+  /* [+N] 버튼·구매 공용 견적: 1/N 균등 예산(adaptiveBudget)으로 지금 살 수 있는 최대 레벨과 그 실제 비용 */
+  if (!HERO_BY_ID[id]) return {n:0, cost:0, lv:1, remain:0, nextCost:Infinity};
+  var remain = Math.max(0, LV_MAX - heroLv(id));
+  return quoteLevels(id, adaptiveBudget('hero'), remain);
 }
 function relicCost(id){
   var r = RELIC_BY_ID[id];
@@ -1392,40 +1430,39 @@ function doLevelUp(id, mode, stepHint){
   var role = heroH.role;
   var lv = heroLv(id);
   if (lv >= LV_MAX) return {ok:false, msg:'최고 레벨입니다'};
-  var n = mode === 'max' ? 1 : (mode === '10' ? 10 : (mode === '50' ? 50 : 1));
   if (mode === 'max'){
-    /* 보유 골드가 허용하는 만큼 (또는 LV_MAX 까지) — 소수 회차 캡 없이 전부 */
-    var bought = 0, guard = 0;
-    var guardMax = LV_MAX + 5;
-    while (heroLv(id) < LV_MAX && guard < guardMax){
-      var c = lvCost(id);
-      if (!isFinite(c) || S.gold < c) break;
-      S.gold -= c; setHeroSlotLv(role, heroLv(id) + 1); bought++; guard++;
-    }
-    if (!bought) return {ok:false, msg:'골드가 부족합니다'};
+    /* 현재 골드로 살 수 있는 만큼(또는 LV_MAX 까지) — 견적과 실행이 같은 quoteLevels 를 쓴다 */
+    var qm = quoteLevels(id, S.gold, null);
+    if (qm.n < 1) return {ok:false, msg:'골드가 부족합니다 (필요 ' + fmtGoldText(qm.nextCost) + ')'};
+    S.gold -= qm.cost;
+    setHeroSlotLv(role, lv + qm.n);
     syncUnits(false);
     scheduleSave('level');
-    return {ok:true, n:bought, lv:heroLv(id)};
+    return {ok:true, n:qm.n, lv:heroLv(id)};
   }
   if (mode === 'adaptive'){
-    /* v1.0.15k — 버튼에 찍힌 data-step 을 우선 사용해 표기한 +N 과 실제 적용 레벨 수가 100% 같도록 한다
-       v1.0.15l — [+N] 는 1/N 균등 예산으로 살 수 있는 반응형 개수(adaptiveBtnStep) · data-step 정합성은 유지(없거나 잘못됐을 때만 재계산). */
+    /* v1.0.17b — 버튼에 찍힌 data-step(N) 을 quoteLevels 로 다시 견적해 실제 비용·상승량을 확정한다.
+       · 골드가 그대로면 표시된 N 과 100% 같은 레벨이 오른다.
+       · 그 사이 골드가 줄어 N 을 다 못 사면 살 수 있는 만큼만 올리고 부분 실패 토스트를 남긴다(조용한 무반응 금지). */
     var hintA = parseInt(stepHint, 10);
-    var stepA = (hintA > 0) ? Math.min(hintA, Math.max(1, LV_MAX - lv)) : adaptiveBtnStep('hero', id);
-    if (stepA < 1) return {ok:false, msg:'골드가 부족합니다 (균등 강화 예산 부족 · 필요 ' + fmtGoldText(lvCostTotal(id, 1)) + ')'};
-    var totalA = lvCostTotal(id, stepA);
-    if (!isFinite(totalA) || S.gold < totalA) return {ok:false, msg:'골드가 부족합니다 (균등 강화 예산 부족 · 필요 ' + fmtGoldText(totalA) + ')'};
-    S.gold -= totalA;
-    setHeroSlotLv(role, lv + stepA);
+    var want = (hintA > 0) ? Math.min(hintA, Math.max(0, LV_MAX - lv)) : quoteLevels(id, adaptiveBudget('hero'), null).n;
+    if (want < 1) return {ok:false, msg:'골드가 부족합니다 (필요 ' + fmtGoldText(lvCostAt(id, lv)) + ')'};
+    var qa = quoteLevels(id, S.gold, want);
+    if (qa.n < 1) return {ok:false, msg:'골드가 부족합니다 (필요 ' + fmtGoldText(qa.nextCost) + ')'};
+    S.gold -= qa.cost;
+    setHeroSlotLv(role, lv + qa.n);
     syncUnits(false);
     scheduleSave('level');
-    return {ok:true, n:stepA, lv:heroLv(id), step:stepA};
+    if (qa.n < want) return {ok:true, n:qa.n, lv:heroLv(id), partial:true, msg:'골드가 부족합니다 — +' + qa.n + '만 강화 (Lv ' + heroLv(id) + ')'};
+    return {ok:true, n:qa.n, lv:heroLv(id), step:qa.n};
   }
-  var cost = lvCostTotal(id, n);
-  if (S.gold < cost) return {ok:false, msg:'골드가 부족합니다 (필요 ' + fmt(cost) + ')'};
+  var n = mode === '10' ? 10 : (mode === '50' ? 50 : 1);
+  var capN = Math.min(n, Math.max(0, LV_MAX - lv));
+  var qf = quoteLevels(id, S.gold, n);
+  if (qf.n < capN) return {ok:false, msg:'골드가 부족합니다 (필요 ' + fmtGoldText(lvCostTotal(id, n)) + ')'};
   var before = lv;
-  S.gold -= cost;
-  setHeroSlotLv(role, lv + n);
+  S.gold -= qf.cost;
+  setHeroSlotLv(role, lv + qf.n);
   syncUnits(false);
   scheduleSave('level');
   return {ok:true, n:heroLv(id) - before, lv:heroLv(id)};
@@ -1462,18 +1499,9 @@ function adaptiveBtnStep(kind, id){
   if (!isFinite(s) || s < 0) s = 0;
   return Math.max(0, Math.min(Math.floor(s), remain));
 }
-/* 지정한 골드 예산으로 살 수 있는 최대 레벨 수 (LV_MAX 상한) */
+/* 지정한 골드 예산으로 살 수 있는 최대 레벨 수 (LV_MAX 상한 · quoteLevels 단일 견적) */
 function lvAffordableWithGold(id, gold){
-  var h = HERO_BY_ID[id];
-  if (!h) return 0;
-  var lv = heroLv(id), n = 0, guard = 0;
-  var guardMax = LV_MAX + 5;
-  while (lv < LV_MAX && guard < guardMax){
-    var c = Math.ceil(LV_COST_BASE * Math.pow(LV_COST_G, lv - 1) * (1 + 0.55 * h.grade));
-    if (!isFinite(c) || gold < c) break;
-    gold -= c; lv++; n++; guard++;
-  }
-  return n;
+  return quoteLevels(id, gold, null).n;
 }
 function lvAffordableCount(id){ return lvAffordableWithGold(id, S.gold); }
 /* 지정한 골드 예산으로 올릴 수 있는 궁극기 최대 레벨 수 (maxLv 상한) */
@@ -1660,19 +1688,148 @@ function fastStartStage(){ return 1 + (hasUnlock('fast') ? 2 : 0) + (hasUnlock('
    Stage 30 1회 윤회 ≈ 54,700 G (파티 Lv 20 안팎 즉시 육성) · Stage 45 2회 윤회 ≈ 195만 G (Stage 30+ 골드 감쇠 반영)
    공식의 적 골드는 종류 배율을 뺀 일반 몹 기준이라 보스/중간보스 스테이지에서 윤회해도 값이 출렁이지 않는다.
    0윤회 첫 플레이(쾌속 스타트 해금 전)는 기존과 동일하게 0. */
-function fastStartGold(){
-  var rb = Math.max(0, Math.floor(S.rebirths || 0));
+/* v1.0.17 ⚖️ 210층+ 동적 상한 — 기존 상한 발동 기준은 baseEnemyGold 단독이 아니라
+   fastStartGold() 의 cap 적용 직전 값 ceil(stageGold × 0.5 × rbMul) 이다.
+   · 209층 이하(및 210층): cap = 1e25 → min(직전 값, 1e25) 로 기존과 100% 동일 (불연속 점프 0).
+   · 211층 이상: cap = 1e25 × 1.05^(최고층 - 210) — 무제한 지수 해제가 아닌 완만한 상한.
+   · NaN · Infinity · 음수 입력은 Number.isFinite fallback, 결과는 0 ~ 1e100 JS 안전 범위. */
+function fastStartGoldCap(ms){
+  ms = Math.floor(safeNum(ms, 0));
+  if (!(ms > FAST_START_DYN_FROM)) return FAST_START_GOLD_CAP;
+  var over = ms - FAST_START_DYN_FROM;
+  if (over > 4000) return FAST_START_SAFE_MAX;            /* pow 오버플로 방지 */
+  var cap = FAST_START_GOLD_CAP * Math.pow(FAST_START_DYN_GROW, over);
+  if (!Number.isFinite(cap) || cap < FAST_START_GOLD_CAP) return FAST_START_GOLD_CAP;
+  return Math.min(cap, FAST_START_SAFE_MAX);
+}
+function fastStartGoldAt(rawMax, rb){
+  rb = Math.max(0, Math.floor(safeNum(rb, 0)));
   if (rb === 0 || !hasUnlock('fast')) return 0;
-  var ms = Math.max(REBIRTH_MIN, Math.min(Math.floor(S.maxStage || 0), FAST_START_MAX_STAGE));
-  var stageGold = baseEnemyGold(ms);
+  rawMax = Math.floor(safeNum(rawMax, 0));
+  /* 209층 이하: ms = max(30, min(maxStage, 240)) 로 기존과 완전 동일.
+     210층+: ms = max(30, maxStage) — cap(1.05^층) 이 먼저 걸리므로 원값 단계 상한(240)은 더 이상 필요 없다. */
+  var ms = Math.max(REBIRTH_MIN, rawMax <= FAST_START_DYN_FROM ? Math.min(rawMax, FAST_START_MAX_STAGE) : rawMax);
+  if (ms > FAST_START_STAGE_SAFE) ms = FAST_START_STAGE_SAFE;
+  var stageGold = safeNum(baseEnemyGold(ms), 0);
+  if (!Number.isFinite(stageGold) || !(stageGold > 0)) return 0;
   var rbMul = Math.min(1 + 0.25 * (rb - 1), FAST_START_RB_MUL_CAP);
   var g = Math.ceil(stageGold * 0.5 * rbMul);
-  return Math.min(g, FAST_START_GOLD_CAP);
+  if (!Number.isFinite(g) || !(g > 0)) return 0;
+  var out = Math.min(g, fastStartGoldCap(rawMax));
+  if (!Number.isFinite(out) || !(out > 0)) return 0;
+  return Math.min(out, FAST_START_SAFE_MAX);
+}
+function fastStartGold(){
+  var rb = Math.max(0, Math.floor(safeNum(S && S.rebirths, 0)));
+  if (rb === 0 || !hasUnlock('fast')) return 0;
+  /* v1.0.17b — 시작 골드 = max(이번 회차 S.maxStage 기준, 통산 최고층 기준의 50% 하한)
+     · 통산 최고층(lifetimeMaxStage) 기준 금액의 절반을 하한으로 보장해 실수로 낮은 층에서 윤회해도 회복 가능.
+     · 회차 최고층이 통산 최고층과 같으면 하한이 본값을 넘지 않아 기존과 100% 동일하다. */
+  var runG = fastStartGoldAt(S && S.maxStage, rb);
+  var lifeG = fastStartGoldAt(S && S.lifetimeMaxStage, rb);
+  var floorG = (Number.isFinite(lifeG) && lifeG > 0) ? Math.ceil(lifeG * 0.5) : 0;
+  if (!Number.isFinite(floorG) || !(floorG > 0)) floorG = 0;
+  if (floorG > FAST_START_SAFE_MAX) floorG = FAST_START_SAFE_MAX;
+  var out = Math.max(Number.isFinite(runG) ? runG : 0, floorG);
+  if (!Number.isFinite(out) || !(out > 0)) return 0;
+  return Math.min(out, FAST_START_SAFE_MAX);
+}
+/* v1.0.17 — 시작 골드 적용값: NaN/Infinity/음수 fallback + JS 안전 상한 1e100 */
+function safeStartGoldValue(v){
+  var g = Number(v);
+  if (!Number.isFinite(g) || !(g > 0)) return 0;
+  g = Math.floor(g);
+  return Math.min(g, FAST_START_SAFE_MAX);
+}
+/* v1.0.17 — 보유 골드에 가산할 때도 NaN/Infinity/음수 방지 + 안전 상한 1e100 (기존 보유 골드 합산 경로 보호) */
+function goldSafeAdd(base, add){
+  var a = (typeof base === 'number' && Number.isFinite(base) && base > 0) ? base : 0;
+  var b = (typeof add === 'number' && Number.isFinite(add) && add > 0) ? add : 0;
+  var s = a + b;
+  if (!Number.isFinite(s) || s > FAST_START_SAFE_MAX) s = FAST_START_SAFE_MAX;
+  if (!(s > 0)) s = 0;
+  return s;
+}
+
+/* v1.0.17b — 통산 최고층(lifetimeMaxStage) 동기화: 회차별 S.maxStage 와 비교해 더 높은 값으로만 올린다.
+   · doRebirth() 초기화 직전 · 스테이지 돌파(maxStage 상승) 직후 · dev 패널 이동 시 호출.
+   · 시작 골드 50% 하한(fastStartGold) · 메아리 80% 종료 층수(echoPrevMax) · 윤회 경고가 이 값을 쓴다. */
+function lifetimeMaxStageSync(){
+  if (typeof S === 'undefined' || !S) return 0;
+  var cur = Math.floor(safeNum(S.lifetimeMaxStage, 0));
+  var ms = Math.floor(safeNum(S.maxStage, 0));
+  var v = Math.max(cur > 0 ? cur : 0, ms > 0 ? ms : 0);
+  if (v > LIFETIME_MAX_STAGE_CAP) v = LIFETIME_MAX_STAGE_CAP;
+  S.lifetimeMaxStage = v;
+  return v;
+}
+
+/* ===== ⚡ v1.0.17 전생의 메아리 (메아리 2× 가속) =====
+   윤회 직후 통산 최고층(S.lifetimeMaxStage · 옛 저장은 S.echoMaxStage)의 80%(floor(prevMax × 0.8)) 미만 일반층에서
+   적·아군의 이동·공격 타이머와 층 전환 대기(spawnT)만 ECHO_SPEED_MUL(2)배속한다.
+   · 보스전 · 중간보스전 · 던전: 1배속 (가속 제외)
+   · 스킬 쿨다운(B.cd · skAt) · 궁극기 · 보스 제한시간 · DPS 미터 · 오프라인 보상: 실제 시간(1배) 그대로
+   · 보상(골드 · 재료 · 처치 · 마일스톤)은 기존과 100% 동일 — 1층씩 정상 처리(건너뛰기 없음) */
+function echoPrefOn(){
+  try { return localStorage.getItem(ECHO_PREF_KEY) !== '0'; } catch (e) { return true; }
+}
+function echoSetPref(on){
+  try { localStorage.setItem(ECHO_PREF_KEY, on ? '1' : '0'); } catch (e) {}
+  return !!on;
+}
+function echoPrevMax(){
+  /* v1.0.17b — 메아리 기준층을 통산 최고층(lifetimeMaxStage)으로 통일.
+     → 540층을 찍은 유저가 120층에서 실수 윤회해도 floor(540 × 0.8) = 432층까지 메아리 2× 유지.
+     · 옛 저장 호환을 위해 echoMaxStage 와 높은 쪽을 쓴다(loadGame 보정으로 보통 lifetimeMaxStage ≥ echoMaxStage). */
+  var life = Math.max(0, Math.floor(safeNum(S && S.lifetimeMaxStage, 0)));
+  var echo = Math.max(0, Math.floor(safeNum(S && S.echoMaxStage, 0)));
+  return Math.max(life, echo);
+}
+/* 80% 목표층 floor(직전 최고층 × 0.8) — 이 층에 닿으면 가속 종료 (활성 구간: stage < 이 값) */
+function echoLimitStage(){
+  var m = echoPrevMax();
+  if (!(m > 1)) return 0;
+  var lim = Math.floor(m * ECHO_END_PCT);
+  if (!Number.isFinite(lim) || lim < 0) return 0;
+  return lim;
+}
+function echoInRange(){
+  if (!S) return false;
+  var lim = echoLimitStage();
+  if (lim <= 1) return false;
+  var st = Math.floor(safeNum(S.stage, 1));
+  return st >= 1 && st < lim;
+}
+function echoBossLike(){
+  if (!B) return false;
+  if (B.boss) return true;
+  return B.kind === 'mid' || B.kind === 'boss';
+}
+/* 지금 이 틱이 2배속 대상인지 — 토글 ON · 80% 구간 안 · 보스/중간보스 아님 · 던전 아님 */
+function echoSpeedOn(){
+  if (!S || !B) return false;
+  if (!echoInRange()) return false;
+  if (!echoPrefOn()) return false;
+  if (B.dungeon) return false;
+  if (echoBossLike()) return false;
+  return true;
+}
+/* 아레나 ⚡ 배지 토글 클릭 */
+function echoToggleClick(){
+  var now = echoSetPref(!echoPrefOn());
+  if (typeof toast === 'function'){
+    if (now) toast(echoInRange() && echoBossLike() ? '⚡ 메아리 2× ON — 보스전은 1배속' : '⚡ 메아리 2× ON');
+    else toast('메아리 2× OFF · 정상 속도');
+  }
+  if (typeof echoSyncUi === 'function') echoSyncUi(true);
+  return now;
 }
 
 function doRebirth(){
   if (!canRebirth()) return {ok:false, msg:'Stage ' + REBIRTH_MIN + ' 이상에서만 윤회할 수 있습니다'};
   if (B.dungeon) return {ok:false, msg:'던전 전투 중에는 윤회할 수 없습니다'};
+  /* 🏅 v1.0.17b — 윤회 초기화 전에 통산 최고층을 먼저 갱신(이번 회차 maxStage 보존) */
+  lifetimeMaxStageSync();
   var gain = rebirthMedalGain();
   var beforeRebirths = S.rebirths || 0;
   var beforeUnlocks = {};
@@ -1696,7 +1853,11 @@ function doRebirth(){
   }
   for (var ri = 0; ri < RELICS.length; ri++) S.relics[RELICS[ri].id] = 0;
   for (var ui2 = 0; ui2 < ULTS.length; ui2++) S.ults[ULTS[ui2].id] = 1;
-  S.gold = fastStartGold();
+  S.gold = safeStartGoldValue(fastStartGold());
+  /* ⚡ v1.0.17 / v1.0.17b — 전생의 메아리 기준층: 직전 윤회 전 최고층을 윤회 시 1회 고정 저장(참고용).
+     v1.0.17b 부터 2× 종료 층수는 통산 최고층(lifetimeMaxStage)의 80% 기준(echoPrevMax)이다. */
+  var __echoPrev = Math.max(0, Math.floor(safeNum(S.maxStage, 0)));
+  S.echoMaxStage = (__echoPrev > 1) ? Math.min(__echoPrev, ECHO_MAX_STAGE_CAP) : 0;
   S.stage = fastStartStage();
   S.maxStage = S.stage;
   S.hold = false; S.bossFail = 0;
@@ -1712,6 +1873,8 @@ function doRebirth(){
     var nu = REBIRTH_UNLOCKS[i];
     if (!beforeUnlocks[nu.id] && hasUnlock(nu.id)) newly.push(nu);
   }
+  /* 🏆 v1.0.17 후보 — 윤회 완료(윤회 횟수 증가) 직후 랭킹 기록 변경 알림 (45-rank.js · 웹 전용) */
+  if (typeof rankRecordChanged === 'function' && S.rebirths > beforeRebirths) rankRecordChanged(S);
   return {ok:true, medals:gain, total:S.medals, startStage:S.stage, gold:S.gold, unlocked:newly, relic:relicGain, heroLvReset:heroLvReset};
 }
 
@@ -2009,6 +2172,7 @@ function refreshAfterLoad(){
   if (typeof renderTabs === 'function') renderTabs();
   if (typeof renderPanel === 'function') renderPanel();
   if (typeof updateHud === 'function') updateHud();
+  if (typeof initGuide === 'function') initGuide();   /* v1.0.17b — 불러오기·초기화 뒤 cg:guided 상태에 맞춰 모집 탭 .pulse 동기화 */
   if (typeof bgmSyncBtn === 'function') bgmSyncBtn();
   if (typeof markPanelDirty === 'function') markPanelDirty();
 }
@@ -2036,6 +2200,7 @@ function deleteSaveSlot(n){
   try {
     for (var i = 0; i < SAVE_KEYS.length; i++) localStorage.removeItem(p + SAVE_KEYS[i]);
     localStorage.removeItem('cg:mailAutoDate');   /* v1.0.15k — 새 회차에서는 미수령 우편함이 출석보다 먼저 다시 자동 오픈되도록 */
+    localStorage.removeItem('cg:guided');         /* v1.0.17 — 기록 초기화 시 첫 1분 모집 탭 가이드도 다시 표시 */
   } catch (e) {}
   _saveCache = {};
   S = freshSlotState();

@@ -173,8 +173,9 @@ function partySlotHtml(role){
   h += '<button id="psB10-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="10" data-cost="' + c10 + '"' + (maxed ? ' data-locked="1" disabled' : '') + '>+10<small>' + (maxed ? 'MAX' : fmtGold(c10)) + '</small></button>';
   h += '<button id="psB50-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="50" data-cost="' + c50 + '"' + (maxed ? ' data-locked="1" disabled' : '') + '>+50<small>' + (maxed ? 'MAX' : fmtGold(c50)) + '</small></button>';
   var kA = maxed ? 0 : lvAffordableCount(id);
-  var aStep = maxed ? 0 : adaptiveBtnStep('hero', id);
-  var aCost = maxed ? 0 : lvCostTotal(id, aStep);
+  var aq = heroAdaptiveQuote(id);   /* v1.0.17b — 표시 N·비용·구매가 모두 같은 quoteLevels 견적을 공유 */
+  var aStep = maxed ? 0 : aq.n;
+  var aCost = maxed ? 0 : aq.cost;
   var aLock = (maxed || aStep < 1) ? ' data-locked="1" disabled' : '';
   h += '<button id="psBA-' + id + '" class="btn' + (heroUpDotReady(id) ? ' has-gdot' : '') + '" type="button" data-act="levelUp" data-id="' + id + '" data-mode="adaptive" data-step="' + aStep + '" data-cost="' + aCost + '"' + aLock + '>+' + aStep + '<small>' + (maxed ? 'MAX' : (aStep > 0 ? fmtGold(aCost) : '골드 부족')) + '</small><span class="dot upg-dot" aria-hidden="true"></span></button>';   /* v1.0.15k — 골드 레벨업 🟡 옐로우닷 */
   var maxSmall = maxed ? 'MAX' : (kA > 0 ? ('+' + kA) : '0');
@@ -501,8 +502,9 @@ function heroModalHtml(hero){
   h += '<button id="hmB1-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="1" data-cost="' + c1 + '"' + lock + '>Lv+1 <span class="cost">' + (maxed ? 'MAX' : fmtGold(c1)) + '</span></button>';
   h += '<button id="hmB10-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="10" data-cost="' + c10 + '"' + lock + '>Lv+10 <span class="cost">' + (maxed ? 'MAX' : fmtGold(c10)) + '</span></button>';
   var kM = maxed ? 0 : lvAffordableCount(id);
-  var aStepM = maxed ? 0 : adaptiveBtnStep('hero', id);
-  var aCostM = maxed ? 0 : lvCostTotal(id, aStepM);
+  var aqM = heroAdaptiveQuote(id);   /* v1.0.17b — 모달 표시 N·비용도 같은 견적 */
+  var aStepM = maxed ? 0 : aqM.n;
+  var aCostM = maxed ? 0 : aqM.cost;
   h += '<button id="hmBA-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="adaptive" data-step="' + aStepM + '" data-cost="' + aCostM + '"' + ((maxed || aStepM < 1) ? ' data-locked="1" disabled' : '') + '>Lv+' + aStepM + ' <span class="cost">' + (maxed ? 'MAX' : (aStepM > 0 ? fmtGold(aCostM) : '골드 부족')) + '</span></button>';
   h += '<button id="hmBM-' + id + '" class="btn" type="button" data-act="levelUp" data-id="' + id + '" data-mode="max" data-cost="0"' + lock + '>' + (maxed ? 'Lv MAX' : 'Lv MAX') + '</button>';
   var starTxt;
@@ -1486,8 +1488,9 @@ function patchPartySlot(role, id){
   var maxed = heroLv(id) >= LV_MAX;
   var c1 = maxed ? 0 : lvCost(id), c10 = maxed ? 0 : lvCostTotal(id, 10), c50 = maxed ? 0 : lvCostTotal(id, 50);
   var kA = maxed ? 0 : lvAffordableCount(id);
-  var aStep = maxed ? 0 : adaptiveBtnStep('hero', id);
-  var aCost = maxed ? 0 : lvCostTotal(id, aStep);
+  var aqp = heroAdaptiveQuote(id);   /* v1.0.17b — 경량 패치도 같은 견적 */
+  var aStep = maxed ? 0 : aqp.n;
+  var aCost = maxed ? 0 : aqp.cost;
   setNodeHtml(document.getElementById('psMeta-' + id), partySlotMetaHtml(id));
   setNodeText(document.getElementById('psAtk-' + id), fmt(heroAtkBase(id) * atkMul()));
   setNodeText(document.getElementById('psHp-' + id), fmt(heroHpBase(id) * hpMul()));

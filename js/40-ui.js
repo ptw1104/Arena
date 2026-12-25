@@ -312,8 +312,9 @@ function syncUpgradeCardDots(){
       if (btn){
         lv = heroLv(id);
         remain = Math.max(0, LV_MAX - lv);
-        step = maxed ? 0 : adaptiveBtnStep('hero', id);
-        cost = maxed ? 0 : lvCostTotal(id, step);
+        var aqDot = maxed ? {n:0, cost:0} : heroAdaptiveQuote(id);   /* v1.0.17b — 표시 N·비용 단일 견적 */
+        step = aqDot.n;
+        cost = aqDot.cost;
         dot = maxed ? false : upgDotReadyByStep('hero', id, lv, remain, step);
         patchCostBtn(btn, { cost: cost, step: step, locked: (maxed || step < 1), text: '+' + step, span: maxed ? 'MAX' : (step > 0 ? fmtGold(cost) : '골드 부족') });
         toggleCls(btn, 'has-gdot', dot);
@@ -1355,6 +1356,45 @@ function refreshNewsBadge(){
   toggleCls(document.getElementById('titleSettingsBtn'), 'has-news', unseen);
 }
 
+/* ⚡ v1.0.17 — 전생의 메아리(메아리 2×) 배지 동기화.
+   가속 대상 구간(윤회 직후 ~ 직전 최고층 80% 미만)일 때만 아레나 상단 좌측에 노출하고,
+   ON/OFF 토글 상태(localStorage cg:echo2x) · 보스/던전 대기(1배속) 상태를 반영한다.
+   80%에 도달해 구간이 끝나는 순간 1회 토스트로 자동 종료를 알린다. */
+var _echoWasInRange = false;
+function echoSyncUi(force){
+  if (!S) return false;
+  var inR = (typeof echoInRange === 'function') ? echoInRange() : false;
+  var pref = (typeof echoPrefOn === 'function') ? echoPrefOn() : false;
+  var active = (typeof echoSpeedOn === 'function') ? echoSpeedOn() : false;
+  if (_echoWasInRange && !inR && pref && typeof toast === 'function'){
+    toast('전생의 메아리 종료 — 정상 속도');
+  }
+  _echoWasInRange = inR;
+  var el = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('echoBadge') : null;
+  if (!el) return inR;
+  if (el.hidden === inR) el.hidden = !inR;
+  toggleCls(el, 'on', pref && active);
+  toggleCls(el, 'off', !pref);
+  toggleCls(el, 'paused', pref && !active);
+  var stateTxt = pref ? 'ON' : 'OFF';
+  var stateEl = document.getElementById('echoState');
+  if (stateEl && stateEl.textContent !== stateTxt) stateEl.textContent = stateTxt;
+  var noteEl = document.getElementById('echoNote');
+  if (noteEl){
+    var noteShow = inR && pref && !active;
+    if (noteEl.hidden === noteShow) noteEl.hidden = !noteShow;
+    var noteTxt = (B && B.dungeon) ? '던전 1×' : '보스전 1×';
+    if (noteShow && noteEl.textContent !== noteTxt) noteEl.textContent = noteTxt;
+  }
+  if (el.setAttribute){
+    var lim = (typeof echoLimitStage === 'function') ? echoLimitStage() : 0;
+    el.setAttribute('aria-pressed', pref ? 'true' : 'false');
+    el.setAttribute('data-echo-active', active ? '1' : '0');
+    el.setAttribute('aria-label', '전생의 메아리 2배속 ' + stateTxt + (lim > 0 ? ' · Stage ' + lim + ' 도달 시 종료' : ''));
+  }
+  return inR;
+}
+
 function updateHud(){
   if (!S) return;
   setText('#stageVal', String(S.stage));
@@ -1404,6 +1444,8 @@ function updateHud(){
     if (btn.setAttribute && (!btn.getAttribute || btn.getAttribute('aria-label') !== bAria)) btn.setAttribute('aria-label', bAria);
     setHidden('#stageLoopBanner', btn.hidden);
   }
+  /* ⚡ 전생의 메아리 배지 — 가속 구간일 때만 아레나 상단 좌측 노출 */
+  if (typeof echoSyncUi === 'function') echoSyncUi();
   /* 📅 출석 버튼 — 오늘 아직 안 받았으면 붉은 알림 점(.dot) */
   var attBtn = document.getElementById('attendanceBtn');
   if (attBtn){
@@ -1546,6 +1588,9 @@ function updateHud(){
   if (arBtn){
     var arShow = (typeof arenaRebirthReady === 'function') ? !!arenaRebirthReady() : false;
     if (arBtn.hidden !== !arShow) arBtn.hidden = !arShow;
+    /* 🏆 v1.0.17 후보 — 윤회 가능 상태가 되면 .pulse-glow 강조 (준비 상태 동안 반복 · 준비 해제 시 즉시 제거) */
+    if (arShow && typeof triggerRebirthPulse === 'function') triggerRebirthPulse();
+    else if (!arShow && typeof toggleCls === 'function') toggleCls(arBtn, 'pulse-glow', false);
   }
   /* 📅 상단 출석 버튼(.pending)은 바로 위 출석 블록에서 attendancePendingToday() 로 갱신된다 */
 
@@ -1668,4 +1713,47 @@ function stopLoop(){
   _loopSeq++;
   if (_rafId && typeof cancelAnimationFrame === 'function'){ try { cancelAnimationFrame(_rafId); } catch (e) {} }
   _rafId = 0;
+}
+
+/* ═══════════ 🏆 v1.0.17 후보 — 첫 1분 동선 가이드 · 윤회 준비 펄스 (@제미나이 #292 매핑) ═══════════
+   · 첫 1분 동선: localStorage 'cg:guided' 가 없으면 [모집] 탭(#tabRecruit)에 .pulse 강조.
+     원안의 #quest-btn(첫 강화·모집) 은 이 게임의 4탭 구조에 없는 ID 라, 실제 DOM ID 인 #tabRecruit(모집 — 첫 용병 뽑기)로 매핑했다.
+   · 해당 버튼을 누르면 'cg:guided' = '1' 저장 + 강조 해제 (아래 capture 클릭 리스너).
+   · 윤회 준비 펄스: 아레나 원클릭 윤회 버튼(#arenaRebirthBtn · 원안 #rebirth-btn 대응)이 윤회 가능 상태로 나타나면 .pulse-glow 강조.
+     triggerRebirthPulse() 는 1.5초 강조를 반복 호출하며, updateHud() 가 준비 상태인 동안 계속 강조를 유지한다. */
+var GUIDE_KEY = 'cg:guided';
+function guideDone(){
+  try { return localStorage.getItem(GUIDE_KEY) === '1'; } catch (e) { return false; }
+}
+function markGuideDone(){
+  try { localStorage.setItem(GUIDE_KEY, '1'); } catch (e) {}
+  var b = document.getElementById('tabRecruit');
+  if (b) toggleCls(b, 'pulse', false);
+}
+function initGuide(){
+  var b = document.getElementById('tabRecruit');
+  if (!b) return false;
+  if (guideDone()){ toggleCls(b, 'pulse', false); return false; }
+  toggleCls(b, 'pulse', true);
+  return true;
+}
+function triggerRebirthPulse(){
+  var e = document.getElementById('arenaRebirthBtn');
+  if (!e || e.hidden) return false;
+  if (e.classList && e.classList.contains('pulse-glow')) return true;
+  toggleCls(e, 'pulse-glow', true);
+  setTimeout(function(){ toggleCls(e, 'pulse-glow', false); }, 1500);
+  return true;
+}
+if (typeof document !== 'undefined'){
+  /* 첫 1분 강조 대상([모집] 탭)을 누르면 안내 완료로 기록하고 강조 해제 */
+  document.addEventListener('click', function(e){
+    if (guideDone()) return;
+    var t = e && e.target;
+    var hit = null;
+    try { hit = (t && typeof t.closest === 'function') ? t.closest('#tabRecruit') : null; } catch (err) { hit = null; }
+    if (hit) markGuideDone();
+  }, true);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ initGuide(); });
+  else { try { initGuide(); } catch (e) {} }
 }

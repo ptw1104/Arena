@@ -1222,7 +1222,7 @@ function patchCamp(){
   setCampText('campMedalGain', '+' + medals + ' 훈장');
   setCampHtml('campRebNeed', '필요 <b>Stage ' + REBIRTH_MIN + '</b> (현재 ' + S.maxStage + ')');
   setCampHtml('campRebMedals', '보유 훈장 <b>' + S.medals + '</b> · 누적 <b>' + S.medalTotal + ' → ' + (S.medalTotal + medals) + '</b>');
-  setCampHtml('campRebBonus', '영구 효과 피해 <b>+' + pctText(rebirthAtkMulAt(S.medalTotal + medals) - 1) + '</b> · 골드 <b>+' + pctText(rebirthGoldMulAt(S.medalTotal + medals) - 1) + '</b>');
+  setCampHtml('campRebBonus', '영구 효과 : 피해 <b>+' + pctText(rebirthAtkMulAt(S.medalTotal + medals) - 1) + '</b> 골드 <b>+' + pctText(rebirthGoldMulAt(S.medalTotal + medals) - 1) + '</b>');
   var rcard = document.getElementById('campRebirthCard');
   if (rcard && rcard.classList) toggleCls(rcard, 'can', can);
   var rbtn = document.getElementById('campRebirthBtn');
@@ -1358,7 +1358,7 @@ function rebirthCardHtml(){
     + '<div class="camp-inline">'
     + '<span id="campRebNeed">필요 <b>Stage ' + REBIRTH_MIN + '</b> (현재 ' + S.maxStage + ')</span>'
     + '<span id="campRebMedals">보유 훈장 <b>' + S.medals + '</b> · 누적 <b>' + S.medalTotal + ' → ' + (S.medalTotal + medals) + '</b></span>'
-    + '<span id="campRebBonus">영구 효과 피해 <b>+' + pctText(rebirthAtkMulAt(S.medalTotal + medals) - 1) + '</b> · 골드 <b>+' + pctText(rebirthGoldMulAt(S.medalTotal + medals) - 1) + '</b></span>'
+    + '<span id="campRebBonus">영구 효과 : 피해 <b>+' + pctText(rebirthAtkMulAt(S.medalTotal + medals) - 1) + '</b> 골드 <b>+' + pctText(rebirthGoldMulAt(S.medalTotal + medals) - 1) + '</b></span>'
     + '<span id="campRebMileHint" class="camp-mile-hint">💰 이미 돌파한 5·10·15… 재도달 시 돌파 골드 100% 재지급</span>'
     + '</div>'
     + '<div class="kept-rows">'

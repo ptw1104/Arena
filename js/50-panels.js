@@ -1046,6 +1046,10 @@ function relicSumBarHtml(){
   h += '</div>';
   return h;
 }
+function relicLevelLabel(id, lv){
+  var max = relicMaxLv(id);
+  return 'Lv ' + lv + (isFinite(max) ? '/' + max : ' / ∞');
+}
 function renderRelics(){
   var el = document.getElementById('v-relics');
   if (!el) return;
@@ -1066,7 +1070,7 @@ function renderRelics(){
     var aCostR = maxed ? 0 : relicCostTotal(r.id, Math.min(aStepR, relicRemain(r.id)));
     var aLockR = (maxed || aStepR < 1) ? ' data-locked="1" disabled' : '';
     var lock = maxed ? ' data-locked="1" disabled' : '';
-    var lvText = inf ? ('Lv ' + lv + ' / ∞') : (awLv > 0 ? ('Lv ' + r.maxLv + ' ✨' + awLv) : ('Lv ' + lv + '/' + r.maxLv));
+    var lvText = relicLevelLabel(r.id, lv);
     var awBadge = (aw && lv >= r.maxLv) ? ('<span class="inf-tag awaken-tag">✨각성</span>') : '';
     h += '<div class="card relic-slim' + (maxed ? ' maxed' : '') + (inf ? ' inf' : '') + (aw ? ' awaken' : '') + '" data-relic-card="' + r.id + '">'
       + '<div class="rs-info">'
@@ -1558,7 +1562,7 @@ function patchRelicCard(id){
   var c50 = maxed ? 0 : relicCostTotal(id, Math.min(50, relicRemain(id)));
   var aStep = maxed ? 0 : adaptiveBtnStep('relic', id);
   var aCost = maxed ? 0 : relicCostTotal(id, Math.min(aStep, relicRemain(id)));
-  setNodeText(document.getElementById('rlLv-' + id), inf ? ('Lv ' + lv + ' / ∞') : (awLv > 0 ? ('Lv ' + r.maxLv + ' ✨' + awLv) : ('Lv ' + lv + '/' + r.maxLv)));
+  setNodeText(document.getElementById('rlLv-' + id), relicLevelLabel(r.id, lv));
   setNodeText(document.getElementById('rlVal-' + id), relicValueText(id));
   setNodeText(document.getElementById('rlNx-' + id), maxed ? '최대치 달성' : ('→ ' + relicNextText(id)));
   patchCostBtn(document.getElementById('rlB1-' + id), { cost: c1, locked: maxed, span: maxed ? 'MAX' : fmtGold(c1) });

@@ -20,6 +20,21 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Quiet) as server, sync_playwright() a
     assert page.evaluate("""() => ULTS.every(u => ultCostTotal(u.id,9998)<1e250 &&
       ultAffordableWithGold(u.id,1e250)===9998) &&
       RELICS.filter(r=>r.awaken).every(r=>relicCostTotal(r.id,9999)<1e250)""")
+    assert page.evaluate("""() => {
+      renderRelics();
+      return RELICS.filter(r => r.awaken).every(r => {
+        const label = () => document.getElementById('rlLv-' + r.id).textContent;
+        if (label() !== 'Lv 0/9999') return false;
+        for (const lv of [299, 300, 301, 9999]) {
+          S.relics[r.id] = lv;
+          patchRelicCard(r.id);
+          if (label() !== 'Lv ' + lv + '/9999') return false;
+          renderRelics();
+          if (label() !== 'Lv ' + lv + '/9999') return false;
+        }
+        return true;
+      });
+    }""")
     for lv in (1301, 9999, 10000):
         assert page.evaluate("""lv => {
           ULTS.forEach(u=>S.ults[u.id]=lv);

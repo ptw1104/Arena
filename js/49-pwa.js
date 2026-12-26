@@ -61,7 +61,7 @@ var CA_PWA_GUIDE = {
   'ios-safari': {
     label: '아이폰 · 아이패드 사파리',
     steps: [
-      '사파리 <b>공유 버튼</b> <span class="ca-ig-key">⬆️</span> 을 누릅니다<small>사파리 하단 가운데(아이패드는 오른쪽 위)에 있어요</small>',
+      '사파리 <b>공유 버튼</b> <span class="ca-ig-key">⬆️</span> 을 누릅니다<small>사파리 하단 가운데(아이패드는 오른쪽 위)에 있습니다</small>',
       '나타난 메뉴를 아래로 스크롤해 <b>「홈 화면에 추가」</b>를 탭합니다',
       '오른쪽 위 <b>「추가」</b>를 누르면 홈 화면에 <b>크림슨 아레나</b> 아이콘이 생깁니다'
     ],
@@ -74,7 +74,7 @@ var CA_PWA_GUIDE = {
       '메뉴에서 <b>「홈 화면에 추가」</b> 또는 <b>「앱 설치」</b>를 탭합니다',
       '오른쪽 위 <b>「추가」</b>를 누르면 홈 화면에 <b>크림슨 아레나</b> 아이콘이 생깁니다'
     ],
-    note: '메뉴에 항목이 없다면 사파리로 이 주소를 열어 공유 버튼 → 「홈 화면에 추가」를 이용해 주세요.'
+    note: '메뉴에 항목이 없다면 사파리로 이 주소를 열어 공유 버튼 → 「홈 화면에 추가」를 이용하십시오.'
   },
   'android': {
     label: '안드로이드 크롬',
@@ -83,7 +83,7 @@ var CA_PWA_GUIDE = {
       '<b>「홈 화면에 추가」</b> → <b>「설치」</b>(또는 「앱 설치」)를 탭합니다',
       '팝업에서 <b>「설치」</b>를 누르면 홈 화면에 추가되고 앱처럼 실행됩니다'
     ],
-    note: '삼성 인터넷은 하단 메뉴(☰) → 「현재 페이지 추가」 → 「홈 화면」에서도 추가할 수 있어요.'
+    note: '삼성 인터넷은 하단 메뉴(☰) → 「현재 페이지 추가」 → 「홈 화면」에서도 추가할 수 있습니다.'
   },
   'desktop': {
     label: 'PC 브라우저 (크롬 · 엣지 등)',
@@ -92,7 +92,7 @@ var CA_PWA_GUIDE = {
       '보이지 않으면 브라우저 오른쪽 위 <b>메뉴(⋮ 또는 ⋯)</b> → <b>「크림슨 아레나 설치…」</b> 또는 <b>「앱 설치」</b>를 누릅니다',
       '설치를 누르면 바탕화면과 앱 목록에 추가되어 독립된 앱 창으로 열립니다'
     ],
-    note: '이 브라우저가 설치 팝업을 지원하지 않는다면 모바일(사파리·크롬)에서 공유/메뉴 → 「홈 화면에 추가」를 이용해 주세요.'
+    note: '이 브라우저가 설치 팝업을 지원하지 않는다면 모바일(사파리·크롬)에서 공유/메뉴 → 「홈 화면에 추가」를 이용하십시오.'
   }
 };
 
@@ -104,11 +104,11 @@ function caPwaGuideHtml(){
   h += '<div class="ca-ig-top">'
     + '<span class="ca-ig-crest"><img src="assets/gui/moon_eye_icon.webp" alt="" aria-hidden="true" draggable="false"></span>'
     + '<h2 id="caInstallGuideTitle">📲 앱처럼 홈 화면에 추가</h2>'
-    + '<p class="ca-ig-sub">크림슨 아레나를 홈 화면 아이콘으로 만들어 주소창 없는 전체 화면 앱처럼 실행하세요.</p>'
+    + '<p class="ca-ig-sub">크림슨 아레나를 홈 화면 아이콘으로 만들어 주소창 없는 전체 화면 앱처럼 실행하십시오.</p>'
     + '</div>';
   if (inapp){
-    h += '<div class="ca-ig-warn">지금은 앱 안의 내장 브라우저로 보고 있어요. 먼저 오른쪽 위(또는 아래) 메뉴에서 '
-      + '<b>「' + (caPwaIsIOS() ? 'Safari로 열기' : '브라우저(크롬 등)로 열기') + '」</b>를 누른 뒤 아래 순서대로 진행해 주세요.</div>';
+    h += '<div class="ca-ig-warn">지금은 앱 안의 내장 브라우저로 보고 있습니다. 먼저 오른쪽 위(또는 아래) 메뉴에서 '
+      + '<b>「' + (caPwaIsIOS() ? 'Safari로 열기' : '브라우저(크롬 등)로 열기') + '」</b>를 누른 뒤 아래 순서대로 진행하십시오.</div>';
   }
   h += '<div class="ca-ig-plat"><span>기기별 안내</span><b>' + g.label + '</b></div>';
   h += '<ol class="ca-ig-steps">';
@@ -173,7 +173,7 @@ function caPwaInstallSectionInnerHtml(){
   }
   if (window._caAppInstalled){
     return '<div class="set-install-status" role="status"><b>✅ 홈 화면에 추가가 완료되었습니다</b>'
-      + '<span>홈 화면의 크림슨 아레나 아이콘을 눌러 앱처럼 실행해 주세요.</span></div>';
+      + '<span>홈 화면의 크림슨 아레나 아이콘을 눌러 앱처럼 실행하십시오.</span></div>';
   }
   var ready = !!window._caInstallPrompt;
   return '<button class="btn set-install-btn" id="setInstallBtn" type="button" data-act="installApp" aria-label="앱처럼 홈 화면에 추가">'
@@ -221,7 +221,7 @@ function caPwaInstallClick(){
         if (outcome === 'accepted'){
           if (typeof toast === 'function') toast('📲 홈 화면에 추가를 시작합니다…');
         } else if (outcome === 'dismissed'){
-          if (typeof toast === 'function') toast('설치를 취소했습니다 — 언제든 ⚙️ 설정에서 다시 추가할 수 있어요');
+          if (typeof toast === 'function') toast('설치를 취소했습니다 — 언제든 ⚙️ 설정에서 다시 추가할 수 있습니다');
         }
         caPwaSyncSettingsSection();
       }).catch(function(){ caPwaSyncSettingsSection(); });

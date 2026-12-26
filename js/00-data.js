@@ -523,8 +523,15 @@ var STAT_G = 1.145;         /* 레벨당 스탯 (등급 가산은 GRADE_GROW) */
 var STAR_ATK = 0.28, STAR_HP = 0.34;             /* ★1~★5 일반 별 승급 배율 */
 var STAR_TRANS_ATK = 0.32, STAR_TRANS_HP = 0.38; /* ★6~★10 붉은 별 초월 배율 */
 var STAR_MAX = 10;
-var LV_COST_BASE = 18, LV_COST_G = 1.16, LV_MAX = 999;
-var LV_COST_SAFE_MAX = 1e100;   /* v1.0.17b — 레벨 비용 합산 안전 상한(부동소수점·Infinity 가드) */
+/* v1.1.0b — 영웅 레벨 상한 LV_MAX = 9999 · Lv1000+ 는 비용 성장률이 1.16 → 1.035 로 점진 완화되는 소프트캡(0.1% 단위 없음 · 골드/비용 Infinity·NaN 가드 유지)
+   · 2000 초과 구간은 heroLevelScale() 이 성장률 1.002 로 완만하게 이어받아 스탯 Infinity 를 막는다(지피티 v1.1.0b 수정안).
+   · 비용 안전 상한 1e250 · 지갑 골드 안전 상한 WALLET_GOLD_SAFE_MAX(윤회 시작골드 상한 FAST_START_SAFE_MAX=1e100 은 그대로 유지). */
+var LV_COST_BASE = 18, LV_COST_G = 1.16, LV_MAX = 9999;
+var LV_SOFT_FROM = 1000, LV_SOFT_FLOOR = 1.035, LV_SOFT_TAU = 200;
+var LV_COST_SAFE_MAX = 1e250;   /* v1.1.0b — 레벨 비용 합산 안전 상한(Lv9999 총 강화비용 약 1.67e212 < 1e250) */
+var WALLET_GOLD_SAFE_MAX = 1e250;   /* v1.1.0b — goldSafeAdd 최종 상한(보유 골드 지갑). 윤회 시작골드 상한(FAST_START_SAFE_MAX)과 별개 */
+var LV_LEVEL_SCALE_SOFT_FROM = 2000;   /* v1.1.0b — 이 레벨까지는 heroLvGrow(등급 성장률) 그대로, 이후는 1.002/레벨 */
+var LV_LEVEL_SCALE_LATE = 1.002;
 /* star -> star+1 에 필요한 중복 수 (★5→★6부터는 붉은 별 초월 각성) */
 var STAR_NEED = [0, 1, 2, 3, 5, 3, 5, 8, 12, 20];
 var SOUL_PER_DUP = 10;             /* ★10(최대) 중복 → 그 영웅 등급의 영혼 파편 +10 */
@@ -551,12 +558,12 @@ var SAVE_PREFIX = 'cg:';
 /* ===== v1.0.5 운영 — 공지 · 업데이트 노트 / 건의 · 버그 제보 / 개인정보처리방침 =====
    · PATCH_NOTE_VER 이 바뀌면 ⚙️ 설정 버튼과 📜 공지 · 업데이트 노트 버튼에 NEW 룬 젬(◆)이 다시 켜진다.
    · 한 번 열어보면 localStorage 'cg:newsSeen' 에 이 버전이 기록되어 NEW 표시가 사라진다(슬롯 공용). */
-var PATCH_NOTE_VER = 'v1.0.17';
+var PATCH_NOTE_VER = 'v1.1.0';
 var PATCH_NOTE_SEEN_KEY = 'cg:newsSeen';
 var EVENT_NOTE_SEEN_KEY = 'cg:eventSeen';   /* v1.0.11 — 🎉 이벤트 탭 NEW 점 읽음 기록 (패치노트와 같은 패턴 · 슬롯 공용) */
 var BUG_REPORT_FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSc7d5fZm0f9OLauH125fcuOD3-6GCq1CsxzMWdq-7FyGn3HVw/viewform';
 var PRIVACY_UPDATED = '2026-12-24';
-var SAVE_BACKUP_TIP = '브라우저 방문 기록/캐시를 지우면 로컬 저장 데이터가 사라질 수 있으니 주기적으로 세이브 코드를 백업해 주세요.';
+var SAVE_BACKUP_TIP = '브라우저 방문 기록/캐시를 지우면 로컬 저장 데이터가 사라질 수 있으니 주기적으로 세이브 코드를 백업해 주십시오.';
 var HOME_SCREEN_TIP = '📱 아이폰 사파리: 공유 → 홈 화면에 추가 / 안드로이드 크롬: 메뉴 → 홈 화면에 추가로 앱처럼 실행 가능';
 
 /* 📢 공지사항 — 📜 공지 · 업데이트 노트 모달 상단 */
@@ -569,12 +576,12 @@ var NEWS_NOTICES = [
   {icon:'🚫', title:'현질·과금 유도 없는 순수 방치형 RPG',
    lines:[
      '유료 패키지나 과금 유도가 전혀 없는, 오직 플레이와 성장의 재미에 집중한 부담 없는 게임입니다.',
-     '출퇴근길이나 쉬는 시간에 가볍게 켜 두고 즐겨 주세요!'
+     '출퇴근길이나 쉬는 시간에 가볍게 켜 두고 즐겨 주십시오!'
    ]},
   {icon:'🛡️', title:'크림슨 아레나: 무한 윤회에 오신 것을 환영합니다',
    lines:[
      '붉은 달 아래, 끝없는 윤회의 투기장입니다. 탱커·딜러·힐러 3인 파티가 자동으로 싸우고, 화면을 탭하면 지휘 강타로 추가 피해를 줍니다.',
-     '처음이시라면 ⚙️ 설정 → ❓ 초보자 도움말에서 전투·모집·시너지·던전·윤회의 기본을 확인해 보세요.'
+     '처음이시라면 ⚙️ 설정 → ❓ 초보자 도움말에서 전투·모집·시너지·던전·윤회의 기본을 확인하십시오.'
    ]},
   {icon:'🧪', title:'오픈 베타 운영 안내',
    lines:[
@@ -592,7 +599,7 @@ var NEWS_NOTICES = [
    lines:[SAVE_BACKUP_TIP, HOME_SCREEN_TIP]},
   {icon:'💬', title:'건의 · 버그 제보',
    lines:[
-     '겪으신 버그나 바라는 점은 ⚙️ 설정 → 💬 건의 · 버그 제보로 보내 주세요. 로그인 없이 누구나 응답할 수 있습니다.'
+     '겪으신 버그나 바라는 점은 ⚙️ 설정 → 💬 건의 · 버그 제보로 보내 주십시오. 로그인 없이 누구나 응답할 수 있습니다.'
    ]}
 ];
 
@@ -615,6 +622,11 @@ var EVENT_NOTE_VER = EVENT_NOTES[0].id;
    단일 소스: 인게임 [공지 | 이벤트 | 패치노트] 모달과 웹 updates.html 모두 이 배열을 읽는다.
    detail 은 updates.html 의 '📝 자세히 보기' 문단 전용(인게임 탭에서는 표시하지 않음). */
 var PATCH_NOTES = [
+  {ver:'v1.1.0', date:'2026-12-27', title:'영웅 잠재능력과 성장 확장', items:[
+    '영웅마다 잠재능력 슬롯 3개가 열립니다. 전설 잠재능력을 다시 뽑기 전에 확인창이 표시됩니다.',
+    '영웅과 궁극기, 각성 유물을 9999레벨까지 강화할 수 있습니다.',
+    '10층마다 받는 보석이 늘어납니다. 이미 돌파한 층의 차액도 한 번 지급됩니다.'
+  ], detail:'받는 피해 감소 효과는 곱연산으로 적용됩니다.'},
   {ver:'v1.0.17', date:'2026-12-25', title:'210층+ 윤회 시작 골드 동적 상한 · 전생의 메아리(메아리 2×) 가속 · TOP 20 랭킹', items:[
      '⚖ 윤회 시작 골드 210층+ 동적 상한 — 209층 이하(기존 1e25 캡 구간)는 100% 그대로, 210층부터는 직전 최고층에 따라 1e25에서 완만히 오르는 상한(층당 ×1.05)이 적용됩니다. 240 · 537층이 같은 출발선을 받던 문제를 해결합니다',
      '⚡ 전생의 메아리(메아리 2×) 가속 토글 — 윤회 직후 통산 최고층의 80% 미만 구간에서 일반층 전투 속도 · 층 전환 대기만 2배속. 아레나 상단 ⚡ 배지로 ON/OFF 할 수 있고 80%에 닿으면 자동 종료됩니다 (보스 · 중간보스 · 던전은 1배속 · 보상 100% 동일 · 스킬 쿨다운 · 오프라인 보상은 실제 시간 그대로)',

@@ -3808,6 +3808,90 @@ html.low-power .boss-btn.retry{ animation: none; opacity: 1; }
 @keyframes echoBoltPulse{ 0%,100%{ opacity:.72; transform:scale(1); } 50%{ opacity:1; transform:scale(1.14); } }
 @media (prefers-reduced-motion: reduce){ .echo-badge.on .eb-ic{ animation:none; } }
 
+/* ===== v1.1.0 — 잠재능력 3슬롯 (영웅 상세 모달 안 · 기존 레이아웃·배너 틀 무변경 · 신규 선택자만 추가) ===== */
+.pot{ margin-top:8px; padding:9px 9px 8px; border-radius:10px; border:1px solid rgba(216,177,92,.45); background:linear-gradient(180deg,#171523 0%,#0f1019 100%); text-align:left; }
+.pot-head{ display:flex; align-items:center; justify-content:space-between; gap:4px 6px; flex-wrap:wrap; }
+.pot-title{ font-family:'Galmuri11','Pretendard',sans-serif; font-size:12.5px; font-weight:800; color:var(--gold); letter-spacing:.02em; }
+.pot-ceil{ font-family:'JetBrains Mono',monospace; font-size:9.5px; color:#d9cba9; }
+.pot-sub{ margin-top:2px; font-size:9.5px; color:var(--dim); }
+.pot-list{ display:flex; flex-direction:column; gap:5px; margin-top:6px; }
+.pot-row{ display:flex; align-items:center; justify-content:space-between; gap:6px; min-height:36px; padding:5px 8px; border-radius:6px; border:1px solid var(--line); border-left:3px solid var(--gc, #4a4f63); background:linear-gradient(180deg,#1d2233 0%,#141826 100%); }
+.pot-row.pg0{ --gc:#9aa7bd; } .pot-row.pg1{ --gc:#5aa9ff; } .pot-row.pg2{ --gc:#b47cff; } .pot-row.pg3{ --gc:#f2c14e; }
+.pot-row.empty{ --gc:#4a4f63; }
+.pot-row.locked{ box-shadow:inset 0 0 0 1px rgba(242,193,78,.35); }
+.pot-line{ display:flex; align-items:center; gap:6px; min-width:0; flex:1 1 auto; flex-wrap:wrap; }
+.pot-grade{ flex:0 0 auto; padding:1px 5px; border-radius:3px; font-size:9px; font-weight:800; line-height:1.4; color:#0c0e14; background:#9aa7bd; }
+.pot-grade.pg0{ background:#9aa7bd; } .pot-grade.pg1{ background:#5aa9ff; } .pot-grade.pg2{ background:#b47cff; } .pot-grade.pg3{ background:#f2c14e; }
+.pot-name{ font-size:11.5px; color:var(--ink); font-weight:700; }
+.pot-name b{ font-family:'JetBrains Mono',monospace; color:#ffe9a8; font-weight:700; }
+.pot-empty{ font-size:11px; color:var(--dim); }
+.pot-lock{ flex:0 0 auto; min-width:46px; min-height:28px; padding:0 7px; border-radius:5px; border:1px solid var(--line2); background:linear-gradient(180deg,#1c2336,#0f1320); color:var(--muted); font-size:10.5px; font-weight:800; }
+.pot-lock.on{ border-color:#9c7c3c; color:#ffe4ab; background:linear-gradient(180deg,#413318,#241d10); }
+.pot-foot{ display:flex; justify-content:space-between; align-items:center; gap:4px 6px; flex-wrap:wrap; margin-top:7px; font-size:10px; }
+.pot-have{ color:var(--muted); font-family:'JetBrains Mono',monospace; font-size:9.5px; }
+.pot-have b{ color:#ffe9a8; }
+.pot-req{ color:#d9cba9; font-family:'JetBrains Mono',monospace; font-size:9.5px; }
+.pot-req.warn{ color:#ff9da6; }
+.pot-actions{ display:flex; gap:6px; margin-top:7px; }
+.pot-actions .btn{ flex:1 1 0; min-height:40px; font-size:11.5px; padding:4px 6px; white-space:normal; line-height:1.2; }
+.pot-actions .pot-odds-btn{ flex:0 0 auto; min-width:92px; color:#cdd4e4; }
+.pot-roll{ font-weight:900; }
+.pot-cmp-title{ margin-top:6px; font-size:10.5px; color:#ffe9a8; font-weight:800; }
+.pot-cmp-head{ display:flex; justify-content:space-between; margin-top:5px; padding:0 2px; font-size:9.5px; color:var(--dim); }
+.pot-cmp-rows{ display:flex; flex-direction:column; gap:5px; margin-top:3px; }
+.pot-cmp-row{ display:flex; align-items:stretch; gap:4px; }
+.pot-cmp-cell{ flex:1 1 0; min-width:0; display:flex; align-items:center; gap:4px; flex-wrap:wrap; padding:5px 6px; border-radius:6px; border:1px solid var(--line); border-left:3px solid var(--gc,#4a4f63); background:linear-gradient(180deg,#1d2233,#141826); font-size:10.5px; }
+.pot-cmp-cell.pg0{ --gc:#9aa7bd; } .pot-cmp-cell.pg1{ --gc:#5aa9ff; } .pot-cmp-cell.pg2{ --gc:#b47cff; } .pot-cmp-cell.pg3{ --gc:#f2c14e; }
+.pot-cmp-cell.empty{ --gc:#4a4f63; }
+.pot-cmp-cell .pot-name{ font-size:10.5px; }
+.pot-cmp-cell .pot-grade{ font-size:8.5px; padding:1px 4px; }
+.pot-cmp-arrow{ align-self:center; color:var(--gold); font-size:11px; font-weight:800; }
+.pot-mini-lock{ font-style:normal; font-size:8.5px; color:#ffe4ab; }
+.pot-odds{ margin-top:7px; padding:7px; border-radius:8px; border:1px dashed rgba(216,177,92,.4); background:#0d1119; }
+.pot-odds-top{ font-size:10px; color:#ffe9a8; }
+.pot-odds-sub{ margin-top:2px; font-size:9px; color:var(--muted); line-height:1.45; }
+.pot-table-wrap{ margin-top:5px; overflow-x:auto; }
+.pot-table{ width:100%; border-collapse:collapse; font-family:'JetBrains Mono',monospace; font-size:8.5px; color:#cdd4e4; }
+.pot-table th{ color:var(--gold); font-weight:700; padding:2px; border-bottom:1px solid var(--line2); font-size:8.5px; text-align:right; }
+.pot-table th:first-child{ text-align:left; }
+.pot-table td{ padding:2px; border-bottom:1px solid rgba(42,49,71,.6); text-align:right; white-space:nowrap; }
+.pot-table td.pot-tk{ text-align:left; font-family:'Pretendard',sans-serif; color:var(--ink); font-size:9px; }
+.pot-odds-note{ margin-top:3px; font-size:8.8px; color:var(--dim); line-height:1.45; }
+
+/* ============================================================
+   v1.1.0b — 잠재 토스트 비차단·상단 이동 · 등급 배지 한 줄 · [잠재] 바로가기 · PC 다크 스크롤바
+   (기존 레이아웃 · iOS standalone 세이프존 · 광고 배너 틀은 무변경 · 이 블록은 append 만)
+   ============================================================ */
+#toast { pointer-events: none; }
+/* 영웅 상세 모달(#heroPotential 포함)이 열려 있을 때만 토스트를 상단으로 — 기존 유지/새 옵션 적용 버튼을 가리지 않게 */
+#modalBg:not([hidden]):has(#heroPotential) ~ #toast { top: calc(24px + var(--safe-t)); bottom: auto; }
+#heroPotential { scroll-margin-top: 12px; }
+/* 등급 배지(일반/희귀/영웅/신화)는 줄바꿈 없이 한 줄 유지 */
+#heroPotential .pot-grade { white-space: nowrap; display: inline-flex; align-items: center; flex-shrink: 0; }
+/* 비교 화면: 배지가 위줄로 꺾이지 않게 한 줄 고정, 옵션명만 남는 폭 안에서 줄바꿈 */
+#heroPotential .pot-cmp-cell { flex-wrap: nowrap; gap: 2px; padding: 5px 5px; }
+#heroPotential .pot-cmp-cell .pot-name { min-width: 0; flex: 1 1 auto; line-height: 1.25; font-size: 9.5px; }
+#heroPotential .pot-cmp-cell .pot-grade { font-size: 8px; padding: 1px 3px; }
+/* [잠재] 바로가기 버튼 — 다크·골드 톤 */
+.hero-modal .potential-jump { position: absolute; top: 4px; right: 44px; height: 28px; padding: 0 11px; border-radius: 14px; border: 1px solid rgba(216,177,92,.55); background: linear-gradient(180deg,#2b2212 0%,#15110a 100%); color: #ffe4ab; font-family: 'Galmuri11','Pretendard',sans-serif; font-size: 11px; font-weight: 800; letter-spacing: .02em; box-shadow: inset 0 1px 0 rgba(255,225,160,.12), 0 2px 6px rgba(0,0,0,.35); z-index: 2; }
+.hero-modal .potential-jump:active { transform: scale(.95); }
+/* PC(마우스)에서만 다크·골드 스크롤바 — 모바일 터치 스크롤은 기존 그대로 */
+@media (hover: hover) and (pointer: fine) {
+  #panel, .modal { scrollbar-width: thin; scrollbar-color: #74572f #14141c; }
+  #panel::-webkit-scrollbar, .modal::-webkit-scrollbar { width: 8px; }
+  #panel::-webkit-scrollbar-track, .modal::-webkit-scrollbar-track { background: #14141c; }
+  #panel::-webkit-scrollbar-thumb, .modal::-webkit-scrollbar-thumb { background: #74572f; border-radius: 8px; }
+}
+/* v1.1.0b — 보석 광산 결과 내역(기본 보상 · 추가 보상 · 총 지급량) */
+.dg-reward-lines{ margin:6px auto 0; max-width:300px; padding:7px 9px; border-radius:8px; border:1px solid rgba(216,177,92,.32); background:rgba(10,12,20,.55); text-align:left; }
+.dg-rl{ display:flex; align-items:center; justify-content:space-between; gap:8px; padding:2px 0; font-size:11px; color:#c9bfa6; }
+.dg-rl b{ font-family:'JetBrains Mono',monospace; font-size:11.5px; color:#ffe9a8; }
+.dg-rl.total{ margin-top:3px; padding-top:5px; border-top:1px solid rgba(216,177,92,.25); color:#f4e6c4; font-weight:800; }
+.dg-rl.total b{ color:#ffd76a; font-size:12.5px; }
+/* v1.1.0b — 설정 '숫자 표기' 행: 라벨·설명·버튼 줄바꿈 정리 */
+.set-unit-btns button{ white-space: nowrap; }
+.set-unit-row .ssr-txt span{ word-break: keep-all; }
+
 
 /* ==== ads.css (범용 웹 배포: 광고 슬롯 · 하단 배너 · 모의 보상형 모달) ==== */
 /* =========================== 광고 슬롯 (48-ads.js) ===========================
@@ -4388,3 +4472,17 @@ html.has-ad-banner .toast{bottom:calc(72px + var(--safe-b))}
   .arena-rebirth-btn.pulse-glow{ animation: none !important; box-shadow: 0 0 0 1px rgba(255,224,150,.9), 0 0 18px rgba(242,193,78,.8), inset 0 1px 0 rgba(255,235,180,.4); }
   #rank-modal.crimson-modal-overlay, #rank-modal .crimson-modal-content{ animation: none; }
 }
+
+/* v1.1.0c 전설 리롤 보호창 — 기존 잠재 UI 위 중앙 배치 */
+.pot-warning-overlay{ position:fixed; inset:0; z-index:200; display:flex; align-items:center; justify-content:center; padding:16px; background:rgba(4,5,9,.8); }
+.pot-warning-card{ width:100%; max-width:320px; padding:16px; border-radius:8px; border:1px solid #f2c14e; background:#171523; text-align:center; box-shadow:0 8px 30px #000; }
+.pot-warning-card h2{ justify-content:center; }
+.pot-warning-card .m-actions{ display:flex; gap:8px; margin-top:12px; }
+.pot-warning-card .btn{ flex:1 1 0; min-height:44px; }
+
+/* 고급 모집 세 줄 — 광고 버튼도 무료와 같은 높이/폭 */
+.recruit-free-row .gc-bonus{margin-top:0;min-width:0;min-height:46px;padding:0 2px;font-size:10.5px}
+.recruit-free-row .gc-bonus small{font-size:8.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.dg-card .dg-countdown{color:#ffe08e;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+#v-recruit .ticket-funded small{color:#e5bf73}

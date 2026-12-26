@@ -290,6 +290,8 @@ function defaultState(){
   var st = {
     gold: 60, gems: 300, medals: 0, medalTotal: 0,   /* 시작 보석 300 — 첫 고급 10연차(270)를 바로 뽑는다 (출석 1일차 보상 ≥300 과도 합산) */
     tickets: 0, souls: [0, 0, 0, 0, 0], pity: 0, mile: 0, runMilestones: {}, chapSeen: 1, cycleSeen: 0,   /* souls: 등급별 영혼 파편 · pity: 천장 카운트 · mile: 최초 돌파 최고 기록 · v1.0.15c runMilestones: 이번 회차 마일스톤 골드 재수령 기록 */
+    potential: {},                 /* v1.1.0 — 영웅별 잠재능력 3슬롯 { heroId: { lines, locks, pity, pending } } (cg:stats 에 함께 저장) */
+    mileGemV110: false,            /* v1.1.0 — 10층 단위 마일스톤 보석 상향 차액 1회 소급 지급 완료 플래그 */
     attDay: 0, attLast: '',        /* 7일 순환 출석체크: attDay 0~6 = 오늘 받을 차례(0=1일차), attLast = 마지막 수령 로컬 날짜 YYYY-MM-DD */
     claimedMail: {},               /* v1.0.15f — 전체 우편 보상함 수령 기록 { 보상 id: 수령 시각 ms } · 윤회·클라우드 저장에도 영구 유지 */
     stage: 1, maxStage: 1,
@@ -337,6 +339,8 @@ function stateGroups(){
             hold: S.hold, bossFail: S.bossFail, farmMode: S.farmMode === 'fixed' ? 'fixed' : 'auto', rebirths: S.rebirths, totalGold: S.totalGold,
             dungeonAt: S.dungeonAt, freePullAt: S.freePullAt, gemMineAt: S.gemMineAt,
             talents: S.talents, dgTier: S.dgTier, dgSelTier: S.dgSelTier, sanctum: S.sanctum,
+            potential: S.potential || {},                    /* v1.1.0 — 잠재능력 3슬롯 (보석과 같은 cg:stats 키 → 원자 저장) */
+            mileGemV110: S.mileGemV110 ? 1 : 0,              /* v1.1.0 — 마일스톤 차액 소급 1회 지급 완료 플래그 */
             slotLv: S.slotLv || {tank:1, dealer:1, healer:1}},
     heroes: {owned: S.heroes.owned, party: S.heroes.party},
     relics: S.relics,
@@ -462,6 +466,9 @@ function loadGame(){
     st.mile = (stats.mile !== undefined && stats.mile !== null)
       ? Math.max(0, Math.floor(safeNum(stats.mile, 0)))
       : Math.floor(st.maxStage / 5) * 5;
+    /* v1.1.0 — 잠재능력 3슬롯 로드/정규화 (없는 옛 저장은 빈 맵, 잘못된 줄·등급·수치·중복 키는 정리) */
+    st.potential = (typeof Potential !== 'undefined') ? Potential.normalizeMap(stats.potential) : {};
+    st.mileGemV110 = !!(stats.mileGemV110 === 1 || stats.mileGemV110 === true);
     /* v1.0.15c — 이번 회차 마일스톤 골드 재수령 기록 (옛 저장은 빈 객체로 시작) */
     st.runMilestones = {};
     if (stats.runMilestones && typeof stats.runMilestones === 'object'){
@@ -574,15 +581,15 @@ function loadGame(){
   if (rl) RELICS.forEach(function(r){
     var raw = Math.floor(safeNum(rl[r.id], 0));
     /* 각성 유물(def·crit)은 Lv 300 초과(각성 구간) 유지, 각성 없는 유물은 maxLv 로 clamp + 초과분 골드 환급 */
-    var lv = clamp(raw, 0, r.awaken ? (r.maxLv + 1000) : r.maxLv);
-    for (var x = lv; x < raw; x++){
+    var lv = clamp(raw, 0, relicMaxLv(r.id));
+    for (var x = lv; !r.awaken && x < raw; x++){
       relicRefund += Math.ceil(r.base * Math.pow(r.grow, x));
     }
     st.relics[r.id] = lv;
   });
   if (relicRefund > 0){ st.gold += relicRefund; st.relicRefundPending = relicRefund; }
   var ul = readKey('ults');
-  if (ul) ULTS.forEach(function(u){ st.ults[u.id] = clamp(Math.floor(safeNum(ul[u.id], 1)), 1, 999); });
+  if (ul) ULTS.forEach(function(u){ st.ults[u.id] = clamp(Math.floor(safeNum(ul[u.id], 1)), 1, ultMaxLv(u.id)); });
   var fl = readKey('flags');
   if (fl){
     st.autoSkill = fl.autoSkill !== false;
@@ -606,6 +613,11 @@ function loadGame(){
   st.loaded = !!(stats || hs);
   applyAudioPref(st);                /* 슬롯 flags 보다 글로벌 BGM·효과음 설정이 우선 */
   S = st;
+  /* v1.1.0 — 10층 단위 마일스톤 보석 상향 차액 1회 소급: 지급과 플래그를 같은 cg:stats 쓰기로 원자 저장(재접속 중복 지급 0) */
+  if (typeof applyMileGemV110Retro === 'function'){
+    var __retro = applyMileGemV110Retro();
+    if (__retro > 0) saveGame('mileGemV110');
+  }
   if (_saveTamper.count > 0) notifySaveTamper();   /* v1.0.16 — 변조·손상 감지 시 경고 토스트 */
   return st;
 }
@@ -639,15 +651,22 @@ function heroDup(id){
 function starAtkMul(star){ return 1 + STAR_ATK * (Math.min(star, 5) - 1) + STAR_TRANS_ATK * Math.max(0, star - 5); }
 function starHpMul(star){ return 1 + STAR_HP * (Math.min(star, 5) - 1) + STAR_TRANS_HP * Math.max(0, star - 5); }
 function heroLvGrow(grade){ return STAT_G + (GRADE_GROW[grade] || 0); }
+/* v1.1.0b — 레벨 스탯 배율: Lv1~2000 은 등급 성장률(heroLvGrow) 그대로, Lv2001+ 는 1.002/레벨.
+   신화(1.169)를 Lv9999 까지 그대로 곱하면 1e678 → Infinity 로 폭발하므로 2000 이후를 완만하게 잇는다. */
+function heroLevelScale(grade, lv){
+  var n = Math.max(0, (Math.floor(safeNum(lv, 1)) - 1));
+  var baseN = Math.min(n, LV_LEVEL_SCALE_SOFT_FROM - 1);
+  return Math.pow(heroLvGrow(grade), baseN) * Math.pow(LV_LEVEL_SCALE_LATE, Math.max(0, n - baseN));
+}
 function heroAtkBase(id){
   var h = HERO_BY_ID[id]; if (!h) return 0;
   var lv = heroLv(id), star = heroStar(id);
-  return h.atk * GRADE_MUL[h.grade] * Math.pow(heroLvGrow(h.grade), lv - 1) * starAtkMul(star);
+  return h.atk * GRADE_MUL[h.grade] * heroLevelScale(h.grade, lv) * starAtkMul(star);
 }
 function heroHpBase(id){
   var h = HERO_BY_ID[id]; if (!h) return 0;
   var lv = heroLv(id), star = heroStar(id);
-  return h.hp * GRADE_MUL[h.grade] * Math.pow(heroLvGrow(h.grade), lv - 1) * starHpMul(star);
+  return h.hp * GRADE_MUL[h.grade] * heroLevelScale(h.grade, lv) * starHpMul(star);
 }
 
 /* ---- 태그 · 시너지 ---- */
@@ -720,7 +739,7 @@ function relicLv(id){ return S.relics[id] || 0; }
 /* ✨ 각성 유물(def·crit) — Lv 300 까지가 기본 구간, 그 위(Lv 301+)는 각성 구간(상한 없음) */
 function relicAwaken(id){ var r = RELIC_BY_ID[id]; return (r && r.awaken) ? r.awaken : null; }
 function relicAwakenLv(id){ var r = RELIC_BY_ID[id]; if (!r || !r.awaken) return 0; return Math.max(0, relicLv(id) - r.maxLv); }
-function relicMaxLv(id){ var r = RELIC_BY_ID[id]; if (!r) return 0; return r.awaken ? Infinity : r.maxLv; }
+function relicMaxLv(id){ var r = RELIC_BY_ID[id]; if (!r) return 0; return r.awaken ? 9999 : r.maxLv; }
 function relicMaxed(id){ return relicLv(id) >= relicMaxLv(id); }
 function relicCostAtLevel(r, lv){
   if (!r) return Infinity;
@@ -732,9 +751,9 @@ function relicCostAtLevel(r, lv){
     return Math.ceil(r.base * Math.pow(r.grow, lv));
   }
   if (lv < r.maxLv) return Math.ceil(r.base * Math.pow(r.grow, lv));
-  if (!r.awaken) return Infinity;
+  if (!r.awaken || lv >= relicMaxLv(r.id)) return Infinity;
   var base300 = Math.ceil(r.base * Math.pow(r.grow, r.maxLv - 1));
-  return Math.ceil(base300 * Math.pow(r.awaken.grow || 1.20, lv - r.maxLv));
+  return Math.ceil(base300 * Math.pow(r.awaken.grow || 1.20, Math.min(1000, lv - r.maxLv)) * Math.pow(1.035, Math.max(0, lv - r.maxLv - 1000)));
 }
 function relicLinearValue(id){
   var r = RELIC_BY_ID[id]; if (!r) return 0;
@@ -763,6 +782,11 @@ function hpMul(){
   return (1 + relicLinearValue('hp')) * (1 + (awDef > 0 ? (RELIC_BY_ID.def.awaken.per * awDef) : 0)) * (1 + talentPer('hp')) * (1 + synSum('hp')) * (1 + rebirthRelicSum('hp')) * kingStatMul();
 }
 function drFromRelic(){ return Math.min(RELIC_BY_ID.def.cap, RELIC_BY_ID.def.per * relicLv('def')); }
+/* v1.1.0 — 잠재능력 반영 최종 스탯 (15-potential.js potAtkMul · potHpMul · potVal)
+   공격력·체력은 잠재 [공격력%]·[최대 체력%]를 곱연산, 치명타 피해는 배율에 +%p 로 더한다(유물 피의 성배와 같은 가산) */
+function heroAtkFinal(id){ return heroAtkBase(id) * atkMul() * potAtkMul(id); }
+function heroHpFinal(id){ return heroHpBase(id) * hpMul() * potHpMul(id); }
+function critDmgFor(id){ return critDmg() + potVal(id, 'critDmg') / 100; }
 function dmgTakenMul(){
   var dr = clamp(drFromRelic() + synSum('dr'), 0, 0.82);
   return 1 - dr;
@@ -791,30 +815,33 @@ function kingCritDmgBonus(){
   if (hasUnlock('immortal')) return 0.5;
   return 0;
 }
-function healMul(){ return 1 + synSum('heal'); }
+function healMul(){ return (1 + synSum('heal')) * potHealMulParty(); }
 function ultCdMul(){ return clamp(1 - synSum('cd'), 0.4, 1); }
 
 /* ---- 파티 합계 ---- */
 function partyAtkSum(){
   var t = 0;
-  ROLE_ORDER.forEach(function(role){ t += heroAtkBase(S.heroes.party[role]); });
+  ROLE_ORDER.forEach(function(role){ var id = S.heroes.party[role]; t += heroAtkBase(id) * potAtkMul(id); });
   return t * atkMul();
 }
 function partyHpSum(){
   var t = 0;
-  ROLE_ORDER.forEach(function(role){ t += heroHpBase(S.heroes.party[role]); });
+  ROLE_ORDER.forEach(function(role){ var id = S.heroes.party[role]; t += heroHpBase(id) * potHpMul(id); });
   return t * hpMul();
 }
-/* 표시용 초당 피해량(기대값) */
+/* 표시용 초당 피해량(기대값) — v1.1.0: 잠재 공격력·공격속도·치명타 피해·모든 몬스터 피해·일반·정예 피해 반영(일반 몬스터 기준 기대값) */
 function partyDps(){
   var total = 0;
   ROLE_ORDER.forEach(function(role){
     var id = S.heroes.party[role];
     var h = HERO_BY_ID[id];
     if (!h || role === 'healer') return;
-    total += (heroAtkBase(id) * atkMul()) / ROLE[role].atkI;
+    var spd = 1 + potVal(id, 'atkSpd') / 100;
+    var dmgMulP = (1 + potVal(id, 'allMob') / 100) * (1 + potVal(id, 'nonBossDmg') / 100);
+    var critMul = 1 + critRate() * (critDmgFor(id) - 1);
+    total += (heroAtkFinal(id) * dmgMulP * critMul) / (ROLE[role].atkI / spd);
   });
-  return total * (1 + critRate() * (critDmg() - 1));
+  return total;
 }
 function combatPower(){
   return Math.floor(partyDps() * (1 + partyHpSum() / 120));
@@ -919,14 +946,41 @@ function bossGems(stage){ return 15 + Math.floor(Math.max(0, stage) / 5) * 5; }
 
 /* ---- 성장 비용 ---- */
 /* v1.0.17b — 견적(버튼 표시 N·비용)과 실제 구매(doLevelUp)가 공유하는 단일 견적 함수.
-   · lvCostAt(id, lv): 지정 레벨에서 다음 레벨로 올리는 단가 — 실제 결제와 같은 Math.ceil 공식 + LV_MAX·1e100 안전 가드.
+   · lvCostAt(id, lv): 지정 레벨에서 다음 레벨로 올리는 단가 — 실제 결제와 같은 Math.ceil 공식 + LV_MAX(9999)·1e250 안전 가드.
    · quoteLevels(id, budget, maxN): 예산 budget 으로 min(잔여 레벨, maxN) 안에서 살 수 있는 레벨 수 n 과 실제 합계 비용 cost 를 돌려준다.
      합산은 단가를 하나씩 더하며 같은 방식으로 검사하므로, 표시한 +N·비용과 클릭 후 실제 상승량이 항상 100% 일치한다. */
+/* v1.1.0 — Lv1000+ 비용 소프트캡: Lv999→1000 전이(LV_COST_G^998)와 값·기울기가 연속되도록
+   k = lv - 999 단계마다 성장률 g(k) = LV_SOFT_FLOOR + (LV_COST_G - LV_SOFT_FLOOR) * exp(-(k-1)/LV_SOFT_TAU) 를 곱한다.
+   g(1) = 1.16(기존과 동일) → 점진적으로 1.035 에 수렴. 하드 상한 LV_MAX=9999 까지 누적해도 비용은 1e250 미만(총 강화비용 약 1.67e212)으로 유한하다. */
+var _lvSoftMulCache = null;
+function lvSoftGrowthMul(k){
+  if (!_lvSoftMulCache){
+    _lvSoftMulCache = [1];
+    var acc = 1;
+    var nMax = Math.max(0, LV_MAX - LV_SOFT_FROM);
+    for (var j = 1; j <= nMax; j++){
+      var g = LV_SOFT_FLOOR + (LV_COST_G - LV_SOFT_FLOOR) * Math.exp(-(j - 1) / LV_SOFT_TAU);
+      acc *= g;
+      _lvSoftMulCache[j] = acc;
+    }
+  }
+  k = Math.floor(safeNum(k, 0));
+  if (k < 0) k = 0;
+  var maxK = LV_MAX - LV_SOFT_FROM;
+  if (k > maxK) k = maxK;
+  return _lvSoftMulCache[k];
+}
 function lvCostAt(id, lv){
   var h = HERO_BY_ID[id]; if (!h) return Infinity;
   lv = Math.floor(safeNum(lv, 1));
   if (lv < 1 || lv >= LV_MAX) return Infinity;
-  var c = Math.ceil(LV_COST_BASE * Math.pow(LV_COST_G, lv - 1) * (1 + 0.55 * h.grade));
+  var raw;
+  if (lv <= LV_SOFT_FROM - 1){
+    raw = Math.pow(LV_COST_G, lv - 1);
+  } else {
+    raw = Math.pow(LV_COST_G, LV_SOFT_FROM - 2) * lvSoftGrowthMul(lv - (LV_SOFT_FROM - 1));
+  }
+  var c = Math.ceil(LV_COST_BASE * raw * (1 + 0.55 * h.grade));
   if (!isFinite(c) || !(c > 0) || c > LV_COST_SAFE_MAX) return Infinity;
   return c;
 }
@@ -1007,14 +1061,19 @@ function relicNextText(id){
   if (r.kind === 'dr') return '-' + pctText(nv);
   return '+' + pctText(nv);
 }
+// Keep legacy prices through 999 and stay within the gold limit through 9999.
+function ultCostAtLevel(u, lv){
+  if (lv >= ultMaxLv(u.id)) return Infinity;
+  return Math.ceil(u.cost * Math.pow(u.costG, Math.min(998, lv - 1)) * Math.pow(1.015, Math.max(0, lv - 999)));
+}
 function ultCost(id){
   var u = ULT_BY_ID[id], lv = S.ults[id] || 1;
-  return Math.ceil(u.cost * Math.pow(u.costG, lv - 1));
+  return ultCostAtLevel(u, lv);
 }
-/* 궁극기 최대 레벨 — ULTS 에 maxLv 가 있으면 그 상한, 없으면 무한(골드가 되는 대로) */
+/* 궁극기 최대 레벨 — ULTS 에 maxLv 가 있으면 그 상한, 없으면 9999 */
 function ultMaxLv(id){
   var u = ULT_BY_ID[id];
-  return (u && typeof u.maxLv === 'number' && isFinite(u.maxLv)) ? u.maxLv : Infinity;
+  return (u && typeof u.maxLv === 'number' && isFinite(u.maxLv)) ? u.maxLv : 9999;
 }
 function ultMaxed(id){ return (S.ults[id] || 1) >= ultMaxLv(id); }
 function ultCostTotal(id, n){
@@ -1023,7 +1082,7 @@ function ultCostTotal(id, n){
   var lv = S.ults[id] || 1, maxLv = ultMaxLv(id), total = 0;
   for (var i = 0; i < n; i++){
     if (lv + i >= maxLv) break;
-    total += Math.ceil(u.cost * Math.pow(u.costG, lv + i - 1));
+    total += ultCostAtLevel(u, lv + i);
   }
   return total;
 }
@@ -1303,6 +1362,13 @@ function pullWithTicket(count){
   saveGame('pull');
   return {ok:true, results:results, cost:count, currency:'ticket'};
 }
+/* 고급 1회는 모집권 우선, 없으면 30보석. */
+function highPull1Plan(){
+  var ticket = !!(S && S.tickets >= 1);
+  return {mode:ticket?'ticket':'gem', can:ticket || (S && S.gems >= GEM_PULL_COST),
+          txt:ticket?'모집권 1장':fmtExact(GEM_PULL_COST)+' 보석'};
+}
+function pullAutoCost1(){ return S.tickets >= 1 ? pullWithTicket(1) : pullHeroes('gem', 1); }
 /* ⚡ 고급 10회 최적 결제 — ① 모집권 10장 ② 모집권 1~9장 + 부족분 보석(27/장) ③ 보석 270 */
 function pullAutoCost10(){
   if (S.tickets >= 10) return pullWithTicket(10);
@@ -1457,9 +1523,9 @@ function doLevelUp(id, mode, stepHint){
     return {ok:true, n:qa.n, lv:heroLv(id), step:qa.n};
   }
   var n = mode === '10' ? 10 : (mode === '50' ? 50 : 1);
-  var capN = Math.min(n, Math.max(0, LV_MAX - lv));
+  if (n > LV_MAX - lv) return {ok:false, msg:'남은 강화 가능 레벨이 부족합니다'};
   var qf = quoteLevels(id, S.gold, n);
-  if (qf.n < capN) return {ok:false, msg:'골드가 부족합니다 (필요 ' + fmtGoldText(lvCostTotal(id, n)) + ')'};
+  if (qf.n < n) return {ok:false, msg:'골드가 부족합니다 (필요 ' + fmtGoldText(lvCostTotal(id, n)) + ')'};
   var before = lv;
   S.gold -= qf.cost;
   setHeroSlotLv(role, lv + qf.n);
@@ -1510,7 +1576,7 @@ function ultAffordableWithGold(id, gold){
   if (!u) return 0;
   var lv = S.ults[id] || 1, maxLv = ultMaxLv(id), n = 0, guard = 0;
   while (lv < maxLv && guard < 20000){
-    var c = Math.ceil(u.cost * Math.pow(u.costG, lv - 1));
+    var c = ultCostAtLevel(u, lv);
     if (!isFinite(c) || gold < c) break;
     gold -= c; lv++; n++; guard++;
   }
@@ -1588,16 +1654,17 @@ function buyRelic(id, mode, stepHint){
   } else if (mode === 'max'){
     /* 현재 골드로 살 수 있는 최대치까지 (상한 없는 유물은 골드가 닳을 때까지 계속) */
     var guard = 0;
-    while (guard < 5000){
+    while (guard < 10000){
       var c = relicCost(id);
       if (!isFinite(c) || S.gold < c) break;
       S.gold -= c; S.relics[id] = relicLv(id) + 1; bought++; guard++;
     }
   } else {
     var want = mode === '10' ? 10 : (mode === '50' ? 50 : 1);
-    var n = Math.min(want, relicRemain(id));   /* MAX 에 가까우면 남은 만큼만 */
+    if (want > relicRemain(id)) return {ok:false, msg:'남은 강화 가능 레벨이 부족합니다'};
+    var n = want;
     var total = relicCostTotal(id, n);
-    if (S.gold < total) return {ok:false, msg:'골드가 부족합니다 (필요 ' + fmt(total) + ')'};
+    if (!isFinite(total) || S.gold < total) return {ok:false, msg:'골드가 부족합니다 (필요 ' + fmt(total) + ')'};
     S.gold -= total; S.relics[id] = relicLv(id) + n; bought = n;
   }
   if (!bought) return {ok:false, msg:'골드가 부족합니다'};
@@ -1627,7 +1694,7 @@ function upUlt(id, count, stepHint){
   } else if (count === 'max'){
     /* 현재 골드로 올릴 수 있는 만큼 (상한이 있는 스킬은 상한까지) */
     var guard = 0;
-    while ((S.ults[id] || 1) < maxLv && guard < 5000){
+    while ((S.ults[id] || 1) < maxLv && guard < 10000){
       var c = ultCost(id);
       if (!isFinite(c) || S.gold < c) break;
       S.gold -= c; S.ults[id] = (S.ults[id] || 1) + 1; bought++; guard++;
@@ -1636,9 +1703,10 @@ function upUlt(id, count, stepHint){
   } else {
     var want = parseInt(count, 10);
     if (!(want > 0)) want = 1;
-    var n = Math.min(want, maxLv - lv);   /* 상한에 가까우면 남은 만큼만 */
+    if (want > maxLv - lv) return {ok:false, msg:'남은 강화 가능 레벨이 부족합니다'};
+    var n = want;
     var total = ultCostTotal(id, n);
-    if (S.gold < total) return {ok:false, msg:'골드가 부족합니다 (필요 ' + fmt(total) + ')'};
+    if (!isFinite(total) || S.gold < total) return {ok:false, msg:'골드가 부족합니다 (필요 ' + fmt(total) + ')'};
     S.gold -= total;
     S.ults[id] = lv + n;
     bought = n;
@@ -1671,7 +1739,7 @@ function canRebirth(){ return S.maxStage >= REBIRTH_MIN; }
 var REBIRTH_TIP_CD = 30000;
 var _rebirthTipAt = 0;
 function rebirthGuideTip(){
-  return '벽에 막혔다면 원정에서 윤회해 보세요! (예상 훈장 +' + rebirthMedalGain() + ')';
+  return '벽에 막혔다면 원정에서 윤회하십시오! (예상 훈장 +' + rebirthMedalGain() + ')';
 }
 /* 쿨다운 중이면 빈 문자열, 안내를 띄울 수 있으면 문구를 돌려주고 쿨다운을 시작한다 */
 function takeRebirthGuideTip(){
@@ -1741,12 +1809,13 @@ function safeStartGoldValue(v){
   g = Math.floor(g);
   return Math.min(g, FAST_START_SAFE_MAX);
 }
-/* v1.0.17 — 보유 골드에 가산할 때도 NaN/Infinity/음수 방지 + 안전 상한 1e100 (기존 보유 골드 합산 경로 보호) */
+/* v1.0.17 — 보유 골드에 가산할 때도 NaN/Infinity/음수 방지 + 안전 상한 (v1.1.0b: 최종 상한을 WALLET_GOLD_SAFE_MAX=1e250 로 변경 · 윤회 시작골드 상한 FAST_START_SAFE_MAX 는 그대로) */
 function goldSafeAdd(base, add){
   var a = (typeof base === 'number' && Number.isFinite(base) && base > 0) ? base : 0;
   var b = (typeof add === 'number' && Number.isFinite(add) && add > 0) ? add : 0;
   var s = a + b;
-  if (!Number.isFinite(s) || s > FAST_START_SAFE_MAX) s = FAST_START_SAFE_MAX;
+  var cap = (typeof WALLET_GOLD_SAFE_MAX === 'number' && WALLET_GOLD_SAFE_MAX > 0) ? WALLET_GOLD_SAFE_MAX : FAST_START_SAFE_MAX;
+  if (!Number.isFinite(s) || s > cap) s = cap;
   if (!(s > 0)) s = 0;
   return s;
 }
@@ -1890,7 +1959,7 @@ function milestoneReward(stage){
   if (stage < 5 || stage % 5 !== 0) return null;
   var chapter = Math.floor(stage / 10);
   var isChapter = stage % 10 === 0;
-  var gems = isChapter ? (30 + chapter * 8) : (12 + chapter * 4);
+  var gems = isChapter ? (60 + chapter * 12) : (12 + chapter * 4);   /* v1.1.0 — 챕터 대보스(10·20·30…) 보석 상향: 30+챕터×8 → 60+챕터×12 (중간보스·25배수 1.5배 수식은 현행 유지) */
   var gold = Math.ceil(enemyStats(stage).gold * (isChapter ? 100 : 60) * goldMul());
   /* v1.0.15n — 순환별 모집권 상향: 중간 3 + c · 메인 10 + 2c (c = 순환 인덱스, 상한 없음) */
   var cycleIdx = Math.floor((stage - 1) / 60);
@@ -1926,6 +1995,40 @@ function claimMilestone(stage){
   return rw;
 }
 function nextMilestoneStage(){ return (Math.floor((S.mile || 0) / 5) + 1) * 5; }
+
+/* ===== v1.1.0 — 10층 단위 마일스톤 보석 상향 · 기존 유저 차액 1회 소급 =====
+   챕터 대보스(isChapter, 10·20·30…) 보석만 30+챕터×8 → 60+챕터×12 로 올렸고(25배수 1.5배 유지 · 중간보스 현행 유지).
+   기존 세이브가 이미 수행한 10층 단위 기록(mile 아래 10의 배수)의 구/신 보석 차액 합계를 최초 1회만 자동 지급한다.
+   · 지급액: isChapter 건별 newGems - oldGems 합계(25배수 1.5배 반영 · gemMul 미적용 · 보석 상한 없음)
+   · 완료 플래그 S.mileGemV110 은 지급과 같은 cg:stats 키에 저장되어 재접속·재로드 중복 지급을 막는다. */
+function mileChapterGemsOld(stage){
+  var chapter = Math.floor(stage / 10);
+  var g = 30 + chapter * 8;
+  if (stage % 25 === 0) g = Math.ceil(g * 1.5);
+  return g;
+}
+function mileChapterGemsNew(stage){
+  var chapter = Math.floor(stage / 10);
+  var g = 60 + chapter * 12;
+  if (stage % 25 === 0) g = Math.ceil(g * 1.5);
+  return g;
+}
+function mileGemRetroDiff(mile){
+  var total = 0, m = Math.floor(Math.max(0, safeNum(mile, 0))), s;
+  for (s = 10; s <= m; s += 10) total += Math.max(0, mileChapterGemsNew(s) - mileChapterGemsOld(s));
+  return total;
+}
+function applyMileGemV110Retro(){
+  if (!S || S.mileGemV110) return 0;
+  S.mileGemV110 = true;                         /* 차액이 없어도 재처리하지 않도록 이번 처리에서 플래그 고정 */
+  var diff = mileGemRetroDiff(S.mile);
+  if (diff > 0){
+    S.gems += diff;
+    S._mileGemRetro = diff;                    /* 세션 1회 토스트용(저장 안 함) */
+    S._mileGemRetroMile = Math.floor(Math.max(0, safeNum(S.mile, 0)) / 10) * 10;
+  }
+  return diff;
+}
 
 /* ---- 던전 미니 전투: 보석 광산 · 황금 유적 ---- */
 function dungeonReady(){ return nowMs() - (S.dungeonAt || 0) >= DUNGEON_CD; }
@@ -2502,7 +2605,7 @@ function copyTextClipboard(text){
           if (typeof refreshSettingsModal === 'function') refreshSettingsModal();
           if (typeof toast === 'function') toast('세이브 코드를 복사했습니다');
         }, function(){
-          _saveUi.exportCopied = false; _saveUi.exportMsg = '아래 코드를 길게 눌러 복사하세요';
+          _saveUi.exportCopied = false; _saveUi.exportMsg = '아래 코드를 길게 눌러 복사하십시오';
           if (typeof refreshSettingsModal === 'function') refreshSettingsModal();
         });
         return true;

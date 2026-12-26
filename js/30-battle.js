@@ -115,25 +115,39 @@ function meterAddTaken(role, amount){
   meterLivePush('tank', amount);
 }
 
-function unitMaxHp(id){ return Math.max(1, heroHpBase(id) * hpMul()); }
-function unitAtkVal(id){ return heroAtkBase(id) * atkMul(); }
+function unitMaxHp(id){ return Math.max(1, heroHpFinal(id)); }
+function unitAtkVal(id){ return heroAtkFinal(id); }
+/* v1.1.0 — 잠재 [공격 속도%]: 공격 간격 = 기본 간격 ÷ (1 + 잠재%) (탱커·딜러·힐러 모두 행동 간격 단축) */
+function unitIntervalFor(id, role){
+  var base = ROLE[role].atkI;
+  var sp = potVal(id, 'atkSpd');
+  if (sp > 0) base = base / (1 + sp / 100);
+  return Math.max(0.25, base);
+}
 
 /* ---- 전투 보조 버프 (고유 스킬 · 궁극기가 공유) ---- */
 function applyGuard(dur, red){
+  /* v1.1.0 — 잠재 [보호막 강화%]는 방벽·보호막 감소율을 곱연산으로 강화(최대 85%) · [버프 지속%]는 지속시간을 늘린다 */
+  var sh = potShieldMul();
+  red = Math.min(0.85, (red || 0) * sh);
+  dur = (dur || 0) * potBuffDurMul();
   if (B.guardT <= 0 || red >= (B.guardRed || 0)) B.guardRed = red;
   B.guardT = Math.max(B.guardT, dur);
 }
 function applyBuffAtk(dur, pct){
+  dur = (dur || 0) * potBuffDurMul();
   var cur = B.buffAtkT > 0 ? B.buffAtkPct : 0;
   B.buffAtkPct = Math.max(cur, pct);
   B.buffAtkT = Math.max(B.buffAtkT, dur);
 }
 function applyBuffAs(dur, pct){
+  dur = (dur || 0) * potBuffDurMul();
   var cur = B.buffAsT > 0 ? B.buffAsPct : 0;
   B.buffAsPct = Math.max(cur, pct);
   B.buffAsT = Math.max(B.buffAsT, dur);
 }
 function applyBuffCrit(dur, pct){
+  dur = (dur || 0) * potBuffDurMul();
   var cur = B.buffCritT > 0 ? B.buffCritPct : 0;
   B.buffCritPct = Math.max(cur, pct);
   B.buffCritT = Math.max(B.buffCritT, dur);
@@ -200,10 +214,11 @@ function buildUnits(full){
   for (var i = 0; i < ROLE_ORDER.length; i++){
     var role = ROLE_ORDER[i];
     var id = S.heroes.party[role];
+    var iv = unitIntervalFor(id, role);
     var u = {
       role: role, id: id,
       maxHp: unitMaxHp(id), hp: 0, atk: unitAtkVal(id),
-      interval: ROLE[role].atkI, at: 0, alive: true,
+      interval: iv, at: 0, alive: true,
       skAt: randBetween(1.4, 2.8)
     };
     u.hp = u.maxHp;
@@ -220,7 +235,8 @@ function syncUnits(full){
   if (!B.units || B.units.length !== 3) return;
   for (var i = 0; i < B.units.length; i++){
     var u = B.units[i];
-    var nm = unitMaxHp(u.id), na = unitAtkVal(u.id);
+    var nm = unitMaxHp(u.id), na = unitAtkVal(u.id), ni = unitIntervalFor(u.id, u.role);
+    u.interval = ni;
     if (full){ u.maxHp = nm; u.atk = na; u.hp = nm; u.alive = true; continue; }
     var gain = Math.max(0, nm - u.maxHp);
     u.maxHp = nm; u.atk = na;
@@ -281,8 +297,13 @@ function startStage(stage){
       } else {
         /* 제2 순환 이상: 스토리 카드 생략 — 대기 중인 챕터 돌파 보상은 이미 지급됐으므로 표시만 토스트로 정리 */
         if (typeof _pendingChapterReward !== 'undefined' && _pendingChapterReward){
-          toast('🎁 제' + chapNo + ' 챕터 돌파 보상 지급!');
-          _pendingChapterReward = null;
+          /* 순환 카드가 닫힌 후 실제 보상 토스트 표시 (스토리/순환 카드 유지). */
+          if (!enteredNewCycle){
+            var rw = _pendingChapterReward;
+            _pendingChapterReward = null;
+            if (typeof showMilestoneModal === 'function') showMilestoneModal(rw);
+            else toast('🎁 제' + chapNo + ' 챕터 돌파 보상 지급!');
+          }
         }
       }
       saveGame('chapter');
@@ -311,7 +332,7 @@ function unitAttack(u){
   var dmg = u.atk * activeAtkMul() * randBetween(0.92, 1.08);
   /* 암혈검사 카인 — 잃은 HP 비율만큼 공격력 광폭화 */
   if (u.id === 'd5' && typeof kainBerserk === 'function') dmg *= kainBerserk(u).atkMul;
-  if (crit) dmg *= critDmg();
+  if (crit) dmg *= critDmgFor(u.id);
   if (isBossLike()) dmg *= bossDmgMul();
   flashUnit(u.role, 'atk');
   /* ⚔ Canvas 2D — 시전자 발밑 시전 링 + 무기·스킬 성격별 궤적(v9: arrow·hammer·holy·claw·slash) */
@@ -354,6 +375,16 @@ function healerAction(u){
 function hitEnemy(dmg, o){
   if (B.hp <= 0 || B.spawnT > 0) return;
   o = o || {};
+  /* v1.1.0 — 잠재능력 피해 배율: 시전자(o.by 역할 → 현재 출전 영웅) 기준
+     [모든 몬스터 피해%] 항상 · [보스 피해%](보스·중간보스·던전) / [일반·정예 피해%](그 외) / [스킬 피해%](o.skill) / [메아리 구간 피해%](echoInRange) 각각 곱연산.
+     지속피해(dot=burn) · 반사(reflect) · 지휘 강타(tap, by 없음) · 궁극기(by 없음)는 제외 */
+  if (o.by && !o.dot && !o.reflect && !o.tap && typeof Potential !== 'undefined' && S && S.heroes && S.heroes.party){
+    var _potHero = S.heroes.party[o.by];
+    if (_potHero){
+      var _bossT = isBossLike();
+      dmg *= Potential.dmgMul(S, _potHero, { skill: !!o.skill, boss: _bossT, nonBoss: !_bossT, echo: (typeof echoInRange === 'function' && echoInRange()) });
+    }
+  }
   dmg = Math.max(1, dmg);
   if (o.by) meterAddDmg(o.by, dmg);
   B.hp = Math.max(0, B.hp - dmg);
@@ -446,7 +477,14 @@ function enemyAttack(){
   flashEnemy('atk');
   /* ⚔ Canvas 2D — 적 → 피격 아군 어두운 붉은 타격선/충격파 + 아군 피격 플래시·움찔 */
   if (typeof fxcEnemyAttack === 'function') fxcEnemyAttack(target.role);
-  var dmg = B.atk * randBetween(0.9, 1.1) * dmgTakenMul() * bossEnrageAtkMul();
+  var dmg = B.atk * randBetween(0.9, 1.1) * bossEnrageAtkMul();
+  /* v1.1.0 — 기존 받피감(유물 60% 캡 + 시너지) 뒤에 잠재 [받는 피해 감소%]를 곱연산 (60% + 10% → 최종 64%) */
+  if (typeof Potential !== 'undefined'){
+    var _oldDR = (1 - dmgTakenMul()) * 100;
+    dmg = Potential.damageAfter(dmg, _oldDR, potVal(target.id, 'dr'));
+  } else {
+    dmg *= dmgTakenMul();
+  }
   if (B.guardT > 0) dmg *= (1 - (B.guardRed || 0.4));
   var hpBefore = target.hp;
   target.hp = Math.max(0, target.hp - dmg);
@@ -467,6 +505,8 @@ function enemyAttack(){
   }
   /* 광휘의 탈린 — 피격 시 빛의 날개 심판 반격 */
   if (B.hp > 0 && typeof talinJudgment === 'function') talinJudgment('hit');
+  /* v1.1.0 — 잠재 [피격 반격%]: 피격 시 탱커가 공격력 대비 잠재 수치%로 반격 */
+  if (B.hp > 0 && typeof potCounterStrike === 'function') potCounterStrike(target);
   /* 성기사 오르텐 — 성광 방벽 반사 피해 */
   if (B.hp > 0 && B.reflectT > 0 && (B.reflectPct || 0) > 0){
     var rd = dmg * B.reflectPct;
@@ -478,8 +518,8 @@ function enemyAttack(){
 }
 
 /* 첫 회차(환생 전) 보스 실패·일반 전멸 시 — 원정 던전이 돌아갈 수 있으면 공략 팁 토스트 */
-var EARLY_BOSS_TIP = '보스 돌파 실패! 💡 [원정 → 던전]에서 골드·보석을 모아 보세요';
-var EARLY_WIPE_TIP = '전멸! 💡 [원정 → 던전]에서 골드·보석을 모아 보세요';
+var EARLY_BOSS_TIP = '보스 돌파 실패! 💡 [원정 → 던전]에서 골드·보석을 모아 보십시오';
+var EARLY_WIPE_TIP = '전멸! 💡 [원정 → 던전]에서 골드·보석을 모아 보십시오';
 function earlyDungeonTip(){
   if (!S) return false;
   if ((S.rebirths || 0) !== 0) return false;
@@ -652,10 +692,17 @@ function finishDungeon(killed, wiped){
   if (!killed && ratio < 0.05 && wiped) ratio = clamp(ratio, 0, 1);
   var full = D.full;
   var gold = killed ? full.gold : Math.ceil(full.gold * ratio);
+  var gemsBase = killed ? full.gems : (ratio <= 0 ? 0 : Math.ceil(full.gems * ratio));
   var gems = Math.ceil((killed ? full.gems : full.gems * ratio) * gemMul());
-  if (!killed && ratio <= 0){ gold = 0; gems = 0; }
+  if (!killed && ratio <= 0){ gold = 0; gems = 0; gemsBase = 0; }
+  /* v1.1.0c — 지급 산식 기준으로 표시한다. DEV 초대형 지갑에서 delta가 0이어도 산출 보상은 보존. */
+  var gemsBefore = S.gems;
   S.gold += gold; S.totalGold += gold;
   S.gems += gems;
+  var gemsWalletDelta = S.gems - gemsBefore;
+  var gemsGained = gems;
+  var gemsExtra = gems - gemsBase;
+  if (gemsExtra < 0) gemsExtra = 0;
   /* Tier 돌파 — 제한시간 내 처치 시 다음 Tier 해금 (Tier 2+ 는 환생 1회 필요)
      v1.0.15b — 선택 Tier(dgSelTier)로 입장: 선택 Tier가 최고 해금 Tier(dgTier)일 때 처치하면 max+1 해금 + 선택 Tier도 함께 올림.
      낮은 Tier 를 골라 돌 때는 이미 해금된 상위 Tier 를 다시 해금하지 않는다. */
@@ -676,6 +723,8 @@ function finishDungeon(killed, wiped){
     tier: tier, nextTier: nextTier, tierLocked: tierLocked,
     killed: !!killed, wiped: !!wiped, ratio: ratio,
     gold: gold, gems: gems, fullGold: full.gold, fullGems: full.gems,
+    gemsBase: gemsBase, gemsExtra: gemsExtra, gemsGained: gemsGained, gemsWalletDelta: gemsWalletDelta,
+    gemMulPct: Math.round((gemMul() - 1) * 1000) / 10,
     timeUsed: Math.max(0, D.maxT - Math.max(0, B.bossTimer))
   };
   B.dungeon = null;

@@ -146,6 +146,7 @@ function caCloudAuthExpiredReset(){
   _cloudAuth.sessionExp = 0;
   caCloudPersistAuth();
   caCloudRefreshSettings();
+  caCloudNotifyRankIdentity();   /* 세션 만료 → 랭킹 제출 보류(pending) (#1434) */
 }
 
 /* ---------- 로컬(게스트) 진행도 ---------- */
@@ -556,12 +557,25 @@ function caCloudApplyCloudSave(cloud){
     }
     /* 타이틀이 이미 닫혀 본게임 중이면 오프라인 보상 모달을 즉시 확인 (타이틀 중이면 titlePostEntry 가 처리) */
     if (typeof checkOfflineRewardNow === 'function'){ try { checkOfflineRewardNow(); } catch (e) {} }
+    caCloudNotifyRankState();   /* 불러온 세이브 기준으로 랭킹 제출 갱신 (#1434) */
     return r;
   } catch (e) {
     return { ok: false, msg: '세이브를 불러오는 중 오류가 발생했습니다' };
   } finally {
     _cloudHold = hold;
   }
+}
+
+/* ---------- 로그인 상태 변경을 랭킹(45-rank.js)에 알린다 — 2026-12-27 #1434 계정 랭킹 통합 ---------- */
+function caCloudNotifyRankIdentity(){
+  try { if (typeof window !== 'undefined' && window.caRank && typeof window.caRank.identityChanged === 'function') window.caRank.identityChanged(); } catch (e) {}
+}
+function caCloudNotifyRankState(){
+  try {
+    if (typeof window === 'undefined' || !window.caRank || typeof window.caRank.recordChanged !== 'function') return;
+    var st = (typeof GAME !== 'undefined' && GAME && typeof GAME.state === 'function') ? GAME.state() : (typeof S !== 'undefined' ? S : null);
+    if (st) window.caRank.recordChanged(st);
+  } catch (e) {}
 }
 
 /* ---------- Google 로그인 콜백 처리: 게스트 → Google 승계 (Case A/B/C) ---------- */
@@ -654,6 +668,7 @@ function caCloudAcceptCredential(credential){
     return { ok: false, code: (err && err.code) || 'error', msg: err && err.message };
   }).then(function(out){
     _cloudHold = false; _cloudBusy = false;
+    caCloudNotifyRankIdentity();   /* 로그인·실패 시 랭킹 정체성 재적용(계정 ↔ 게스트 분리) */
     return out;
   });
 }
@@ -748,6 +763,7 @@ function caCloudLogoutClick(){
   if (_cloudTimer){ try { clearTimeout(_cloudTimer); } catch (e) {} _cloudTimer = null; }
   try { if (typeof window !== 'undefined' && window.google && google.accounts && google.accounts.id && google.accounts.id.disableAutoSelect) google.accounts.id.disableAutoSelect(); } catch (e) {}
   try { sessionStorage.removeItem('cg:cloudReauthTried'); } catch (e) {}
+  caCloudNotifyRankIdentity();   /* 로그아웃 → 랭킹은 게스트(cg:uid) 정체성으로 분리 (#1434) */
   toast('Google 계정 연결을 해제했습니다 · 클라우드 세이브는 그대로 보관됩니다');
   caCloudRefreshSettings();
 }
@@ -773,6 +789,7 @@ function caCloudDeleteConfirmClick(){
     _cloudAuth = null; caCloudPersistAuth();
     _cloudLastCode = ''; _cloudDirty = false; _cloudPendingChoice = null;
     if (_cloudTimer){ try { clearTimeout(_cloudTimer); } catch (e) {} _cloudTimer = null; }
+    caCloudNotifyRankIdentity();   /* 클라우드 삭제·연동 해제 → 랭킹은 게스트 정체성으로 분리 (#1434) */
     try { sessionStorage.removeItem('cg:cloudReauthTried'); } catch (e) {}
     try { if (typeof window !== 'undefined' && window.google && google.accounts && google.accounts.id && google.accounts.id.disableAutoSelect) google.accounts.id.disableAutoSelect(); } catch (e) {}
     toast('☁️ 클라우드 데이터를 삭제하고 Google 연동을 해제했습니다');
@@ -842,6 +859,7 @@ function caCloudRestoreConfirmClick(){
   else caCloudClearPrevBackup();
   var restored = caCloudLocalInfo();
   toast('⏪ 직전 기록을 복구했습니다 (' + caCloudSummary(restored).text + ')');
+  caCloudNotifyRankState();   /* 복구한 기록 기준으로 랭킹 제출 갱신 (#1434) */
   if (caCloudAuthValid()){
     caCloudUploadNow('restore-backup').then(function(){
       toast('☁️ 복구한 기록을 클라우드에도 반영했습니다');
@@ -992,6 +1010,7 @@ function caCloudReauthCredential(credential){
   _cloudAuth.exp = Number(payload.exp) || 0;
   if (payload.email) _cloudAuth.email = payload.email;
   caCloudPersistAuth();
+  caCloudNotifyRankIdentity();   /* 재인증 성공 → 랭킹 계정 정체성 복귀 (#1434) */
   _cloudBootCheckArmed = true;
   _cloudCheckAt = 0;   /* 재인증 직후 최초 확인은 쿨다운 없이 즉시 */
   try { caCloudCheckRemoteLatest({ reason: 'reauth', armed: true, force: true }); } catch (e) { _cloudCheckPending = false; }
@@ -1121,6 +1140,7 @@ if (typeof window !== 'undefined' && window.addEventListener){
   window.addEventListener('online', function(){ try { caCloudAutoFlush(); caCloudCheckRemoteLatest({ reason: 'online' }); } catch (e) {} });
 }
 try { caCloudArmBootCheck(); } catch (e) {}
+try { caCloudNotifyRankIdentity(); } catch (e) {}   /* 부팅 시 로그인 상태면 랭킹을 계정 정체성으로 전환 (#1434) */
 
 /* ---------- 📊 익명 접속 통계 ping (로그인 여부 무관 · 앱 실행 시 + 1시간마다) ----------
    · localStorage 'cg:visitor' 에 익명 visitorId(UUID) 를 만들어 POST /ping (Worker 통계 전용 · 개인정보 없음)
@@ -1213,7 +1233,9 @@ if (typeof window !== 'undefined'){
         lastSyncSig: _cloudAuth ? (_cloudAuth.lastSyncSig || '') : '',
         checkAt: _cloudCheckAt,
         checkPending: _cloudCheckPending,
-        bootCheckArmed: _cloudBootCheckArmed
+        bootCheckArmed: _cloudBootCheckArmed,
+        busy: _cloudBusy,
+        hold: _cloudHold
       };
     },
     acceptCredential: caCloudAcceptCredential,
